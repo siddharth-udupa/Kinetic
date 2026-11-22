@@ -15,18 +15,23 @@ import {
   FALLBACK_MAX_SELF_INTERSECTIONS,
   FALLBACK_MAX_U_TURNS_PER_10KM,
   FALLBACK_MIN_COMPACTNESS,
+  FALLBACK_MIN_U_TURNS,
   INTERSECTION_CLOSURE_EXCLUSION_METERS,
   INTERSECTION_CLUSTER_METERS,
   INTERSECTION_GRID_METERS,
   INTERSECTION_TOUCH_ANGLE_DEGREES,
   INTERSECTION_TOUCH_METERS,
   INTERSECTION_TOUCH_SEPARATION_METERS,
+  LINE_MAX_LOOPINESS,
+  LINE_MIN_REPEATED_ROAD_FRACTION,
   MAX_DISTANCE_ERROR,
   MAX_REPEATED_ROAD_FRACTION,
   MAX_SELF_INTERSECTIONS,
   MAX_SHARP_TURNS_PER_10KM,
   MAX_U_TURNS_PER_10KM,
   MIN_COMPACTNESS,
+  MIN_SHARP_TURNS,
+  MIN_U_TURNS,
   OVERLAP_MAX_ANGLE_DEGREES,
   OVERLAP_MIN_SEPARATION_METERS,
   OVERLAP_PROXIMITY_METERS,
@@ -52,6 +57,31 @@ function clamp01(value: number): number {
 
 function per10Km(count: number, distanceMeters: number): number {
   return count / Math.max(0.1, distanceMeters / 10_000)
+}
+
+/**
+ * A per-10-km rate alone rejects every 1 km route with a single U-turn. Allow
+ * a small absolute count first, then apply the rate to longer routes.
+ */
+function exceedsTurnLimit(
+  count: number,
+  distanceMeters: number,
+  limitPer10Km: number,
+  minCount: number
+): boolean {
+  return count > minCount && per10Km(count, distanceMeters) > limitPer10Km
+}
+
+/** Self-crossings for a shape that is not necessarily closed. */
+export function countRouteSelfIntersections(shape: GeoPoint[]): number {
+  return countSelfIntersections(projectShape(shape), {
+    cellSize: INTERSECTION_GRID_METERS,
+    touchMeters: INTERSECTION_TOUCH_METERS,
+    minTouchAngleDegrees: INTERSECTION_TOUCH_ANGLE_DEGREES,
+    minTouchSeparationMeters: INTERSECTION_TOUCH_SEPARATION_METERS,
+    clusterMeters: INTERSECTION_CLUSTER_METERS,
+    closureExclusionMeters: INTERSECTION_CLOSURE_EXCLUSION_METERS,
+  })
 }
 
 /** Every shape metric that needs no extra routing call. */
@@ -106,17 +136,19 @@ export function rejectionCodes(candidate: Candidate): RejectionCode[] {
   }
   if (candidate.loopiness < MIN_COMPACTNESS) codes.push("compactness")
 
-  const uTurnsPer10Km = per10Km(
-    candidate.uTurns,
-    candidate.distanceMeters
-  )
-  const sharpTurnsPer10Km = per10Km(
-    candidate.sharpTurns,
-    candidate.distanceMeters
-  )
   if (
-    uTurnsPer10Km > MAX_U_TURNS_PER_10KM ||
-    sharpTurnsPer10Km > MAX_SHARP_TURNS_PER_10KM
+    exceedsTurnLimit(
+      candidate.uTurns,
+      candidate.distanceMeters,
+      MAX_U_TURNS_PER_10KM,
+      MIN_U_TURNS
+    ) ||
+    exceedsTurnLimit(
+      candidate.sharpTurns,
+      candidate.distanceMeters,
+      MAX_SHARP_TURNS_PER_10KM,
+      MIN_SHARP_TURNS
+    )
   ) {
     codes.push("turns")
   }
@@ -158,16 +190,36 @@ export function scoreCandidate(candidate: Candidate): number {
   )
 }
 
-/** A last-resort route when none of the 30 candidates clears every gate. */
-export function isUsableFallback(candidate: Candidate): boolean {
+/**
+ * True when the shape is an out-and-back rather than a loop. The metrics
+ * decide this, not the seed: a line seed is allowed to route into a loop and
+ * is then ranked as a loop.
+ */
+export function isLineRoute(candidate: Candidate): boolean {
+  return (
+    candidate.loopiness <= LINE_MAX_LOOPINESS ||
+    candidate.repeatedRoadFraction >= LINE_MIN_REPEATED_ROAD_FRACTION
+  )
+}
+
+/**
+ * An imperfect loop that is still worth showing before falling back to an
+ * out-and-back. This is the same bar the old single fallback used, but it now
+ * fills one tier of a three-route response instead of gating the whole reply.
+ */
+export function isUsableRoute(candidate: Candidate): boolean {
   return (
     candidate.accuracy <= FALLBACK_MAX_DISTANCE_ERROR &&
     candidate.repeatedRoadFraction <=
       FALLBACK_MAX_REPEATED_ROAD_FRACTION &&
     candidate.loopiness >= FALLBACK_MIN_COMPACTNESS &&
     candidate.selfIntersections <= FALLBACK_MAX_SELF_INTERSECTIONS &&
-    per10Km(candidate.uTurns, candidate.distanceMeters) <=
-      FALLBACK_MAX_U_TURNS_PER_10KM
+    !exceedsTurnLimit(
+      candidate.uTurns,
+      candidate.distanceMeters,
+      FALLBACK_MAX_U_TURNS_PER_10KM,
+      FALLBACK_MIN_U_TURNS
+    )
   )
 }
 

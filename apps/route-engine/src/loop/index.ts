@@ -1,7 +1,4 @@
-export {
-  LoopError,
-  type LoopErrorCode,
-} from "./errors.js"
+export { LoopError } from "./errors.js"
 export {
   generateLoop,
   type GenerateLoopOptions,

@@ -41,6 +41,8 @@ export async function loop(
       `${diagnostics?.routedCount ?? 0} routed from ${
         diagnostics?.candidateCount ?? 0
       } seeds, ${diagnostics?.refinedCount ?? 0} refined, ` +
+      `${diagnostics?.lineCount ?? 0} line, ` +
+      `${diagnostics?.alternativeStartCount ?? 0} alternative start(s), ` +
       `overlap ${best.repeatedRoadPercent.toFixed(1)}%, ` +
       `crossings ${best.selfIntersections}, ` +
       `${result.warnings.length} warning(s))`

@@ -12,6 +12,8 @@ import {
   INTERSECTION_GRID_METERS,
   INTERSECTION_TOUCH_ANGLE_DEGREES,
   INTERSECTION_TOUCH_METERS,
+  LINE_DETOUR_FACTOR_MAX,
+  LINE_DETOUR_FACTOR_MIN,
   MIN_VIA_RADIUS_METERS,
   SHAPE_STRETCH,
   SHAPE_WOBBLE,
@@ -159,6 +161,7 @@ function seedFromTemplate(
 
     return {
       id: `${template.name}_${sequence}`,
+      kind: "loop",
       template: template.name,
       bearing: normalizeBearing(bearing),
       sweepDegrees,
@@ -201,6 +204,52 @@ export function generateCandidateSeeds(
     const current = seeds[index]
     seeds[index] = seeds[swap]
     seeds[swap] = current
+  }
+
+  return seeds
+}
+
+/**
+ * Seeds an out-and-back. One turnaround point is placed roughly half the
+ * target distance from the start; the engine routes that one way and mirrors
+ * the shape back, so the return always retraces the outbound road.
+ */
+export function generateLineSeeds(
+  origin: GeoPoint,
+  targetDistanceMeters: number,
+  count: number,
+  random: () => number
+): CandidateSeed[] {
+  const seeds: CandidateSeed[] = []
+
+  for (let index = 0; index < count; index++) {
+    // Spread the first directions around the compass, then jitter each one so
+    // a cluster of line routes does not all follow the same road.
+    const spread = (index / Math.max(1, count)) * 360
+    const bearing = normalizeBearing(spread + (random() * 2 - 1) * 20)
+    const detour = lerp(
+      LINE_DETOUR_FACTOR_MIN,
+      LINE_DETOUR_FACTOR_MAX,
+      random()
+    )
+    const radiusMeters = targetDistanceMeters / (2 * detour)
+
+    seeds.push({
+      id: `line_${index}`,
+      kind: "line",
+      template: "line",
+      bearing,
+      sweepDegrees: 0,
+      radiusMeters,
+      vias: [
+        {
+          bearing,
+          radiusMeters,
+          point: destination(origin, bearing, radiusMeters),
+        },
+      ],
+      correction: 1,
+    })
   }
 
   return seeds

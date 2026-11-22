@@ -19,7 +19,7 @@ docker compose --profile routing up -d valhalla
 
 If Valhalla is not running, the engine still boots and `/health` reports it,
 but every loop request returns `502`. There is deliberately no public fallback:
-the 30-candidate batch would be rate-limited, and a shared instance should not
+the candidate batch would be rate-limited, and a shared instance should not
 receive this traffic.
 
 To run the engine on its own:
@@ -125,22 +125,31 @@ The payload is trimmed to one route and the polylines are shortened; the same
 is an optional 32-bit integer; omit it and the engine picks one, echoes it back
 and the same preferences rebuild the same loop.
 
-`routes` is the ranked result, best first and capped at three. Every route in
-the list passed the quality gates and is distinct from the others, except for
-the single fallback described below. The top-level `distanceMeters`,
-`durationSeconds`, `elevationGainMeters`, `accuracy`, `loopiness` and `polyline`
-mirror `routes[0]` so existing clients keep rendering one loop until they move
-to the list.
+`routes` is the ranked result, best first and capped at three. The engine tries
+hard to return all three: clean loops first, then imperfect loops that are still
+worth riding, then out-and-back routes, then any route that did not fail
+outright. Only a start point that produces no usable route at all returns `422`.
+The top-level `distanceMeters`, `durationSeconds`, `elevationGainMeters`,
+`accuracy`, `loopiness` and `polyline` mirror `routes[0]` so existing clients
+keep rendering one loop until they move to the list.
 
 ### How the loop is built
 
-The engine generates 30 control-point seeds per request. Four topologies are
-used in fixed proportions — 9 triangles, 10 diamonds, 7 pentagons and 4
+The engine generates 16 control-point seeds per request. Four topologies are
+used in fixed proportions — 5 triangles, 5 diamonds, 4 pentagons and 2
 hexagons — so a request samples several road networks rather than rotating one
 shape. A seed is discarded before routing if its control polygon crosses itself
-or if two vias fall too close together. Each via is snapped with a tight radius
-proportional to the loop (60–150 m) so a control point cannot jump onto an
-unrelated road.
+or if two vias fall too close together. Each via is snapped with a radius
+proportional to the loop (150–500 m, cutoff up to 2.5 km) so a control point
+inside a building still finds the road while a point that is genuinely nowhere
+near a road is rejected.
+
+The start point itself is snapped with a 1 km radius and Valhalla's default
+35 km cutoff, so a user inside a building or a gated complex still gets a route
+that begins on the nearest road. If the whole first batch routes nothing, the
+same shapes are retried from eight nearby points on a ring at 5% of the target
+distance (clamped to 150 m–1 km). A returned route that starts more than 150 m
+from the requested point carries a warning saying so.
 
 Seeds are routed eight at a time. Each result is measured five ways:
 
@@ -164,39 +173,60 @@ Seeds are routed eight at a time. Each result is measured five ways:
   each 5 m sample. A change of at least 120° is a sharp turn and 150° is a
   U-turn; samples through one bend are grouped with a 40 m cooldown.
 
-A candidate is rejected when any metric is outside its gate: more than 20%
-distance error, more than 12% repeated road, any real self-intersection,
-compactness below 0.18, more than 5 U-turns or 20 sharp turns per 10 km. The
-gates reject figure-eights, overlapping out-and-back stems and routes that would
-spend the ride turning around.
+A candidate clears the clean-loop gates when every metric is inside its limit:
+at most 20% distance error, at most 12% repeated road, no real self-intersection,
+compactness of at least 0.18, and at most 5 U-turns or 20 sharp turns per 10 km
+after a small absolute allowance (2 U-turns, 8 sharp turns) so a 1 km route is
+not rejected for turning around once. These gates reject figure-eights,
+overlapping out-and-back stems and routes that would spend the ride turning
+around.
 
-If fewer than three distinct routes survive, or one of the best three is more
-than 8% off the target, the engine makes one correction pass. Up to four
+A second, looser tier keeps imperfect loops available before an out-and-back is
+used: at most 30% distance error, at most 25% repeated road, compactness of at
+least 0.1, at most 3 self-intersections, and a U-turn rate under 10 per 10 km
+after a 3 U-turn allowance. Those routes are returned only when clean loops
+cannot fill the three slots, and carry a warning that not every check was met.
+
+If fewer than three distinct clean loops survive, or one of the best three is
+more than 8% off the target, the engine makes one correction pass. Up to four
 otherwise-clean near misses have their seed radius scaled by
-`target / actual`, clamped to 0.6–1.6, and are routed again. The corrected
-routes compete with the originals.
+`target / actual`, clamped to 0.6–1.6, and are routed again. A near miss is
+eligible while it is at most 70% off target and its only rejection is distance.
+The corrected routes compete with the originals.
+
+When clean loops still cannot fill three slots, the engine adds out-and-back
+routes. Each one routes a single one-way line to a turnaround point about half
+the target distance away, then mirrors that shape back, so the return always
+retraces the outbound road. Distance, duration and elevation are doubled, and
+self-intersections are measured on the one-way half so the deliberate overlap
+is not mistaken for a crossing. Line routes are distance-corrected the same way
+and are added only after the loop tiers, so a clean loop always outranks them.
 
 Survivors are ranked by a weighted score: 34% distance error, 30% repeated
 road, 14% self-intersections, 12% compactness, 6% U-turns and 4% sharp turns.
 Lower is better. Two routes within 6% of the same length that cover 65% of the
-shorter route's ground are treated as the same route, so the response never
-contains three copies of one loop.
+shorter route's ground are treated as the same route, so the response does not
+contain three copies of one loop. A final fill pass relaxes that similarity
+check rather than returning fewer than three routes.
 
-The request budget is 25 s and 40 Valhalla calls, with a 10 s timeout per call.
+The request budget is 25 s and 64 Valhalla calls, with a 10 s timeout per call.
 A local instance finishes far inside that. If the budget or the call count runs
 out, the routes found so far are returned with a warning. If Valhalla starts
 failing as a service — a full wave of `429`, `5xx`, timeout or connection
 errors — the batch stops at once and the endpoint returns `502` with the
 Valhalla error, rather than reporting `no_candidate` after spending the whole
-budget. A refinement pass that fails this way is ignored so the candidates that
-already routed are still returned. If no candidate clears every gate, the best
-usable fallback is returned alone with a warning; if even that does not exist,
-the endpoint returns `422` with `code: "no_candidate"`.
+budget. A refinement, alternative-start or out-and-back pass that fails this way
+is ignored so the candidates that already routed are still returned. The
+endpoint returns `422` with `code: "no_candidate"` only when no route could be
+built at all.
 
 Candidates are discarded before scoring when they cross a ferry, when a
-through-via snaps more than 180 m from where it was requested, when the route
-does not return to its start within 50 m, or when the routed distance is less
-than half or more than twice the target.
+through-via snaps further than its allowed radius from where it was requested
+(500 m normally, 1.2 km on the relaxed retry), when the route does not return to
+its start within 50 m, or when the routed distance is less than half or more
+than twice the target. A `400` from Valhalla usually means one via could not be
+snapped; that seed is retried once with a 1 km snap radius and a 5 km cutoff
+before it is dropped.
 
 ## The triangle check
 
@@ -234,7 +264,7 @@ a cheap shape score for candidate loops and needs no extra routing calls.
 | `src/server/` | Express app, request ids, routes and error handling |
 | `src/valhalla/` | Typed `/route` and `/status` client |
 | `src/geo/` | `destination`, `decodePolyline6`, shape metrics and loop analysis |
-| `src/loop/` | Seed generation, batch routing, quality gates, correction and the time budget |
+| `src/loop/` | Loop and out-and-back seeds, batch routing, alternative starts, quality tiers, correction and the time budget |
 | `src/scripts/triangle.ts` | End-to-end check against a live Valhalla |
 
 ### Three details worth knowing

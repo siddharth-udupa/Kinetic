@@ -10,6 +10,8 @@ export type CandidateVia = {
 
 export type CandidateSeed = {
   id: string
+  /** A loop is routed around the start; a line is routed out and mirrored back. */
+  kind: "loop" | "line"
   template: string
   /** Bearing of the first control point, before the sweep is applied. */
   bearing: number

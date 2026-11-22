@@ -4,14 +4,47 @@ export const MIN_ROUTE_LENGTH_RATIO = 0.5
 /** A route this far past the target cannot be rescued by ranking. */
 export const MAX_ROUTE_LENGTH_RATIO = 2
 
-/** How many independent loop shapes are routed before ranking. */
-export const CANDIDATE_COUNT = 10
+/**
+ * How many independent loop shapes are routed before ranking. Sixteen keeps
+ * every topology represented while cutting the request load by a third; going
+ * below ~12 makes it much more likely that no three clean loops survive.
+ */
+export const CANDIDATE_COUNT = 16
 /** Valhalla requests in flight at once. Keeps a local instance responsive. */
 export const CANDIDATE_CONCURRENCY = 8
 
-/** Hard ceiling for one `/loop` request, including refinements. */
+/**
+ * Out-and-back routes are only requested when clean loops cannot fill the
+ * response. They are cheap: one one-way route is mirrored into a full return.
+ */
+export const LINE_CANDIDATE_COUNT = 8
+export const LINE_DETOUR_FACTOR_MIN = 1.05
+export const LINE_DETOUR_FACTOR_MAX = 1.9
+/** Below this compactness a route is an out-and-back rather than a loop. */
+export const LINE_MAX_LOOPINESS = 0.06
+/** An out-and-back retraces roughly half its length. */
+export const LINE_MIN_REPEATED_ROAD_FRACTION = 0.3
+
+/**
+ * If the requested start routes nowhere, try the same shapes from a handful
+ * of nearby points. This is what rescues a start inside a building or a gated
+ * complex where the nearest usable road is around the corner.
+ */
+export const ALTERNATIVE_START_COUNT = 8
+export const ALTERNATIVE_START_SEEDS = 2
+export const ALTERNATIVE_START_DISTANCE_MIN_METERS = 150
+export const ALTERNATIVE_START_DISTANCE_MAX_METERS = 1_000
+export const ALTERNATIVE_START_DISTANCE_RATIO = 0.05
+/** Warn when the returned route starts this far from the requested point. */
+export const START_OFFSET_WARNING_METERS = 150
+
+/**
+ * Hard ceiling for one `/loop` request, including refinements. The planned
+ * worst case is 16 initial + 16 alternative-start + 8 line + 8 refinement
+ * seeds, plus a retry for each seed whose via fails to snap.
+ */
 export const LOOP_BUDGET_MS = 25_000
-export const MAX_VALHALLA_CALLS = 40
+export const MAX_VALHALLA_CALLS = 64
 export const DEFAULT_ATTEMPT_TIMEOUT_MS = 10_000
 /** Under this much remaining time there is no useful route left to start. */
 export const MIN_ATTEMPT_TIMEOUT_MS = 250
@@ -20,7 +53,11 @@ export const MIN_ATTEMPT_TIMEOUT_MS = 250
 export const MAX_CORRECTIONS = 4
 export const CORRECTION_RADIUS_MIN = 0.6
 export const CORRECTION_RADIUS_MAX = 1.6
-export const MAX_REFINE_DISTANCE_ERROR = 0.35
+/**
+ * A candidate further off than this cannot be pulled back by scaling its seed
+ * inside the radius clamp, so re-routing it only spends a call.
+ */
+export const MAX_REFINE_DISTANCE_ERROR = 0.7
 
 /** Inside this band a loop is considered to have met the requested distance. */
 export const TARGET_TOLERANCE = 0.08
@@ -37,13 +74,20 @@ export const MAX_SELF_INTERSECTIONS = 0
 export const MIN_COMPACTNESS = 0.18
 export const MAX_U_TURNS_PER_10KM = 5
 export const MAX_SHARP_TURNS_PER_10KM = 20
+/** A short loop gets a small absolute allowance before the rate applies. */
+export const MIN_U_TURNS = 2
+export const MIN_SHARP_TURNS = 8
 
-/** If nothing clears every gate, one fallback may still be usable. */
+/**
+ * Imperfect loops that are still worth showing. They are tried before an
+ * out-and-back, which is the last resort before a genuinely odd route.
+ */
 export const FALLBACK_MAX_DISTANCE_ERROR = 0.3
 export const FALLBACK_MAX_REPEATED_ROAD_FRACTION = 0.25
 export const FALLBACK_MIN_COMPACTNESS = 0.1
 export const FALLBACK_MAX_SELF_INTERSECTIONS = 3
 export const FALLBACK_MAX_U_TURNS_PER_10KM = 10
+export const FALLBACK_MIN_U_TURNS = 3
 
 /** Warning thresholds for the loop that is actually returned. */
 export const REPEATED_ROAD_WARNING_THRESHOLD = 0.06
@@ -52,29 +96,46 @@ export const COMPACTNESS_WARNING_THRESHOLD = 0.25
 /**
  * Control-point generation. The straight-line perimeter of a loop is shorter
  * than the routed one, so the radius is divided by a sampled detour factor.
- * The sampled range is wide on purpose: 30 candidates span several road
- * networks, and distance refinement fixes the survivors that overshoot.
+ * The sampled range is wide on purpose: candidates span several road networks,
+ * and distance refinement fixes the survivors that overshoot.
  */
-export const DETOUR_FACTOR_MIN = 1.15
-export const DETOUR_FACTOR_MAX = 1.6
+export const DETOUR_FACTOR_MIN = 1.1
+export const DETOUR_FACTOR_MAX = 2.2
 export const SHAPE_STRETCH = 0.22
 export const SHAPE_WOBBLE = 0.05
 export const MIN_VIA_RADIUS_METERS = 80
 
 /**
- * `through` vias are snapped to the nearest road. A large snap radius can move
- * a control point onto an unrelated road and manufacture a detour, so the
- * radius is kept proportional to the loop and the cutoff stays tight.
+ * `through` vias are snapped to the nearest road. A generous radius keeps a
+ * control point from failing when it lands inside a building, while the cutoff
+ * still refuses a point that is genuinely nowhere near a road.
  */
-export const THROUGH_RADIUS_MIN_METERS = 60
-export const THROUGH_RADIUS_MAX_METERS = 150
-export const THROUGH_RADIUS_RATIO = 0.08
-export const SEARCH_CUTOFF_RATIO = 2.5
-export const SEARCH_CUTOFF_MIN_METERS = 150
-export const SEARCH_CUTOFF_MAX_METERS = 400
+export const THROUGH_RADIUS_MIN_METERS = 150
+export const THROUGH_RADIUS_MAX_METERS = 500
+export const THROUGH_RADIUS_RATIO = 0.15
+export const SEARCH_CUTOFF_RATIO = 3
+export const SEARCH_CUTOFF_MIN_METERS = 800
+export const SEARCH_CUTOFF_MAX_METERS = 2_500
 /** A via further than this from the returned shape was snapped somewhere else. */
-export const MAX_VIA_DISTANCE_METERS = 180
+export const MAX_VIA_DISTANCE_METERS = 500
 export const MAX_CLOSURE_METERS = 50
+
+/**
+ * A second attempt with a much wider snap rescues a control point that fell
+ * inside a building or a park. The route is then validated against the wider
+ * radius rather than the original one.
+ */
+export const THROUGH_RETRY_RADIUS_METERS = 1_000
+export const THROUGH_RETRY_SEARCH_CUTOFF_METERS = 5_000
+export const MAX_RETRY_VIA_DISTANCE_METERS = 1_200
+
+/**
+ * The start itself may snap to a road this far from the reported location.
+ * Valhalla's default 35 km cutoff is deliberately kept, so a remote start is
+ * not rejected just because it is outside a town.
+ */
+export const ORIGIN_RADIUS_METERS = 1_000
+export const ORIGIN_SEARCH_CUTOFF_METERS = 35_000
 
 /** Geometry analysis for repeated roads, self-crossings and sharp turns. */
 export const OVERLAP_SAMPLE_STEP_METERS = 10
