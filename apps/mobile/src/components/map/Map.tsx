@@ -44,6 +44,13 @@ type RouteProperties = {
   active: boolean
 }
 
+const ROUTE_ARROW_IMAGE = "routeArrow"
+
+/* A narrow chevron that sits inside the 4.5 dp active stroke. MapLibre aligns
+   a line symbol's x-axis with the line, so it is drawn pointing right and the
+   renderer rotates it into the direction of travel, forward from the start. */
+const routeArrowSource = require("../../../assets/images/route-arrow.png")
+
 export default function MapView({
   encodedPolyline,
   routes,
@@ -92,6 +99,10 @@ export default function MapView({
   const activeId = decodedRoutes.some((route) => route.id === activeRouteId)
     ? activeRouteId
     : decodedRoutes[0]?.id
+
+  /* Direction arrows belong to a loop the route engine proposed — an activity
+     trace is just a line to look at, so it stays plain. */
+  const showRouteArrows = Boolean(routes && routes.length > 0)
 
   const routeGeoJSON: GeoJSON.FeatureCollection<
     GeoJSON.LineString,
@@ -249,7 +260,8 @@ export default function MapView({
     )
   }
 
-  const { Map: MapLibreView, Camera, GeoJSONSource, Layer } = MapLibreModule
+  const { Map: MapLibreView, Camera, GeoJSONSource, Images, Layer } =
+    MapLibreModule
 
   return (
     <View style={containerStyles} className="bg-page overflow-hidden relative flex-1 w-full h-full">
@@ -289,6 +301,10 @@ export default function MapView({
             : { center: defaultView.center, zoom: defaultView.zoom })}
         />
 
+        {showRouteArrows ? (
+          <Images images={{ [ROUTE_ARROW_IMAGE]: routeArrowSource }} />
+        ) : null}
+
         {routeGeoJSON && (
           <GeoJSONSource id="routes" data={routeGeoJSON}>
             <Layer
@@ -304,6 +320,25 @@ export default function MapView({
                 "line-join": "round",
               }}
             />
+
+            {/* Only the highlighted loop carries arrows: the faint
+                alternatives stay a plain hint of their shape. */}
+            {showRouteArrows ? (
+              <Layer
+                id="routesArrow"
+                type="symbol"
+                filter={["==", ["get", "active"], true]}
+                layout={{
+                  "symbol-placement": "line",
+                  "symbol-spacing": 64,
+                  "icon-image": ROUTE_ARROW_IMAGE,
+                  "icon-size": 1,
+                  "icon-allow-overlap": true,
+                  "icon-ignore-placement": true,
+                  "icon-rotation-alignment": "map",
+                }}
+              />
+            ) : null}
           </GeoJSONSource>
         )}
 

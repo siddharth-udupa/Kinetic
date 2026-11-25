@@ -32,6 +32,41 @@ type RouteProperties = {
 
 type RouteCollection = FeatureCollection<LineString, RouteProperties>
 
+const ROUTE_ARROW_IMAGE = 'routeArrow'
+
+/* A narrow chevron that reads as a direction marker without spilling out of the
+   4.5 px active stroke. MapLibre aligns a line symbol's x-axis with the line, so
+   it is drawn pointing right; the renderer then rotates it into the direction of
+   travel, forward from the loop's start. Registered at 2× so it stays sharp. */
+function ensureRouteArrowImage(map: maplibregl.Map, color: string) {
+  if (map.hasImage(ROUTE_ARROW_IMAGE)) return
+
+  const size = 16
+  const pixelRatio = 2
+  const canvas = document.createElement('canvas')
+  canvas.width = size * pixelRatio
+  canvas.height = size * pixelRatio
+
+  const context = canvas.getContext('2d')
+  if (!context) return
+
+  context.scale(pixelRatio, pixelRatio)
+  context.fillStyle = color
+  context.beginPath()
+  context.moveTo(15.5, 8)
+  context.lineTo(5.5, 4.5)
+  context.lineTo(8, 8)
+  context.lineTo(5.5, 11.5)
+  context.closePath()
+  context.fill()
+
+  map.addImage(
+    ROUTE_ARROW_IMAGE,
+    context.getImageData(0, 0, canvas.width, canvas.height),
+    { pixelRatio },
+  )
+}
+
 /* Alternative loops share the same start and finish, so the visitor needs to
    see a hint of all of them while one is read at full strength. The active
    feature is appended last so it paints over the faint ones. */
@@ -39,10 +74,13 @@ function syncRouteLayer(
   map: maplibregl.Map,
   collection: RouteCollection,
   activeColor: string,
+  arrowColor: string,
+  showArrows: boolean,
 ) {
   const source = map.getSource('routes') as maplibregl.GeoJSONSource | undefined
 
   if (collection.features.length === 0) {
+    if (map.getLayer('routesArrow')) map.removeLayer('routesArrow')
     if (map.getLayer('routesLine')) map.removeLayer('routesLine')
     if (source) map.removeSource('routes')
     return
@@ -59,23 +97,51 @@ function syncRouteLayer(
     map.setPaintProperty('routesLine', 'line-color', paint['line-color'])
     map.setPaintProperty('routesLine', 'line-width', paint['line-width'])
     map.setPaintProperty('routesLine', 'line-opacity', paint['line-opacity'])
+  } else {
+    map.addSource('routes', {
+      type: 'geojson',
+      data: collection,
+    })
+
+    map.addLayer({
+      id: 'routesLine',
+      type: 'line',
+      source: 'routes',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint,
+    })
+  }
+
+  const hasArrowLayer = Boolean(map.getLayer('routesArrow'))
+
+  if (!showArrows) {
+    if (hasArrowLayer) map.removeLayer('routesArrow')
     return
   }
 
-  map.addSource('routes', {
-    type: 'geojson',
-    data: collection,
-  })
+  if (hasArrowLayer) return
 
+  ensureRouteArrowImage(map, arrowColor)
+
+  /* Only the highlighted loop carries arrows: the faint alternatives stay a
+     plain hint of their shape until the visitor picks one. */
   map.addLayer({
-    id: 'routesLine',
-    type: 'line',
+    id: 'routesArrow',
+    type: 'symbol',
     source: 'routes',
+    filter: ['==', ['get', 'active'], true],
     layout: {
-      'line-cap': 'round',
-      'line-join': 'round',
+      'symbol-placement': 'line',
+      'symbol-spacing': 64,
+      'icon-image': ROUTE_ARROW_IMAGE,
+      'icon-size': 1,
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'icon-rotation-alignment': 'map',
     },
-    paint,
   })
 }
 
@@ -203,6 +269,10 @@ export default function MapClient({
     if (routes && routes.length > 0) return routes
     return encodedPolyline ? [{ id: 'route', polyline: encodedPolyline }] : []
   }, [routes, encodedPolyline])
+
+  /* Direction arrows belong to a loop the route engine proposed — an activity
+     trace is just a line to look at, so it stays plain. */
+  const showRouteArrows = Boolean(routes && routes.length > 0)
 
   const decodedRoutes = useMemo(() => {
     return routeInputs
@@ -334,7 +404,13 @@ export default function MapClient({
     if (!map) return
 
     const drawRoutes = () => {
-      syncRouteLayer(map, routeGeoJSON, colors.accent)
+      syncRouteLayer(
+        map,
+        routeGeoJSON,
+        colors.accent,
+        colors.onAccent,
+        showRouteArrows,
+      )
 
       if (!hasRoutes) {
         fittedRoutesRef.current = null
@@ -367,6 +443,8 @@ export default function MapClient({
     routesKey,
     hasRoutes,
     colors.accent,
+    colors.onAccent,
+    showRouteArrows,
   ])
 
   /* The fix arrives after the permission prompt, so the dot is painted on a
@@ -479,7 +557,13 @@ export default function MapClient({
 
     map.once('style.load', () => {
       styleReadyRef.current = map
-      syncRouteLayer(map, routeGeoJSON, colors.accent)
+      syncRouteLayer(
+        map,
+        routeGeoJSON,
+        colors.accent,
+        colors.onAccent,
+        showRouteArrows,
+      )
       syncUserLocationLayer(map, userLocation ?? null, colors.accent, colors.onAccent)
     })
   }
