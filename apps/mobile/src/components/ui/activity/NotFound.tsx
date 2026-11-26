@@ -1,18 +1,18 @@
-import { View, Text, TouchableOpacity, StatusBar } from "react-native"
+import { View, Text, TouchableOpacity } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
+import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 
 export type ActivityNotFoundProps = {
   onBack: () => void
 }
 
 export default function ActivityNotFound({ onBack }: ActivityNotFoundProps) {
-  const { isDark, colors } = useTheme()
+  const { colors } = useTheme()
 
   return (
     <View className="flex-1 bg-activity-page items-center justify-center px-6">
-      {/* Follows the scheme, or dark glyphs land on the dark page. */}
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
+      <ThemeStatusBar />
 
       <View className="w-20 h-20 rounded-full bg-activity-card border border-activity-line items-center justify-center mb-4">
         <Ionicons name="alert-circle-outline" size={40} color={colors.accent} />

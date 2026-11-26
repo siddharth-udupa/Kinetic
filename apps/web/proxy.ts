@@ -1,10 +1,10 @@
-import { NextRequest, NextResponse } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 
 export function proxy(req: NextRequest) {
   const sessionCookie = req.cookies.get("better-auth.session_token") ??
     req.cookies.get("__Secure-better-auth.session_token")
 
-  const protectedRoutes = ["/dashboard", "/upload", "/maps"]
+  const protectedRoutes = ["/dashboard", "/upload", "/maps", "/settings"]
   const isProtectedRoute = protectedRoutes.some((route) =>
     req.nextUrl.pathname.startsWith(route)
   )
@@ -19,5 +19,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/maps/:path*", "/upload/:path*"]
+  matcher: ["/dashboard/:path*", "/maps/:path*", "/upload/:path*", "/settings/:path*"]
 }

@@ -1,7 +1,31 @@
-import { NextRequest, NextResponse } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
-import { getUserByUsername, updateUserUsername } from "@repo/db"
+import { getUserById, getUserByUsername, updateUserUsername } from "@repo/db"
+
+/** The signed-in user's profile, for devices whose session cache has no username. */
+export async function GET(_req: NextRequest) {
+  try {
+    const session = await auth.api.getSession({ headers: await headers() })
+    if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+
+    const found = await getUserById(session.user.id)
+    if (!found) return NextResponse.json({ error: "User not found" }, { status: 404 })
+
+    return NextResponse.json({
+      user: {
+        id: found.id,
+        name: found.name,
+        username: found.username,
+        email: found.email,
+        image: found.image,
+      },
+    })
+  } catch (err) {
+    console.error("[GET /api/user]", err)
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+  }
+}
 
 export async function PATCH(req: NextRequest) {
   try {

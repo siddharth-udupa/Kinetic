@@ -5,7 +5,6 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  StatusBar,
   ActivityIndicator,
   Alert,
 } from "react-native"
@@ -22,6 +21,7 @@ import MapView from "@/components/map/Map"
 import ActionModal from "@/components/ui/ActionModal"
 import { useActivityRecorder } from "@/hooks/useActivityRecorder"
 import { useTheme } from "@/hooks/useTheme"
+import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 import {
   getActiveSession,
   computeElapsedSeconds,
@@ -62,7 +62,7 @@ export default function SaveActivityScreen() {
   const [session, setSession] = useState<ActiveSession | null>(null)
   const [loadingSession, setLoadingSession] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
-  const { colors, isDark } = useTheme()
+  const { colors } = useTheme()
 
   const [sportType, setSportType] = useState<ActivityTypes>("run")
   const [title, setTitle] = useState("")
@@ -144,7 +144,7 @@ export default function SaveActivityScreen() {
 
   return (
     <View className="flex-1 bg-page">
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={colors.surface} />
+      <ThemeStatusBar />
 
       <View
         style={{ paddingTop: Math.max(insets.top, 35) }}

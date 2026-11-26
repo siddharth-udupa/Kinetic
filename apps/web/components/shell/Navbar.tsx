@@ -361,7 +361,7 @@ export default function Navbar() {
                         chevron
                       />
                       <NavRow
-                        href="/onboarding"
+                        href="/settings"
                         icon={<Settings size={17} strokeWidth={2} aria-hidden />}
                         label="Settings & preferences"
                         chevron
@@ -538,7 +538,7 @@ function MobileSheet({
                   chevron
                 />
                 <NavRow
-                  href="/onboarding"
+                  href="/settings"
                   icon={<Settings size={17} strokeWidth={2} aria-hidden />}
                   label="Settings & preferences"
                   chevron

@@ -5,7 +5,6 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  StatusBar,
   ActivityIndicator,
   Alert,
 } from "react-native"
@@ -18,6 +17,7 @@ import type { ManualActivityInput } from "@repo/validation"
 import { authClient } from "@/lib/auth-client"
 import { invalidateActivitiesCache } from "@/hooks/useActivities"
 import { useTheme } from "@/hooks/useTheme"
+import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL!
 
@@ -389,7 +389,7 @@ export default function ManualUploadScreen() {
 
   return (
     <View className="flex-1 bg-page">
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <ThemeStatusBar translucent backgroundColor="transparent" />
 
       <View
         style={{ paddingTop: Math.max(insets.top, 40) }}

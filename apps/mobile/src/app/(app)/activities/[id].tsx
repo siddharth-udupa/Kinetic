@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react"
-import { View, Dimensions, ActivityIndicator, StatusBar, Alert } from "react-native"
+import { View, Dimensions, ActivityIndicator, Alert } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
@@ -26,6 +26,7 @@ import {
   ActivityTabViews,
   type TabType,
 } from "@/components/ui/activity"
+import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window")
 
@@ -44,7 +45,7 @@ export default function ActivityDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { isDark, colors } = useTheme()
+  const { colors } = useTheme()
 
   const [data, setdata] = useState<ActivityDetailsType | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
@@ -200,7 +201,7 @@ export default function ActivityDetailScreen() {
     // The activity tier, not the app tier: this screen replaces the route.
     return (
       <View className="flex-1 bg-activity-page items-center justify-center">
-        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
+        <ThemeStatusBar />
         <ActivityIndicator size="large" color={colors.accent} />
       </View>
     )
@@ -223,7 +224,7 @@ export default function ActivityDetailScreen() {
 
   return (
     <View className="flex-1 bg-page">
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
+      <ThemeStatusBar translucent backgroundColor="transparent" />
 
       <View className="flex-1">
         <MapView

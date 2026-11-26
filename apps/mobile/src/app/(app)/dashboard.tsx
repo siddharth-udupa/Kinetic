@@ -1,5 +1,5 @@
 import { useState, Suspense, lazy } from "react"
-import { View, Text, ScrollView, StatusBar, ActivityIndicator, Pressable } from "react-native"
+import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useSession, signOut } from "@/lib/auth-client"
 import { Redirect, useRouter } from "expo-router"
@@ -9,6 +9,7 @@ import { useActivities } from "@/hooks/useActivities"
 import { clearPreferences } from "@/lib/preferencesStore"
 import { useTheme } from "@/hooks/useTheme"
 import { TabBar, TopBar, type TabKey } from "@/components/ui/shell/Navigation"
+import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 
 // The map bundle is large and only the maps tab needs it.
 const LazyMapScreen = lazy(() => import("@/components/MapScreen"))
@@ -17,7 +18,7 @@ export default function DashboardScreen() {
   const { data: session } = useSession()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { isDark, colors } = useTheme()
+  const { colors } = useTheme()
   const [activeTab, setActiveTab] = useState<TabKey>("home")
 
   // The feed refetches whenever this screen regains focus.
@@ -33,7 +34,7 @@ export default function DashboardScreen() {
   return (
     <View className="flex-1" style={{ backgroundColor: colors.page }}>
       {/* Follows the resolved theme: a pinned `dark-content` puts dark glyphs on a dark bar. */}
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
+      <ThemeStatusBar />
 
       <TopBar />
 
@@ -85,6 +86,7 @@ export default function DashboardScreen() {
  *  row, so the consequence of the tap is legible before it happens. */
 function AccountTab({ user }: { user: { name?: string | null; email?: string | null; image?: string | null } }) {
   const { colors } = useTheme()
+  const router = useRouter()
   const [isSigningOut, setIsSigningOut] = useState(false)
 
   async function handleSignOut() {
@@ -118,6 +120,20 @@ function AccountTab({ user }: { user: { name?: string | null; email?: string | n
           </View>
         </View>
 
+        <Pressable
+          onPress={() => router.push("/(app)/settings" as any)}
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+          className="mt-5 flex-row items-center gap-3 rounded-2xl border px-4 py-3.5 active:opacity-70"
+          style={{ backgroundColor: colors.surface, borderColor: colors.line }}
+        >
+          <Ionicons name="settings-outline" size={19} color={colors.accent} />
+          <Text className="flex-1 text-[15px] font-medium" style={{ color: colors.ink }}>
+            Settings
+          </Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
+        </Pressable>
+
         <Text
           className="mt-7 mb-2.5 text-[11px] font-semibold uppercase"
           style={{ color: colors.inkMuted, letterSpacing: 1.4 }}
@@ -129,11 +145,6 @@ function AccountTab({ user }: { user: { name?: string | null; email?: string | n
           className="overflow-hidden rounded-2xl border"
           style={{ backgroundColor: colors.surface, borderColor: colors.line }}
         >
-          {/*
-            Preferences have no screen yet — onboarding is the only place units
-            and theme change. The row is left out until there is a route for it.
-          */}
-
           <Pressable
             onPress={handleSignOut}
             disabled={isSigningOut}

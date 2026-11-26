@@ -1,12 +1,14 @@
 import { Stack } from "expo-router"
+import { useThemeStatusBarStyle } from "@/components/ui/shell/ThemeStatusBar"
 
 export default function AuthLayout() {
+  const statusBarStyle = useThemeStatusBarStyle()
+
   return (
     <Stack
       screenOptions={{
         headerShown: false,
-        // "auto": the screen paints its own surface and follows the scheme.
-        statusBarStyle: "auto",
+        statusBarStyle,
         animation: "fade",
       }}
     />
