@@ -1,86 +1,126 @@
-import React from "react"
-import { View, Text } from "react-native"
+import { useRef } from "react"
+import { Pressable, View, Text } from "react-native"
 import GpsHeaderBanner from "./GpsHeaderBanner"
+import type { MetricsBarRect } from "./FullScreenMetrics"
 import type { LocationStatus } from "@/hooks/useActivityRecorder"
 
 export type LiveMetricsCardProps = {
-  formattedTime: string
-  formattedPace: string
-  formattedSpeed: string | number
-  formattedDistance: string
-  activityType: string
+  timeValue: string
+  secondaryValue: string
+  secondaryLabel: string
+  distanceValue: string
+  distanceUnit: string
   status: "idle" | "recording" | "paused" | "finished"
   locationStatus?: LocationStatus
-  pointsCount: number
-  distanceMeters: number
   isBackgroundActive: boolean
-  onToggleExpand?: () => void
+  onExpand?: (rect: MetricsBarRect | null) => void
   onRequestPermissions?: () => void
 }
 
+type MetricCellProps = {
+  value: string
+  label: string
+}
+
+function MetricCell({ value, label }: MetricCellProps) {
+  return (
+    <View className="flex-1 items-center px-1">
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.68}
+        className="text-ink text-[25px] font-black tracking-tight"
+        style={{ fontVariant: ["tabular-nums"] }}
+      >
+        {value}
+      </Text>
+      <Text
+        numberOfLines={1}
+        className="mt-1 text-[10px] font-bold uppercase tracking-[0.8px] text-ink-muted"
+      >
+        {label}
+      </Text>
+    </View>
+  )
+}
+
 export default function LiveMetricsCard({
-  formattedTime,
-  formattedPace,
-  formattedSpeed,
-  formattedDistance,
-  activityType,
+  timeValue,
+  secondaryValue,
+  secondaryLabel,
+  distanceValue,
+  distanceUnit,
   status,
   locationStatus,
-  pointsCount,
-  distanceMeters,
   isBackgroundActive,
-  onToggleExpand,
+  onExpand,
   onRequestPermissions,
 }: LiveMetricsCardProps) {
-  const isPaceMode = activityType !== "ride"
+  const canExpand = !!onExpand && (status === "recording" || status === "paused")
+  const needsPermission =
+    !!onRequestPermissions &&
+    (locationStatus === "denied" || locationStatus === "disabled")
+
+  const cardRef = useRef<View | null>(null)
+
+  const handlePress = () => {
+    if (canExpand) {
+      const node = cardRef.current
+      if (!node) {
+        onExpand?.(null)
+        return
+      }
+      // Measured at tap time so the expansion starts exactly over the bar.
+      node.measureInWindow((x, y, width, height) => {
+        onExpand?.({ x, y, width, height })
+      })
+      return
+    }
+
+    if (needsPermission) onRequestPermissions?.()
+  }
+
+  const isPressable = canExpand || needsPermission
 
   return (
-    <View className="mx-4 mb-3">
-      <GpsHeaderBanner
-        status={status}
-        locationStatus={locationStatus}
-        isBackgroundActive={isBackgroundActive}
-        onToggleExpand={onToggleExpand}
-        onRequestPermissions={onRequestPermissions}
-      />
+    <Pressable
+      onPress={handlePress}
+      disabled={!isPressable}
+      accessibilityRole={isPressable ? "button" : undefined}
+      accessibilityLabel={
+        canExpand
+          ? "Live stats. Expand to full screen"
+          : needsPermission
+            ? "Location problem. Tap to grant access"
+            : undefined
+      }
+      className="mx-4 mb-3 active:opacity-90"
+    >
+      <View
+        ref={cardRef}
+        className="overflow-hidden rounded-3xl border border-line bg-surface shadow-card"
+      >
+        <GpsHeaderBanner
+          status={status}
+          locationStatus={locationStatus}
+          isBackgroundActive={isBackgroundActive}
+          canExpand={canExpand}
+        />
 
+        <View className="h-px bg-line-muted" />
 
-      <View className="bg-surface border border-line rounded-b-2xl p-4 shadow-xl flex-row justify-between items-center">
-        <View className="flex-1 items-center">
-          <Text className="text-ink text-2xl font-black tracking-tight">
-            {formattedTime}
-          </Text>
-          <Text className="text-ink-muted text-xs font-semibold mt-0.5">
-            Time
-          </Text>
-        </View>
+        <View className="flex-row items-center px-2 py-3.5">
+          <MetricCell value={timeValue} label="Time" />
 
-        <View className="w-[1px] h-8 bg-line" />
+          <View className="h-9 w-px bg-line-muted" />
 
-        <View className="flex-1 items-center">
-          <Text className="text-ink text-2xl font-black tracking-tight">
-            {status === "idle" && pointsCount === 0
-              ? "-:--"
-              : isPaceMode
-              ? formattedPace
-              : `${formattedSpeed}`}
-          </Text>
-          <Text className="text-ink-muted text-xs font-semibold mt-0.5">
-            {isPaceMode ? "Split avg. (/km)" : "Speed (km/h)"}
-          </Text>
-        </View>
+          <MetricCell value={secondaryValue} label={secondaryLabel} />
 
-        <View className="w-[1px] h-8 bg-line" />
+          <View className="h-9 w-px bg-line-muted" />
 
-        <View className="flex-1 items-center">
-          <Text className="text-ink text-2xl font-black tracking-tight">
-            {status === "idle" && distanceMeters === 0 ? "0" : formattedDistance}
-          </Text>
-          <Text className="text-ink-muted text-xs font-semibold mt-0.5">
-            Distance (km)
-          </Text>
+          <MetricCell value={distanceValue} label={`Distance (${distanceUnit})`} />
         </View>
       </View>
-    </View>
+    </Pressable>
   )
 }

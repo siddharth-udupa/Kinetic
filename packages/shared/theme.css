@@ -51,11 +51,17 @@
 
   /* Status */
   --color-danger: #dc2626;
+  /* Solid destructive fill. Unlike `danger` it stays a true red in dark mode,
+     where that token lightens to a pink for text on soft backgrounds. */
+  --color-danger-solid: #ef4444;
   --color-danger-hover: #b91c1c;
   --color-danger-pressed: #991b1b;
   --color-danger-text: #b91c1c;
   --color-danger-soft: rgb(220 38 38 / 0.08);
   --color-success: #16a34a;
+  /* Solid success fill, fixed across themes so the three action buttons keep
+     the same intensity. */
+  --color-success-solid: #16a34a;
   --color-success-hover: #15803d;
   --color-success-pressed: #166534;
   --color-success-text: #116430;
@@ -146,11 +152,13 @@
 
     /* Status */
     --color-danger: #f87171;
+    --color-danger-solid: #ef4444;
     --color-danger-hover: #fca5a5;
     --color-danger-pressed: #fecaca;
     --color-danger-text: #fca5a5;
     --color-danger-soft: rgb(248 113 113 / 0.12);
     --color-success: #22c55e;
+    --color-success-solid: #16a34a;
     --color-success-hover: #4ade80;
     --color-success-pressed: #86efac;
     --color-success-text: #4ade80;

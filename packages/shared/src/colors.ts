@@ -58,11 +58,13 @@ const LIGHT_COLORS = {
 
   // Status
   danger: "#DC2626",
+  dangerSolid: "#EF4444",
   dangerHover: "#B91C1C",
   dangerPressed: "#991B1B",
   dangerText: "#B91C1C",
   dangerSoft: "rgba(220, 38, 38, 0.08)",
   success: "#16A34A",
+  successSolid: "#16A34A",
   successHover: "#15803D",
   successPressed: "#166534",
   // 6.3:1 on `successSoft`, which is where status labels usually land.
@@ -154,13 +156,17 @@ const DARK_COLORS: ColorTokens = {
   accentSoft: "rgba(252, 76, 2, 0.16)",
   onAccent: "#FFFFFF",
 
-  // Status
+  // Status. The `*Solid` fills stay deeper than the lightened status tones: they
+  // paint buttons rather than words, so they keep a true red and a green that
+  // white labels can sit on, and the three action buttons read at one intensity.
   danger: "#F87171",
+  dangerSolid: "#EF4444",
   dangerHover: "#FCA5A5",
   dangerPressed: "#FECACA",
   dangerText: "#FCA5A5",
   dangerSoft: "rgba(248, 113, 113, 0.12)",
   success: "#22C55E",
+  successSolid: "#16A34A",
   successHover: "#4ADE80",
   successPressed: "#86EFAC",
   successText: "#4ADE80",

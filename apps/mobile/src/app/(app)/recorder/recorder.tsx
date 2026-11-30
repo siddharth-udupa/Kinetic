@@ -8,11 +8,12 @@ import {
 	formatDurationShort,
 	formatPace,
 	metersToDistance,
+	metersToElevation,
 	mpsToSpeed,
 } from "@repo/units";
 import type { ActivityTypes } from "@repo/types";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
 	Alert,
 	Modal,
@@ -26,10 +27,16 @@ import MapView from "@/components/map/Map";
 import ActivityTypeModal from "@/components/ui/recorder/ActivityTypeModal";
 import BottomControlPanel from "@/components/ui/recorder/BottomControlPanel";
 import FloatingMapControls from "@/components/ui/recorder/FloatingMapControls";
+import FullScreenMetrics, {
+	type MetricsBarRect,
+} from "@/components/ui/recorder/FullScreenMetrics";
 import LiveMetricsCard from "@/components/ui/recorder/LiveMetricsCard";
 import RouteSelectionModal from "@/components/ui/recorder/RouteSelectionModal";
+import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar";
 import { useActivityRecorder } from "@/hooks/useActivityRecorder";
 import { useTheme } from "@/hooks/useTheme";
+import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore";
+import { computeElevationGainMeters } from "@/lib/recorderStats";
 
 export default function RecorderScreen() {
 	const router = useRouter();
@@ -38,12 +45,19 @@ export default function RecorderScreen() {
 
 	const [activityType, setActivityType] = useState<ActivityTypes>("run");
 	const [providerId, setProviderId] = useState<TileProviderId>(DEFAULT_TILE_PROVIDER);
-	const [is3dMode, setIs3dMode] = useState(false);
 	const [isLayerPickerOpen, setIsLayerPickerOpen] = useState(false);
 	const [isActivityTypeModalOpen, setIsActivityTypeModalOpen] = useState(false);
 	const [isAddRouteModalOpen, setIsAddRouteModalOpen] = useState(false);
 	const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
 	const [recenterTrigger, setRecenterTrigger] = useState(0);
+	const [isMetricsExpanded, setIsMetricsExpanded] = useState(false);
+	const [metricsOrigin, setMetricsOrigin] = useState<MetricsBarRect | null>(null);
+
+	const { preferences } = usePreferences();
+	const distanceUnit = preferences?.distanceUnit ?? DEFAULT_PREFERENCES.distanceUnit;
+	const elevationUnit = preferences?.elevationUnit ?? DEFAULT_PREFERENCES.elevationUnit;
+	const paceUnit = preferences?.paceUnit ?? DEFAULT_PREFERENCES.paceUnit;
+	const speedUnit = preferences?.speedUnit ?? DEFAULT_PREFERENCES.speedUnit;
 
 	const recorderType = activityType === "ride" ? "ride" : "run";
 	// A foreground service keeps tracking alive while the app is off-screen.
@@ -85,13 +99,38 @@ export default function RecorderScreen() {
 		}
 	};
 
-	const formattedDistance = metersToDistance(distanceMeters, "metric").toFixed(2);
+	const formattedDistance = metersToDistance(distanceMeters, distanceUnit).toFixed(2);
 	const formattedTime = formatDurationShort(elapsedSeconds);
-	const formattedPace = formatPace(elapsedSeconds, distanceMeters, "min/km");
-	const formattedSpeed = mpsToSpeed(currentSpeedMps, "km/h").toFixed(1);
+	const formattedPace = formatPace(elapsedSeconds, distanceMeters, paceUnit);
+	const paceValue = formattedPace.split(" ")[0] ?? formattedPace;
+	const formattedSpeed = mpsToSpeed(currentSpeedMps, speedUnit).toFixed(1);
+
+	const distanceUnitLabel = distanceUnit === "imperial" ? "mi" : "km";
+	const elevationUnitLabel = elevationUnit === "feet" ? "ft" : "m";
+	const paceUnitLabel = paceUnit === "min/mi" ? "/mi" : "/km";
+
+	// Altitude only arrives with GPS fixes, so the grade updates with the track
+	// rather than the one-second timer.
+	const elevationGainMeters = useMemo(() => computeElevationGainMeters(points), [points]);
+	const formattedElevation = String(metersToElevation(elevationGainMeters, elevationUnit));
+
+	const isPaceMode = activityType !== "ride";
+	const hasTrack = points.length > 0 || distanceMeters > 0;
+	const secondaryValue = isPaceMode ? (hasTrack ? paceValue : "-:--") : formattedSpeed;
+	const secondaryLabel = isPaceMode ? `Avg pace ${paceUnitLabel}` : `Speed ${speedUnit}`;
+
+	const canExpandMetrics = status === "recording" || status === "paused";
+
+	// A finished or discarded session must not leave the full-screen sheet open
+	// over the save screen.
+	useEffect(() => {
+		if (!canExpandMetrics) setIsMetricsExpanded(false);
+	}, [canExpandMetrics]);
 
 	return (
 		<View className="flex-1 bg-ink relative">
+			<ThemeStatusBar translucent backgroundColor="transparent" />
+
 			<View className="absolute inset-0">
 				<MapView
 					providerId={providerId}
@@ -112,17 +151,19 @@ export default function RecorderScreen() {
 			<TouchableOpacity
 				onPress={handleGoBack}
 				style={{ top: Math.max(insets.top + 8, 16) }}
-				className="absolute left-4 z-30 w-11 h-11 rounded-full bg-surface border border-line justify-center items-center shadow-lg active:scale-95"
-				accessibilityLabel="Go back"
+				className="absolute left-4 z-30 w-11 h-11 rounded-4xl bg-surface border border-line justify-center items-center shadow-card active:opacity-70"
+				accessibilityRole="button"
+				accessibilityLabel="Close recorder"
 			>
-				<Ionicons name="chevron-down" size={24} color={colors.ink} />
+				<Ionicons name="chevron-down" size={22} color={colors.ink} />
 			</TouchableOpacity>
 
-			<View className="absolute bottom-0 left-0 right-0 z-20 justify-end">
+			<View
+				pointerEvents="box-none"
+				className="absolute bottom-0 left-0 right-0 z-20 justify-end"
+			>
 				<FloatingMapControls
-					is3dMode={is3dMode}
 					onOpenLayerPicker={() => setIsLayerPickerOpen(true)}
-					onToggle3dMode={() => setIs3dMode((prev) => !prev)}
 					onRecenterLocation={handleRecenterLocation}
 					onOpenInfo={() =>
 						Alert.alert(
@@ -133,24 +174,27 @@ export default function RecorderScreen() {
 				/>
 
 				{errorMsg && (
-					<View className="mx-4 mb-2 bg-danger px-4 py-2.5 rounded-xl border border-danger-hover">
-						<Text className="text-on-accent text-xs font-bold text-center">
+					<View className="mx-4 mb-2 flex-row items-center gap-2 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2.5">
+						<Ionicons name="alert-circle" size={16} color={colors.dangerText} />
+						<Text className="flex-1 text-[12px] font-semibold text-danger-text">
 							{errorMsg}
 						</Text>
 					</View>
 				)}
 
 				<LiveMetricsCard
-					formattedTime={formattedTime}
-					formattedPace={formattedPace}
-					formattedSpeed={formattedSpeed}
-					formattedDistance={formattedDistance}
-					activityType={activityType}
+					timeValue={formattedTime}
+					secondaryValue={secondaryValue}
+					secondaryLabel={secondaryLabel}
+					distanceValue={formattedDistance}
+					distanceUnit={distanceUnitLabel}
 					status={status}
 					locationStatus={locationStatus}
-					pointsCount={points.length}
-					distanceMeters={distanceMeters}
 					isBackgroundActive={isBackgroundActive}
+					onExpand={(rect) => {
+						setMetricsOrigin(rect);
+						setIsMetricsExpanded(true);
+					}}
 					onRequestPermissions={requestLocationPermissions}
 				/>
 
@@ -167,6 +211,19 @@ export default function RecorderScreen() {
 					onOpenRouteModal={() => setIsAddRouteModalOpen(true)}
 				/>
 			</View>
+
+			<FullScreenMetrics
+				visible={isMetricsExpanded && canExpandMetrics}
+				onMinimize={() => setIsMetricsExpanded(false)}
+				origin={metricsOrigin}
+				formattedTime={formattedTime}
+				paceValue={hasTrack ? paceValue : "-:--"}
+				paceUnit={paceUnitLabel}
+				distanceValue={formattedDistance}
+				distanceUnit={distanceUnitLabel}
+				elevationValue={formattedElevation}
+				elevationUnit={elevationUnitLabel}
+			/>
 
 			<Modal
 				visible={isLayerPickerOpen}

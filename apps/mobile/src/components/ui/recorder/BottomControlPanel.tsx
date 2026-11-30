@@ -1,9 +1,7 @@
-import React from "react"
 import { View, Text, TouchableOpacity } from "react-native"
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons"
-import { ActivityTypes } from "@repo/types"
+import type { ActivityTypes } from "@repo/types"
 import { useTheme } from "@/hooks/useTheme"
-
 
 export type BottomControlPanelProps = {
   status: "idle" | "recording" | "paused" | "finished"
@@ -16,6 +14,12 @@ export type BottomControlPanelProps = {
   onResumeRecording: () => void
   onFinishRecording: () => void
   onOpenRouteModal: () => void
+}
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  ride: "Ride",
+  walk: "Walk",
+  run: "Run",
 }
 
 export default function BottomControlPanel({
@@ -32,118 +36,166 @@ export default function BottomControlPanel({
 }: BottomControlPanelProps) {
   const { colors } = useTheme()
 
-  const getActivityIcon = (type: ActivityTypes) => {
-    switch (type) {
-      case "ride":
-        return <Ionicons name="bicycle" size={32} color={colors.accent} />
-      case "walk":
-        return <Ionicons name="walk" size={32} color={colors.accent} />
-      default:
-        return <MaterialCommunityIcons name="run" size={34} color={colors.accent} />
-    }
-  }
+  const activityLabel = ACTIVITY_LABELS[activityType] ?? "Run"
 
-  const getActivityLabel = (type: ActivityTypes) => {
-    switch (type) {
-      case "ride":
-        return "Ride"
-      case "walk":
-        return "Walk"
-      default:
-        return "Run"
-    }
-  }
+  const activityIcon =
+    activityType === "ride" ? (
+      <Ionicons name="bicycle" size={26} color={colors.accent} />
+    ) : activityType === "walk" ? (
+      <Ionicons name="walk" size={26} color={colors.accent} />
+    ) : (
+      <MaterialCommunityIcons name="run" size={28} color={colors.accent} />
+    )
 
   return (
     <View
-      style={{ paddingBottom: Math.max(bottomInset + 16, 28) }}
-      className="bg-surface rounded-t-[36px] shadow-2xl pt-3 px-6 justify-between border-t border-line-muted"
+      style={{
+        paddingBottom: Math.max(bottomInset + 14, 24),
+        paddingTop: 20,
+        backgroundColor: colors.surface,
+        borderTopLeftRadius: 16,
+        borderTopRightRadius: 16,
+      }}
+      className="w-full px-5 pt-4"
     >
-      <View className="w-10 h-1 bg-ink-muted rounded-full self-center mt-1 mb-4" />
-
-      <View className="my-1 py-1">
-        {status === "idle" && (
-          <View className="flex-row items-center justify-between">
-            <TouchableOpacity
-              onPress={onOpenActivityModal}
-              activeOpacity={0.8}
-              className="items-center w-24"
-            >
-              <View className="w-[72px] h-[72px] rounded-full bg-accent-soft justify-center items-center relative">
-                {getActivityIcon(activityType)}
-                <View className="absolute top-0 right-0 bg-accent w-5 h-5 rounded-full justify-center items-center border-2 border-surface">
-                  <Ionicons name="checkmark" size={11} color={colors.onAccent} />
-                </View>
+      {/* Top border follows the sheet's corner radius instead of a straight
+          `border-t`, so the rounded corners stay crisp. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          borderTopLeftRadius: 16,
+          borderTopRightRadius: 16,
+          borderTopWidth: 1,
+          borderColor: colors.line,
+        }}
+      />
+      {status === "idle" && (
+        <View className="flex-row items-center justify-between">
+          <TouchableOpacity
+            onPress={onOpenActivityModal}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={`Change activity type, currently ${activityLabel}`}
+            className="w-20 items-center"
+          >
+            <View className="relative h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft">
+              {activityIcon}
+              <View className="absolute -right-1 -top-1 h-5 w-5 items-center justify-center rounded-full border-2 border-surface bg-accent">
+                <Ionicons name="checkmark" size={11} color={colors.onAccent} />
               </View>
-              <Text className="text-[13px] font-semibold text-ink mt-2 text-center capitalize">
-                {getActivityLabel(activityType)}
-              </Text>
-            </TouchableOpacity>
+            </View>
+            <Text className="mt-1.5 text-[11px] font-semibold text-ink">{activityLabel}</Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={onStartRecording}
-              activeOpacity={0.85}
-              className="w-[84px] h-[84px] rounded-full bg-accent justify-center items-center shadow-lg shadow-accent/40 active:scale-95"
-            >
-              <Ionicons name="play" size={44} color={colors.onAccent} style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
+          <TouchableOpacity
+            onPress={onStartRecording}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={`Start ${activityLabel.toLowerCase()}`}
+            className="h-20 w-20 items-center justify-center rounded-full active:scale-95"
+            style={{
+              backgroundColor: colors.accent,
+              shadowColor: colors.accent,
+              shadowOffset: { width: 0, height: 8 },
+              shadowOpacity: 0.28,
+              shadowRadius: 16,
+              elevation: 8,
+            }}
+          >
+            <Ionicons name="play" size={40} color={colors.onAccent} style={{ marginLeft: 3 }} />
+          </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={onOpenRouteModal}
-              activeOpacity={0.8}
-              className="items-center w-24"
-            >
-              <View className="w-[72px] h-[72px] rounded-full bg-surface-muted justify-center items-center">
-                <Ionicons name="git-network-outline" size={28} color={colors.inkSecondary} />
-              </View>
-              <Text className="text-[13px] font-semibold text-ink mt-2 text-center leading-tight">
-                {selectedRoute ? "Route\nAdded" : "Add\nRoute"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
+          <TouchableOpacity
+            onPress={onOpenRouteModal}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={selectedRoute ? "Change route" : "Add a route"}
+            className="w-20 items-center"
+          >
+            <View className="h-14 w-14 items-center justify-center rounded-2xl bg-surface-muted">
+              <Ionicons
+                name="git-network-outline"
+                size={24}
+                color={selectedRoute ? colors.accent : colors.inkSecondary}
+              />
+            </View>
+            <Text className="mt-1.5 text-[11px] font-semibold text-ink">
+              {selectedRoute ? "Route ready" : "Route"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
-        {status === "recording" && (
-          <View className="w-full px-1 py-1">
-            <TouchableOpacity
-              onPress={onPauseRecording}
-              activeOpacity={0.85}
-              className="w-full h-16 rounded-2xl bg-warning flex-row items-center justify-center shadow-lg active:scale-98"
-            >
-              <Ionicons name="pause" size={28} color={colors.onAccent} />
-              <Text className="text-on-accent font-bold text-lg tracking-wider ml-3">
-                PAUSE
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
+      {status === "recording" && (
+        <TouchableOpacity
+          onPress={onPauseRecording}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Pause recording"
+          className="h-16 w-full flex-row items-center justify-center rounded-2xl bg-accent active:opacity-80"
+          style={{
+            shadowColor: colors.accent,
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: 0.28,
+            shadowRadius: 14,
+            elevation: 6,
+          }}
+        >
+          <Ionicons name="pause" size={24} color={colors.onAccent} />
+          <Text className="ml-3 text-[15px] font-bold uppercase tracking-[1.4px] text-on-accent">
+            Pause
+          </Text>
+        </TouchableOpacity>
+      )}
 
-        {(status === "paused" || status === "finished") && (
-          <View className="w-full flex-row items-center gap-3 px-1 py-1">
-            <TouchableOpacity
-              onPress={onResumeRecording}
-              activeOpacity={0.85}
-              className="flex-1 h-16 rounded-2xl bg-success flex-row items-center justify-center shadow-lg active:scale-98"
-            >
-              <Ionicons name="play" size={26} color={colors.onAccent} style={{ marginLeft: 2 }} />
-              <Text className="text-on-accent font-bold text-base tracking-wider ml-2">
-                RESUME
-              </Text>
-            </TouchableOpacity>
+      {(status === "paused" || status === "finished") && (
+        <View className="flex-row gap-3">
+          <TouchableOpacity
+            onPress={onResumeRecording}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Resume recording"
+            className="h-16 flex-1 flex-row items-center justify-center rounded-2xl bg-success-solid active:opacity-80"
+            style={{
+              shadowColor: colors.successSolid,
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: 0.28,
+              shadowRadius: 14,
+              elevation: 6,
+            }}
+          >
+            <Ionicons name="play" size={22} color={colors.onAccent} />
+            <Text className="ml-2 text-[14px] font-bold uppercase tracking-[1.2px] text-on-accent">
+              Resume
+            </Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={onFinishRecording}
-              activeOpacity={0.85}
-              className="flex-1 h-16 rounded-2xl bg-danger flex-row items-center justify-center shadow-lg active:scale-98"
-            >
-              <Ionicons name="square" size={22} color={colors.onAccent} />
-              <Text className="text-on-accent font-bold text-base tracking-wider ml-2">
-                FINISH
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
+          <TouchableOpacity
+            onPress={onFinishRecording}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Finish recording"
+            className="h-16 flex-1 flex-row items-center justify-center rounded-2xl bg-danger-solid active:opacity-80"
+            style={{
+              shadowColor: colors.dangerSolid,
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: 0.28,
+              shadowRadius: 14,
+              elevation: 6,
+            }}
+          >
+            <Ionicons name="stop" size={20} color={colors.onAccent} />
+            <Text className="ml-2 text-[14px] font-bold uppercase tracking-[1.2px] text-on-accent">
+              Finish
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   )
 }

@@ -1,5 +1,4 @@
-import React from "react"
-import { View, Text, TouchableOpacity } from "react-native"
+import { View, Text } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import type { LocationStatus } from "@/hooks/useActivityRecorder"
 import { useTheme } from "@/hooks/useTheme"
@@ -8,22 +7,24 @@ export type GpsHeaderBannerProps = {
   status: "idle" | "recording" | "paused" | "finished"
   locationStatus?: LocationStatus
   isBackgroundActive: boolean
-  onToggleExpand?: () => void
-  onRequestPermissions?: () => void
+  canExpand?: boolean
 }
 
+/**
+ * The status strip at the top of the live card. It is deliberately not a button:
+ * the card around it handles the tap, so the athlete can hit anywhere on the bar
+ * instead of aiming at a resize glyph.
+ */
 export default function GpsHeaderBanner({
   status,
   locationStatus = "acquired",
   isBackgroundActive,
-  onToggleExpand,
-  onRequestPermissions,
+  canExpand = false,
 }: GpsHeaderBannerProps) {
   const { colors } = useTheme()
 
-  // Each branch picks a whole variant, so plate, edge, label and glyph stay on one hue.
+  // Each branch picks a whole variant, so plate, label and glyph stay on one hue.
   let bannerBg = "bg-success-soft"
-  let borderBg = "border-success-text"
   let textColor = "text-success-text"
   let iconName: keyof typeof Ionicons.glyphMap = "cellular"
   let iconColor = colors.success
@@ -31,76 +32,56 @@ export default function GpsHeaderBanner({
 
   if (locationStatus === "disabled") {
     bannerBg = "bg-danger-soft"
-    borderBg = "border-danger-text"
     textColor = "text-danger-text"
     iconName = "warning-outline"
     iconColor = colors.danger
-    statusText = "Location Service Turned Off"
+    statusText = "Location service off — tap to fix"
   } else if (locationStatus === "denied") {
     bannerBg = "bg-danger-soft"
-    borderBg = "border-danger-text"
     textColor = "text-danger-text"
     iconName = "alert-circle-outline"
     iconColor = colors.danger
-    statusText = "Location Permission Denied"
+    statusText = "Location permission needed — tap to fix"
   } else if (locationStatus === "acquiring") {
     bannerBg = "bg-warning-soft"
-    borderBg = "border-warning-text"
     textColor = "text-warning-text"
     iconName = "compass-outline"
     iconColor = colors.warning
-    statusText = "Acquiring Location..."
-  } else {
-    if (status === "paused") {
-      statusText = "GPS Paused"
-      bannerBg = "bg-warning-soft"
-      borderBg = "border-warning-text"
-      textColor = "text-warning-text"
-      iconName = "pause-circle-outline"
-      iconColor = colors.warning
-    } else if (status === "recording") {
-      statusText = isBackgroundActive ? "GPS Active (High Precision)" : "GPS Active"
-      bannerBg = "bg-success-soft"
-      borderBg = "border-success-text"
-      textColor = "text-success-text"
-      iconName = "cellular"
-      iconColor = colors.success
-    } else {
-      statusText = "GPS Acquired"
-      bannerBg = "bg-success-soft"
-      borderBg = "border-success-text"
-      textColor = "text-success-text"
-      iconName = "cellular"
-      iconColor = colors.success
-    }
+    statusText = "Acquiring location…"
+  } else if (status === "paused") {
+    bannerBg = "bg-warning-soft"
+    textColor = "text-warning-text"
+    iconName = "pause-circle-outline"
+    iconColor = colors.warning
+    statusText = "Paused"
+  } else if (status === "recording") {
+    statusText = isBackgroundActive ? "Recording · background GPS" : "Recording"
+    bannerBg = "bg-success-soft"
+    textColor = "text-success-text"
+    iconName = "radio-button-on"
+    iconColor = colors.success
+  } else if (status === "finished") {
+    statusText = "Session finished"
   }
 
-  const isClickable = (locationStatus === "disabled" || locationStatus === "denied") && !!onRequestPermissions
-
   return (
-    <TouchableOpacity
-      disabled={!isClickable}
-      onPress={onRequestPermissions}
-      activeOpacity={0.8}
-      className={`${bannerBg} rounded-t-2xl px-4 py-2.5 flex-row justify-center items-center relative border-t border-x ${borderBg}`}
-    >
-      <View className="flex-row items-center gap-2">
-        <Ionicons name={iconName} size={16} color={iconColor} />
-        <Text className={`text-xs font-black ${textColor} tracking-wide text-center uppercase`}>
+    <View className={`${bannerBg} flex-row items-center justify-between px-4 py-2.5`}>
+      <View className="flex-1 flex-row items-center gap-2">
+        <Ionicons name={iconName} size={14} color={iconColor} />
+        <Text
+          numberOfLines={1}
+          className={`flex-1 text-[10px] font-bold uppercase tracking-[1.1px] ${textColor}`}
+        >
           {statusText}
         </Text>
       </View>
 
-      {onToggleExpand && (
-        <TouchableOpacity
-          onPress={onToggleExpand}
-          className="absolute right-3.5 p-1"
-          accessibilityLabel="Toggle metrics expand"
-        >
-          <Ionicons name="resize-outline" size={16} color={iconColor} />
-        </TouchableOpacity>
-      )}
-    </TouchableOpacity>
+      {canExpand ? (
+        <View className="ml-2 flex-row items-center gap-1">
+          <Text className={`text-[10px] font-semibold ${textColor}`}>Tap to expand</Text>
+          <Ionicons name="chevron-up" size={14} color={iconColor} />
+        </View>
+      ) : null}
+    </View>
   )
 }
-
