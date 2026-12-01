@@ -6,7 +6,6 @@ import {
 } from "@repo/maps";
 import {
 	formatDurationShort,
-	formatPace,
 	metersToDistance,
 	metersToElevation,
 	mpsToSpeed,
@@ -34,6 +33,7 @@ import LiveMetricsCard from "@/components/ui/recorder/LiveMetricsCard";
 import RouteSelectionModal from "@/components/ui/recorder/RouteSelectionModal";
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar";
 import { useActivityRecorder } from "@/hooks/useActivityRecorder";
+import { useStablePace } from "@/hooks/useStablePace";
 import { useTheme } from "@/hooks/useTheme";
 import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore";
 import { computeElevationGainMeters } from "@/lib/recorderStats";
@@ -101,8 +101,14 @@ export default function RecorderScreen() {
 
 	const formattedDistance = metersToDistance(distanceMeters, distanceUnit).toFixed(2);
 	const formattedTime = formatDurationShort(elapsedSeconds);
-	const formattedPace = formatPace(elapsedSeconds, distanceMeters, paceUnit);
-	const paceValue = formattedPace.split(" ")[0] ?? formattedPace;
+	// Sampled every few seconds: the second-by-second average flickers as the
+	// clock and the GPS fixes land at different rates.
+	const paceValue = useStablePace(
+		elapsedSeconds,
+		distanceMeters,
+		paceUnit,
+		status === "recording" || status === "paused",
+	);
 	const formattedSpeed = mpsToSpeed(currentSpeedMps, speedUnit).toFixed(1);
 
 	const distanceUnitLabel = distanceUnit === "imperial" ? "mi" : "km";
@@ -115,8 +121,7 @@ export default function RecorderScreen() {
 	const formattedElevation = String(metersToElevation(elevationGainMeters, elevationUnit));
 
 	const isPaceMode = activityType !== "ride";
-	const hasTrack = points.length > 0 || distanceMeters > 0;
-	const secondaryValue = isPaceMode ? (hasTrack ? paceValue : "-:--") : formattedSpeed;
+	const secondaryValue = isPaceMode ? paceValue : formattedSpeed;
 	const secondaryLabel = isPaceMode ? `Avg pace ${paceUnitLabel}` : `Speed ${speedUnit}`;
 
 	const canExpandMetrics = status === "recording" || status === "paused";
@@ -217,7 +222,7 @@ export default function RecorderScreen() {
 				onMinimize={() => setIsMetricsExpanded(false)}
 				origin={metricsOrigin}
 				formattedTime={formattedTime}
-				paceValue={hasTrack ? paceValue : "-:--"}
+				paceValue={paceValue}
 				paceUnit={paceUnitLabel}
 				distanceValue={formattedDistance}
 				distanceUnit={distanceUnitLabel}
