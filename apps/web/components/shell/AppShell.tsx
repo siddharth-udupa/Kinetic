@@ -29,13 +29,10 @@ export function AppShell({
  *  empty while following the system. An inline page colour to match would have the
  *  same effect, so it is left to the stylesheet too. */
 function ThemedShell({ children }: { children: ReactNode }) {
-  const { colors, vars } = useTheme()
+  const { vars } = useTheme()
 
   return (
-    <div
-      className="flex min-h-full flex-1 flex-col"
-      style={{ ...vars, backgroundColor: vars.colorScheme ? colors.page : undefined }}
-    >
+    <div className="flex min-h-full flex-1 flex-col bg-page" style={vars}>
       {children}
     </div>
   )

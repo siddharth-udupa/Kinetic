@@ -89,6 +89,12 @@ export function ThemeProvider({
   const systemIsDark = useSyncExternalStore(subscribeToSystemScheme, getSystemScheme, getServerScheme)
 
   const isDark = scheme === "dark" || (scheme === "system" && systemIsDark)
+  /* Resolved literals, for what a class cannot reach: MapLibre paint, chart
+     props, SVG attributes. Do not use them for server-rendered DOM styling.
+     The server never knows the OS scheme, so it emits the light values; the
+     page then repaints when hydration finally reads `matchMedia`, which is the
+     white flash the token classes exist to avoid. `theme.css` has the right
+     value before first paint. */
   const colors = getColors(isDark ? "dark" : "light")
 
   /* A choice has to outlive the page. Left only in memory it is gone on the next

@@ -70,7 +70,7 @@ export default function SettingsView({
   user: SettingsUser
   initialPrefs: OnboardingPrefs
 }) {
-  const { colors, scheme, setScheme } = useTheme()
+  const { scheme, setScheme } = useTheme()
   const [section, setSection] = useState<SectionId>("account")
   const [prefs, setPrefs] = useState(initialPrefs)
   const [prefsError, setPrefsError] = useState<string | null>(null)
@@ -119,16 +119,11 @@ export default function SettingsView({
     <div className="min-h-[calc(100dvh-var(--shell-header-h))] bg-page">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
         <header className="mb-6">
-          <p
-            className="text-[11px] font-semibold tracking-widest uppercase"
-            style={{ color: colors.accentText }}
-          >
+          <p className="text-[11px] font-semibold tracking-widest text-accent-text uppercase">
             Preferences
           </p>
-          <h1 className="mt-1.5 text-2xl font-bold sm:text-3xl" style={{ color: colors.ink }}>
-            Settings
-          </h1>
-          <p className="mt-1.5 text-sm" style={{ color: colors.inkMuted }}>
+          <h1 className="mt-1.5 text-2xl font-bold text-ink sm:text-3xl">Settings</h1>
+          <p className="mt-1.5 text-sm text-ink-muted">
             Manage your profile and how the app looks and measures.
           </p>
         </header>
@@ -149,25 +144,26 @@ export default function SettingsView({
                     onClick={() => setSection(item.id)}
                     aria-current={active ? "page" : undefined}
                     className={`flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-start transition md:w-full ${FOCUS} ${
-                      active ? "bg-accent-soft" : "hover:bg-surface-muted"
+                      active
+                        ? "border-accent bg-accent-soft"
+                        : "border-line hover:bg-surface-muted"
                     }`}
-                    style={{ borderColor: active ? colors.accent : colors.line }}
                   >
                     <Icon
                       size={17}
                       strokeWidth={2}
-                      className="shrink-0"
-                      style={{ color: active ? colors.accentText : colors.inkMuted }}
+                      className={`shrink-0 ${active ? "text-accent-text" : "text-ink-muted"}`}
                       aria-hidden
                     />
                     <span className="min-w-0 flex-1">
                       <span
-                        className="block text-sm font-semibold"
-                        style={{ color: active ? colors.ink : colors.inkSecondary }}
+                        className={`block text-sm font-semibold ${
+                          active ? "text-ink" : "text-ink-secondary"
+                        }`}
                       >
                         {item.label}
                       </span>
-                      <span className="hidden text-xs md:block" style={{ color: colors.inkMuted }}>
+                      <span className="hidden text-xs text-ink-muted md:block">
                         {item.detail}
                       </span>
                     </span>
@@ -175,8 +171,7 @@ export default function SettingsView({
                       <ChevronRight
                         size={15}
                         strokeWidth={2}
-                        className="hidden md:block"
-                        style={{ color: colors.accentText }}
+                        className="hidden text-accent-text md:block"
                         aria-hidden
                       />
                     ) : null}
@@ -191,7 +186,7 @@ export default function SettingsView({
             className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6"
           >
             {section !== "account" ? (
-              <p className="mb-4 text-xs" style={{ color: colors.inkMuted }} role="status">
+              <p className="mb-4 text-xs text-ink-muted" role="status">
                 {savingKey ? "Saving…" : "Changes save automatically"}
               </p>
             ) : null}
@@ -215,22 +210,15 @@ export default function SettingsView({
 }
 
 function SectionIntro({ title, subtitle }: { title: string; subtitle: string }) {
-  const { colors } = useTheme()
-
   return (
     <div className="mb-5">
-      <h2 className="text-lg font-bold" style={{ color: colors.ink }}>
-        {title}
-      </h2>
-      <p className="mt-1 text-sm leading-5" style={{ color: colors.inkMuted }}>
-        {subtitle}
-      </p>
+      <h2 className="text-lg font-bold text-ink">{title}</h2>
+      <p className="mt-1 text-sm leading-5 text-ink-muted">{subtitle}</p>
     </div>
   )
 }
 
 function AccountSection({ user }: { user: SettingsUser }) {
-  const { colors } = useTheme()
   const router = useRouter()
   const [username, setUsername] = useState(user.username)
   const [savedUsername, setSavedUsername] = useState(user.username)
@@ -271,34 +259,24 @@ function AccountSection({ user }: { user: SettingsUser }) {
       <div className="flex items-center gap-3.5 rounded-xl bg-surface-muted px-4 py-4">
         <Avatar src={user.image} name={user.name} size={48} />
         <div className="min-w-0">
-          <p className="truncate font-semibold" style={{ color: colors.ink }}>
-            {user.name || "Athlete"}
-          </p>
-          <p className="mt-0.5 truncate text-sm" style={{ color: colors.inkMuted }}>
-            {user.email}
-          </p>
+          <p className="truncate font-semibold text-ink">{user.name || "Athlete"}</p>
+          <p className="mt-0.5 truncate text-sm text-ink-muted">{user.email}</p>
         </div>
       </div>
 
       <div className="mt-6">
         <label
           htmlFor="settings-username"
-          className="mb-2 block text-xs font-semibold tracking-widest uppercase"
-          style={{ color: colors.inkMuted }}
+          className="mb-2 block text-xs font-semibold tracking-widest text-ink-muted uppercase"
         >
           Username
         </label>
         <div className="flex flex-col gap-3 sm:flex-row">
-          <div
-            className="flex h-11 min-w-0 flex-1 items-center rounded-xl border px-3.5 transition focus-within:border-accent"
-            style={{ backgroundColor: colors.surface, borderColor: colors.line }}
-          >
-            <span className="mr-1 text-[15px]" style={{ color: colors.inkMuted }}>
-              @
-            </span>
+          <div className="flex h-11 min-w-0 flex-1 items-center rounded-xl border border-line bg-surface px-3.5 transition focus-within:border-accent">
+            <span className="mr-1 text-[15px] text-ink-muted">@</span>
             <input
               id="settings-username"
-              className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-ink-muted"
+              className="min-w-0 flex-1 bg-transparent text-sm font-medium text-ink outline-none placeholder:text-ink-muted"
               value={username}
               onChange={(event) => {
                 setUsername(event.target.value.toLowerCase().replace(/\s/g, ""))
@@ -310,24 +288,23 @@ function AccountSection({ user }: { user: SettingsUser }) {
               autoCorrect="off"
               spellCheck={false}
               maxLength={20}
-              style={{ color: colors.ink }}
             />
           </div>
           <button
             type="button"
             onClick={() => void handleSave()}
             disabled={!canSave || saving}
-            className={`h-11 shrink-0 cursor-pointer rounded-xl px-5 text-sm font-semibold transition active:opacity-80 disabled:cursor-not-allowed ${FOCUS}`}
-            style={{
-              backgroundColor: !canSave || saving ? colors.surfaceMuted : colors.accent,
-              color: !canSave || saving ? colors.inkMuted : colors.onAccent,
-            }}
+            className={`h-11 shrink-0 cursor-pointer rounded-xl px-5 text-sm font-semibold transition active:opacity-80 disabled:cursor-not-allowed ${FOCUS} ${
+              !canSave || saving
+                ? "bg-surface-muted text-ink-muted"
+                : "bg-accent text-on-accent"
+            }`}
           >
             {saving ? "Saving…" : "Save username"}
           </button>
         </div>
 
-        <p className="mt-2 text-xs" style={{ color: validation || error ? colors.danger : colors.inkMuted }}>
+        <p className={`mt-2 text-xs ${validation || error ? "text-danger" : "text-ink-muted"}`}>
           {validation || (saved ? "Username saved." : "3–20 characters: letters, numbers and underscores.")}
         </p>
         {error ? (
@@ -339,13 +316,12 @@ function AccountSection({ user }: { user: SettingsUser }) {
         ) : null}
       </div>
 
-      <div className="mt-6 h-px" style={{ backgroundColor: colors.line }} />
+      <div className="mt-6 h-px bg-line" />
       <button
         type="button"
         onClick={() => void handleSignOut()}
         disabled={signingOut}
-        className={`mt-2 flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-start transition hover:bg-surface-muted disabled:opacity-60 ${FOCUS}`}
-        style={{ color: colors.danger }}
+        className={`mt-2 flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-start text-danger transition hover:bg-surface-muted disabled:opacity-60 ${FOCUS}`}
       >
         <LogOut size={17} strokeWidth={2} aria-hidden />
         <span className="text-sm font-semibold">{signingOut ? "Signing out…" : "Sign out"}</span>
@@ -363,16 +339,11 @@ function AppearanceSection({
   onChange: <K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) => void
   onThemeChange: (value: ThemeScheme) => void
 }) {
-  const { colors } = useTheme()
-
   return (
     <>
       <SectionIntro title="Appearance" subtitle="Pick a look and a clock format. Changes apply right away." />
 
-      <h3
-        className="mb-3 text-xs font-semibold tracking-widest uppercase"
-        style={{ color: colors.inkMuted }}
-      >
+      <h3 className="mb-3 text-xs font-semibold tracking-widest text-ink-muted uppercase">
         Theme
       </h3>
       <fieldset className="m-0 border-0 p-0">
@@ -386,9 +357,10 @@ function AppearanceSection({
               <label
                 key={option.value}
                 className={`min-w-0 cursor-pointer rounded-2xl border-2 p-2.5 transition active:opacity-80 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${
-                  selected ? "bg-accent-soft" : "hover:bg-surface-hover"
+                  selected
+                    ? "border-accent bg-accent-soft"
+                    : "border-line hover:bg-surface-hover"
                 }`}
-                style={{ borderColor: selected ? colors.accent : colors.line }}
               >
                 <input
                   type="radio"
@@ -403,13 +375,13 @@ function AppearanceSection({
                   <Icon
                     size={14}
                     strokeWidth={2}
-                    className="shrink-0"
-                    style={{ color: selected ? colors.accent : colors.inkMuted }}
+                    className={`shrink-0 ${selected ? "text-accent" : "text-ink-muted"}`}
                     aria-hidden
                   />
                   <span
-                    className="truncate text-[13px] font-semibold"
-                    style={{ color: selected ? colors.accentText : colors.inkSecondary }}
+                    className={`truncate text-[13px] font-semibold ${
+                      selected ? "text-accent-text" : "text-ink-secondary"
+                    }`}
                   >
                     {THEME_LABELS[option.value]}
                   </span>

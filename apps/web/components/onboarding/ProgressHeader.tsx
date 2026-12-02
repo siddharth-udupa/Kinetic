@@ -1,7 +1,6 @@
 "use client"
 
 import { ICONS } from "./icons"
-import { useTheme } from "@/hooks/useTheme"
 
 type Props = {
   /** 1-based. */
@@ -13,17 +12,13 @@ type Props = {
 
 /** One continuous bar, not a bar plus a dot strip. A minimum width keeps step one from reading as empty. */
 export default function ProgressHeader({ step, total, onSkip }: Props) {
-  const { colors } = useTheme()
   const ChevronForward = ICONS["chevron-forward"]
 
   return (
     <div className="px-6 pt-3 pb-5 sm:pt-5">
       <div className="mx-auto w-full max-w-xl">
         <div className="flex h-11 items-center justify-between">
-          <p
-            className="text-xs font-semibold tracking-widest uppercase"
-            style={{ color: colors.inkMuted }}
-          >
+          <p className="text-xs font-semibold tracking-widest text-ink-muted uppercase">
             Step {step} of {total}
           </p>
 
@@ -32,11 +27,10 @@ export default function ProgressHeader({ step, total, onSkip }: Props) {
               type="button"
               onClick={onSkip}
               aria-label="Skip setup"
-              className="flex h-9 cursor-pointer items-center gap-1 rounded-full pr-3 pl-4 text-sm font-semibold transition active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              style={{ backgroundColor: colors.surfaceMuted }}
+              className="flex h-9 cursor-pointer items-center gap-1 rounded-full bg-surface-muted pr-3 pl-4 text-sm font-semibold transition active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <span style={{ color: colors.inkSecondary }}>Skip</span>
-              <ChevronForward size={14} strokeWidth={2} style={{ color: colors.inkMuted }} aria-hidden />
+              <span className="text-ink-secondary">Skip</span>
+              <ChevronForward size={14} strokeWidth={2} className="text-ink-muted" aria-hidden />
             </button>
           ) : (
             <div className="h-9" aria-hidden />
@@ -44,8 +38,7 @@ export default function ProgressHeader({ step, total, onSkip }: Props) {
         </div>
 
         <div
-          className="h-1.5 overflow-hidden rounded-full"
-          style={{ backgroundColor: colors.line }}
+          className="h-1.5 overflow-hidden rounded-full bg-line"
           role="progressbar"
           aria-valuemin={1}
           aria-valuemax={total}
@@ -53,11 +46,8 @@ export default function ProgressHeader({ step, total, onSkip }: Props) {
           aria-label={`Step ${step} of ${total}`}
         >
           <div
-            className="h-1.5 rounded-full transition-[width] duration-380 ease-[cubic-bezier(0.215,0.61,0.355,1)]"
-            style={{
-              width: `${Math.max((step / total) * 100, 7)}%`,
-              backgroundColor: colors.accent,
-            }}
+            className="h-1.5 rounded-full bg-accent transition-[width] duration-380 ease-[cubic-bezier(0.215,0.61,0.355,1)]"
+            style={{ width: `${Math.max((step / total) * 100, 7)}%` }}
           />
         </div>
       </div>

@@ -2,7 +2,6 @@
 
 import { ICONS, type IconName } from "./icons"
 import { IconBadge, PrimaryButton, SlideShell } from "./primitives"
-import { useTheme } from "@/hooks/useTheme"
 
 type Props = {
   name: string
@@ -28,7 +27,6 @@ const HIGHLIGHTS: { icon: IconName; title: string; body: string }[] = [
 ]
 
 export default function WelcomeSlide({ name, onNext }: Props) {
-  const { colors } = useTheme()
   const Clock = ICONS["time-outline"]
 
   return (
@@ -42,13 +40,10 @@ export default function WelcomeSlide({ name, onNext }: Props) {
         <IconBadge icon="flash-outline" size={56} />
       </div>
 
-      <h2 className="text-[32px] leading-10 font-bold text-balance" style={{ color: colors.ink }}>
+      <h2 className="text-[32px] leading-10 font-bold text-balance text-ink">
         Welcome{name ? `, ${name}` : ""}
       </h2>
-      <p
-        className="mt-3 text-[15px] leading-6 text-pretty"
-        style={{ color: colors.inkSecondary }}
-      >
+      <p className="mt-3 text-[15px] leading-6 text-pretty text-ink-secondary">
         Three quick questions and you&apos;re set up. Everything here can be changed later, so
         there are no wrong answers.
       </p>
@@ -59,20 +54,12 @@ export default function WelcomeSlide({ name, onNext }: Props) {
 
           return (
             <div key={item.title} className="mb-5 flex items-start">
-              <span
-                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                style={{ backgroundColor: colors.surfaceMuted }}
-              >
-                <Icon size={15} strokeWidth={2} style={{ color: colors.inkSecondary }} aria-hidden />
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-ink-secondary">
+                <Icon size={15} strokeWidth={2} aria-hidden />
               </span>
               <div className="flex-1 pl-3.5">
-                <p className="text-[15px] font-semibold" style={{ color: colors.ink }}>
-                  {item.title}
-                </p>
-                <p
-                  className="mt-0.5 text-[14px] leading-5 text-pretty"
-                  style={{ color: colors.inkSecondary }}
-                >
+                <p className="text-[15px] font-semibold text-ink">{item.title}</p>
+                <p className="mt-0.5 text-[14px] leading-5 text-pretty text-ink-secondary">
                   {item.body}
                 </p>
               </div>
@@ -81,14 +68,9 @@ export default function WelcomeSlide({ name, onNext }: Props) {
         })}
       </div>
 
-      <div
-        className="mt-1 flex w-fit items-center gap-2 rounded-full px-3.5 py-2"
-        style={{ backgroundColor: colors.surfaceMuted }}
-      >
-        <Clock size={14} strokeWidth={2} style={{ color: colors.inkMuted }} aria-hidden />
-        <span className="text-[13px] font-medium" style={{ color: colors.inkSecondary }}>
-          About 30 seconds
-        </span>
+      <div className="mt-1 flex w-fit items-center gap-2 rounded-full bg-surface-muted px-3.5 py-2">
+        <Clock size={14} strokeWidth={2} className="text-ink-muted" aria-hidden />
+        <span className="text-[13px] font-medium text-ink-secondary">About 30 seconds</span>
       </div>
     </SlideShell>
   )

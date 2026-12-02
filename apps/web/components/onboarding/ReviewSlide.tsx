@@ -18,7 +18,6 @@ import {
   WEIGHT_LABELS,
   type OnboardingPrefs,
 } from "@repo/units"
-import { useTheme } from "@/hooks/useTheme"
 
 type Props = {
   prefs: OnboardingPrefs
@@ -48,8 +47,6 @@ export default function ReviewSlide({
   isSaving,
   error,
 }: Props) {
-  const { colors } = useTheme()
-
   return (
     <SlideShell
       footer={
@@ -132,10 +129,7 @@ export default function ReviewSlide({
         />
       </ReviewSection>
 
-      <p
-        className="mt-2 text-center text-[12px] leading-5"
-        style={{ color: colors.inkMuted }}
-      >
+      <p className="mt-2 text-center text-[12px] leading-5 text-ink-muted">
         All of this lives in your profile and can be changed whenever you like.
       </p>
     </SlideShell>

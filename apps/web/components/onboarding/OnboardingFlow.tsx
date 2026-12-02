@@ -38,10 +38,7 @@ type Props = {
 
 export default function OnboardingFlow({ userName, initialPrefs }: Props) {
   const router = useRouter()
-  const { colors, vars, scheme, setScheme } = useTheme()
-  // Empty while following the system: the stylesheet's `prefers-color-scheme` block
-  // is already right, and an inline page colour here would outrank it.
-  const surfaceBackground = vars.colorScheme ? colors.page : undefined
+  const { vars, scheme, setScheme } = useTheme()
 
   const [currentSlide, setCurrentSlide] = useState<number>(SLIDE.welcome)
   const [username, setUsername] = useState("")
@@ -184,10 +181,9 @@ export default function OnboardingFlow({ userName, initialPrefs }: Props) {
 
   return (
     <div
-      className="flex flex-col"
+      className="flex flex-col bg-page"
       style={{
         ...vars,
-        backgroundColor: surfaceBackground,
         // Claims the viewport below the shell header. A definite height lets the
         // column hand its free space to the slide; `dvh` tracks the mobile URL bar.
         height: "calc(100dvh - var(--shell-header-h))",

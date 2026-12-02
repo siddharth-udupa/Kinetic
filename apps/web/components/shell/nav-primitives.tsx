@@ -19,23 +19,16 @@ export function BrandMark({
   icon: ReactNode
   size?: number
 }) {
-  const { colors } = useTheme()
-
   return (
     <span className="flex items-center gap-2.5">
       <span
-        className="flex shrink-0 items-center justify-center rounded-xl"
-        style={{ width: size, height: size, backgroundColor: colors.accentSoft }}
+        className="flex shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"
+        style={{ width: size, height: size }}
         aria-hidden
       >
         {icon}
       </span>
-      <span
-        className="text-[17px] leading-none font-bold tracking-tight"
-        style={{ color: colors.ink }}
-      >
-        {name}
-      </span>
+      <span className="text-[17px] leading-none font-bold tracking-tight text-ink">{name}</span>
     </span>
   )
 }
@@ -51,7 +44,6 @@ export function Avatar({
   name?: string | null
   size?: number
 }) {
-  const { colors } = useTheme()
   // A signed-out or changed account must get a fresh attempt, so remember which
   // URL failed rather than a plain boolean.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
@@ -70,22 +62,16 @@ export function Avatar({
         referrerPolicy="no-referrer"
         decoding="async"
         onError={() => setFailedSrc(imageSrc)}
-        className="shrink-0 rounded-full object-cover"
-        style={{ width: size, height: size, border: `1px solid ${colors.line}` }}
+        className="shrink-0 rounded-full border border-line object-cover"
+        style={{ width: size, height: size }}
       />
     )
   }
 
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-full"
-      style={{
-        width: size,
-        height: size,
-        backgroundColor: colors.surfaceMuted,
-        color: colors.inkMuted,
-        border: `1px solid ${colors.line}`,
-      }}
+      className="flex shrink-0 items-center justify-center rounded-full border border-line bg-surface-muted text-ink-muted"
+      style={{ width: size, height: size }}
       aria-hidden
     >
       <UserRound size={Math.round(size * 0.54)} strokeWidth={2} aria-hidden />
@@ -101,14 +87,12 @@ export function NavPanel({
   children: ReactNode
   className?: string
 }) {
-  const { colors, isDark } = useTheme()
+  const { isDark } = useTheme()
 
   return (
     <div
-      className={`overflow-hidden rounded-2xl border ${className}`}
+      className={`overflow-hidden rounded-2xl border border-line bg-surface ${className}`}
       style={{
-        backgroundColor: colors.surface,
-        borderColor: colors.line,
         // Light lifts the panel with a shadow. Dark has no luminance gap for one
         // to exploit, so it leans on the border and a deeper drop.
         boxShadow: isDark
@@ -139,33 +123,23 @@ export function NavRow({
   chevron?: boolean
   tone?: "default" | "danger"
 }) {
-  const { colors } = useTheme()
-  const isDanger = tone === "danger"
-  const color = isDanger ? colors.danger : colors.inkSecondary
+  const colorClass = tone === "danger" ? "text-danger" : "text-ink-secondary"
 
   const className = `flex w-full items-center gap-3 px-4 py-3 text-start transition active:opacity-70 hover:bg-surface-muted ${FOCUS}`
 
   const content = (
     <>
-      {icon ? (
-        <span className="flex shrink-0 items-center" style={{ color }}>
-          {icon}
-        </span>
-      ) : null}
+      {icon ? <span className={`flex shrink-0 items-center ${colorClass}`}>{icon}</span> : null}
 
       <span className="flex-1">
-        <span className="block text-[14px] font-semibold" style={{ color }}>
-          {label}
-        </span>
+        <span className={`block text-[14px] font-semibold ${colorClass}`}>{label}</span>
         {detail ? (
-          <span className="mt-0.5 block text-[12px]" style={{ color: colors.inkMuted }}>
-            {detail}
-          </span>
+          <span className="mt-0.5 block text-[12px] text-ink-muted">{detail}</span>
         ) : null}
       </span>
 
       {chevron ? (
-        <ChevronRight size={16} strokeWidth={2} style={{ color: colors.inkMuted }} aria-hidden />
+        <ChevronRight size={16} strokeWidth={2} className="text-ink-muted" aria-hidden />
       ) : null}
     </>
   )
@@ -187,19 +161,13 @@ export function NavRow({
 
 /** Hairline between groups inside a panel. */
 export function NavDivider() {
-  const { colors } = useTheme()
-  return <div className="h-px" style={{ backgroundColor: colors.line }} role="presentation" />
+  return <div className="h-px bg-line" role="presentation" />
 }
 
 /** Section label inside a panel — the same eyebrow tier the slides use. */
 export function NavSectionLabel({ children }: { children: ReactNode }) {
-  const { colors } = useTheme()
-
   return (
-    <p
-      className="px-4 pt-4 pb-2 text-[11px] font-semibold tracking-widest uppercase"
-      style={{ color: colors.inkMuted }}
-    >
+    <p className="px-4 pt-4 pb-2 text-[11px] font-semibold tracking-widest text-ink-muted uppercase">
       {children}
     </p>
   )

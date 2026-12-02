@@ -1,7 +1,6 @@
 "use client"
 
 import { FileUp, PenSquare } from "lucide-react"
-import { useTheme } from "@/hooks/useTheme"
 import { FOCUS } from "@/components/shell/nav-primitives"
 
 export type UploadMode = "manual" | "file"
@@ -21,18 +20,12 @@ export default function UploadNav({
   mode: UploadMode
   onSelect: (mode: UploadMode) => void
 }) {
-  const { colors } = useTheme()
-
   return (
     <nav
       aria-label="Upload activity"
-      className="overflow-hidden rounded-2xl border"
-      style={{ backgroundColor: colors.surface, borderColor: colors.line }}
+      className="overflow-hidden rounded-2xl border border-line bg-surface"
     >
-      <p
-        className="border-b px-4 py-3 text-[11px] font-semibold tracking-widest uppercase"
-        style={{ borderColor: colors.line, color: colors.inkMuted }}
-      >
+      <p className="border-b border-line px-4 py-3 text-[11px] font-semibold tracking-widest text-ink-muted uppercase">
         Upload activity
       </p>
 
@@ -42,19 +35,16 @@ export default function UploadNav({
           const isActive = mode === item.id
 
           return (
-            <li key={item.id} className="border-b last:border-b-0" style={{ borderColor: colors.line }}>
+            <li key={item.id} className="border-b border-line last:border-b-0">
               <button
                 type="button"
                 onClick={() => onSelect(item.id)}
                 aria-current={isActive ? "true" : undefined}
-                className={`flex w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left text-[14px] transition ${FOCUS} ${
-                  isActive ? "font-semibold" : "font-medium"
+                className={`flex w-full cursor-pointer items-center gap-3 border-l-[3px] py-3.5 pr-4 pl-3.25 text-left text-[14px] transition ${FOCUS} ${
+                  isActive
+                    ? "border-l-accent bg-accent-soft text-accent-text font-semibold"
+                    : "border-l-transparent text-ink-secondary font-medium"
                 }`}
-                style={{
-                  backgroundColor: isActive ? colors.accentSoft : "transparent",
-                  color: isActive ? colors.accentText : colors.inkSecondary,
-                  boxShadow: isActive ? `inset 3px 0 0 0 ${colors.accent}` : "none",
-                }}
               >
                 <Icon size={17} strokeWidth={2} aria-hidden />
                 {item.name}

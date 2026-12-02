@@ -4,7 +4,6 @@ import type { ReactNode } from "react"
 import { COLORS, getColors } from "@repo/shared"
 import type { OnboardingPrefs, PrefValue } from "@repo/units"
 import { ICONS, type IconName } from "./icons"
-import { useTheme } from "@/hooks/useTheme"
 
 export type { IconName }
 
@@ -58,8 +57,6 @@ export function SlideHeading({
   title: string
   subtitle?: string
 }) {
-  const { colors } = useTheme()
-
   return (
     <div className="mb-7">
       {icon ? (
@@ -69,50 +66,34 @@ export function SlideHeading({
       ) : null}
 
       {eyebrow ? (
-        <p
-          className="mb-2.5 text-xs font-semibold tracking-widest uppercase"
-          style={{ color: colors.accentText }}
-        >
+        <p className="mb-2.5 text-xs font-semibold tracking-widest text-accent-text uppercase">
           {eyebrow}
         </p>
       ) : null}
 
-      <h2 className="text-[28px] leading-9 font-bold text-balance" style={{ color: colors.ink }}>
-        {title}
-      </h2>
+      <h2 className="text-[28px] leading-9 font-bold text-balance text-ink">{title}</h2>
 
       {subtitle ? (
-        <p
-          className="mt-3 text-[15px] leading-6 text-pretty"
-          style={{ color: colors.inkSecondary }}
-        >
-          {subtitle}
-        </p>
+        <p className="mt-3 text-[15px] leading-6 text-pretty text-ink-secondary">{subtitle}</p>
       ) : null}
     </div>
   )
 }
 
 export function IconBadge({ icon, size = 48 }: { icon: IconName; size?: number }) {
-  const { colors } = useTheme()
   const Icon = ICONS[icon]
 
   return (
     <div
-      className="flex items-center justify-center rounded-2xl"
-      style={{ width: size, height: size, backgroundColor: colors.accentSoft }}
+      className="flex items-center justify-center rounded-2xl bg-accent-soft text-accent"
+      style={{ width: size, height: size }}
     >
-      <Icon
-        size={Math.round(size * 0.46)}
-        strokeWidth={2}
-        style={{ color: colors.accent }}
-        aria-hidden
-      />
+      <Icon size={Math.round(size * 0.46)} strokeWidth={2} aria-hidden />
     </div>
   )
 }
 
-function Spinner({ color }: { color: string }) {
+function Spinner() {
   return (
     <svg
       className="animate-spin"
@@ -120,7 +101,6 @@ function Spinner({ color }: { color: string }) {
       height="20"
       viewBox="0 0 24 24"
       fill="none"
-      style={{ color }}
       aria-hidden
     >
       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" opacity="0.25" />
@@ -143,9 +123,7 @@ export function PrimaryButton({
   loading?: boolean
   icon?: IconName
 }) {
-  const { colors } = useTheme()
   const blocked = disabled && !loading
-  const contentColor = blocked ? colors.inkMuted : colors.onAccent
   const Icon = icon ? ICONS[icon] : null
 
   return (
@@ -155,15 +133,16 @@ export function PrimaryButton({
       disabled={disabled || loading}
       aria-label={label}
       aria-busy={loading || undefined}
-      className={`flex h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl text-[16px] font-semibold transition active:opacity-80 disabled:cursor-not-allowed ${FOCUS}`}
-      style={{ backgroundColor: blocked ? colors.surfaceMuted : colors.accent }}
+      className={`flex h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl text-[16px] font-semibold transition active:opacity-80 disabled:cursor-not-allowed ${FOCUS} ${
+        blocked ? "bg-surface-muted text-ink-muted" : "bg-accent text-on-accent"
+      }`}
     >
       {loading ? (
-        <Spinner color={contentColor} />
+        <Spinner />
       ) : (
         <>
-          <span style={{ color: contentColor }}>{label}</span>
-          {Icon ? <Icon size={18} strokeWidth={2} style={{ color: contentColor }} aria-hidden /> : null}
+          <span>{label}</span>
+          {Icon ? <Icon size={18} strokeWidth={2} aria-hidden /> : null}
         </>
       )}
     </button>
@@ -179,7 +158,6 @@ export function GhostButton({
   onPress: () => void
   icon?: IconName
 }) {
-  const { colors } = useTheme()
   const Icon = icon ? ICONS[icon] : null
 
   return (
@@ -187,11 +165,10 @@ export function GhostButton({
       type="button"
       onClick={onPress}
       aria-label={label}
-      className={`flex h-14 flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border text-[15px] font-semibold transition active:opacity-70 ${FOCUS}`}
-      style={{ borderColor: colors.line, backgroundColor: colors.surface }}
+      className={`flex h-14 flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[15px] font-semibold transition active:opacity-70 ${FOCUS}`}
     >
-      <span style={{ color: colors.inkSecondary }}>{label}</span>
-      {Icon ? <Icon size={17} strokeWidth={2} style={{ color: colors.inkMuted }} aria-hidden /> : null}
+      <span className="text-ink-secondary">{label}</span>
+      {Icon ? <Icon size={17} strokeWidth={2} className="text-ink-muted" aria-hidden /> : null}
     </button>
   )
 }
@@ -206,7 +183,6 @@ export function TextAction({
   onPress: () => void
   icon?: IconName
 }) {
-  const { colors } = useTheme()
   const Icon = ICONS[icon]
 
   return (
@@ -214,31 +190,23 @@ export function TextAction({
       type="button"
       onClick={onPress}
       aria-label={label}
-      className={`flex cursor-pointer items-center gap-1 py-2 text-start active:opacity-60 ${FOCUS}`}
+      className={`flex cursor-pointer items-center gap-1 py-2 text-start text-accent-text active:opacity-60 ${FOCUS}`}
     >
-      <span className="text-sm font-semibold" style={{ color: colors.accentText }}>
-        {label}
-      </span>
-      <Icon size={14} strokeWidth={2} style={{ color: colors.accentText }} aria-hidden />
+      <span className="text-sm font-semibold">{label}</span>
+      <Icon size={14} strokeWidth={2} aria-hidden />
     </button>
   )
 }
 
 /** Selected state is a border, a tint and a filled dot — never a solid fill. */
 export function RadioDot({ selected }: { selected: boolean }) {
-  const { colors } = useTheme()
-
   return (
     <span
-      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2"
-      style={{ borderColor: selected ? colors.accent : colors.lineStrong }}
+      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+        selected ? "border-accent" : "border-line-strong"
+      }`}
     >
-      {selected ? (
-        <span
-          className="h-2.5 w-2.5 rounded-full"
-          style={{ backgroundColor: colors.accent }}
-        />
-      ) : null}
+      {selected ? <span className="h-2.5 w-2.5 rounded-full bg-accent" /> : null}
     </span>
   )
 }
@@ -258,7 +226,6 @@ export function ChoiceCard({
   selected: boolean
   onPress: () => void
 }) {
-  const { colors } = useTheme()
   const Icon = ICONS[icon]
 
   return (
@@ -270,38 +237,23 @@ export function ChoiceCard({
       onClick={onPress}
       className={`mb-3 w-full cursor-pointer rounded-2xl border-2 p-5 text-start transition active:opacity-80 ${FOCUS} ${
         selected
-          ? "bg-accent-soft"
-          : "bg-surface hover:bg-surface-hover"
+          ? "border-accent bg-accent-soft"
+          : "border-line bg-surface hover:bg-surface-hover"
       }`}
-      style={{ borderColor: selected ? colors.accent : colors.line }}
     >
       <div className="flex items-start justify-between">
         <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
-          style={{ backgroundColor: selected ? colors.accent : colors.surfaceMuted }}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+            selected ? "bg-accent text-on-accent" : "bg-surface-muted text-ink-secondary"
+          }`}
         >
-          <Icon
-            size={20}
-            strokeWidth={2}
-            style={{ color: selected ? colors.onAccent : colors.inkSecondary }}
-            aria-hidden
-          />
+          <Icon size={20} strokeWidth={2} aria-hidden />
         </span>
         <RadioDot selected={selected} />
       </div>
 
-      <span
-        className="mt-4 block text-[17px] font-semibold"
-        style={{ color: colors.ink }}
-      >
-        {title}
-      </span>
-      <span
-        className="mt-1 block text-[14px] leading-5"
-        style={{ color: colors.inkSecondary }}
-      >
-        {subtitle}
-      </span>
+      <span className="mt-4 block text-[17px] font-semibold text-ink">{title}</span>
+      <span className="mt-1 block text-[14px] leading-5 text-ink-secondary">{subtitle}</span>
 
       {chips ? (
         <span className="mt-3.5 flex flex-wrap gap-2">
@@ -324,14 +276,8 @@ export function Segmented<T extends string>({
   value: T
   onChange: (value: T) => void
 }) {
-  const { colors } = useTheme()
-
   return (
-    <div
-      role="radiogroup"
-      className="flex gap-1 rounded-xl p-1"
-      style={{ backgroundColor: colors.surfaceMuted }}
-    >
+    <div role="radiogroup" className="flex gap-1 rounded-xl bg-surface-muted p-1">
       {options.map((option) => {
         const selected = option.value === value
 
@@ -344,22 +290,12 @@ export function Segmented<T extends string>({
             aria-label={option.label}
             onClick={() => onChange(option.value)}
             className={`flex h-10 flex-1 cursor-pointer items-center justify-center rounded-lg border px-1 transition active:opacity-70 ${FOCUS} ${
-              // Only the unselected state is left to the class, so an inline
-              // background cannot override the hover tint.
-              selected ? "" : "hover:bg-track-hover"
-            }`}
-            style={
               selected
-                ? { backgroundColor: colors.raised, borderColor: colors.raisedBorder }
-                : undefined
-            }
+                ? "border-raised-border bg-raised text-accent-text"
+                : "text-ink-secondary hover:bg-track-hover"
+            }`}
           >
-            <span
-              className="truncate text-[13px] font-semibold"
-              style={{ color: selected ? colors.accentText : colors.inkSecondary }}
-            >
-              {option.label}
-            </span>
+            <span className="truncate text-[13px] font-semibold">{option.label}</span>
           </button>
         )
       })}
@@ -381,16 +317,13 @@ export function SettingRow<K extends keyof OnboardingPrefs>({
   value: PrefValue<K>
   onChange: (value: PrefValue<K>) => void
 }) {
-  const { colors } = useTheme()
   const Icon = ICONS[icon]
 
   return (
     <div className="mb-4">
       <div className="mb-2.5 flex items-center gap-2">
-        <Icon size={15} strokeWidth={2} style={{ color: colors.inkMuted }} aria-hidden />
-        <span className="text-[13px] font-semibold" style={{ color: colors.inkSecondary }}>
-          {label}
-        </span>
+        <Icon size={15} strokeWidth={2} className="text-ink-muted" aria-hidden />
+        <span className="text-[13px] font-semibold text-ink-secondary">{label}</span>
       </div>
       <Segmented options={options} value={value} onChange={onChange} />
     </div>
@@ -406,25 +339,25 @@ export function Banner({
   icon: IconName
   children: ReactNode
 }) {
-  const { colors } = useTheme()
   const isDanger = tone === "danger"
   const Icon = ICONS[icon]
 
   return (
     <div
-      className="mb-4 flex items-start gap-2.5 rounded-xl px-3.5 py-3"
-      style={{ backgroundColor: isDanger ? colors.dangerSoft : colors.accentSoft }}
+      className={`mb-4 flex items-start gap-2.5 rounded-xl px-3.5 py-3 ${
+        isDanger ? "bg-danger-soft" : "bg-accent-soft"
+      }`}
     >
       <Icon
         size={16}
         strokeWidth={2}
-        className="mt-0.5 shrink-0"
-        style={{ color: isDanger ? colors.danger : colors.accent }}
+        className={`mt-0.5 shrink-0 ${isDanger ? "text-danger" : "text-accent"}`}
         aria-hidden
       />
       <div
-        className="flex-1 text-[13px] leading-5"
-        style={{ color: isDanger ? colors.danger : colors.inkSecondary }}
+        className={`flex-1 text-[13px] leading-5 ${
+          isDanger ? "text-danger" : "text-ink-secondary"
+        }`}
       >
         {children}
       </div>
@@ -433,14 +366,9 @@ export function Banner({
 }
 
 export function Chip({ label }: { label: string }) {
-  const { colors } = useTheme()
-
   return (
-    <span
-      className="rounded-md px-2.5 py-1 text-xs font-semibold"
-      style={{ backgroundColor: colors.surfaceMuted }}
-    >
-      <span style={{ color: colors.inkSecondary }}>{label}</span>
+    <span className="rounded-md bg-surface-muted px-2.5 py-1 text-xs font-semibold text-ink-secondary">
+      {label}
     </span>
   )
 }
@@ -456,8 +384,6 @@ export function ReviewRow({
   onPress: () => void
   isLast?: boolean
 }) {
-  const { colors } = useTheme()
-
   return (
     <>
       <button
@@ -466,42 +392,25 @@ export function ReviewRow({
         aria-label={`${label}: ${value}. Change`}
         className={`flex w-full cursor-pointer items-center justify-between py-3.5 text-start transition active:opacity-60 ${FOCUS}`}
       >
-        <span className="text-[15px]" style={{ color: colors.inkSecondary }}>
-          {label}
-        </span>
+        <span className="text-[15px] text-ink-secondary">{label}</span>
         <span className="flex flex-1 items-center justify-end gap-1.5 pl-4">
-          <span
-            className="truncate text-[15px] font-semibold"
-            style={{ color: colors.ink }}
-          >
-            {value}
-          </span>
-          <ChevronForward style={{ color: colors.inkMuted }} size={16} strokeWidth={2} aria-hidden />
+          <span className="truncate text-[15px] font-semibold text-ink">{value}</span>
+          <ChevronForward className="text-ink-muted" size={16} strokeWidth={2} aria-hidden />
         </span>
       </button>
 
-      {isLast ? null : <div className="h-px" style={{ backgroundColor: colors.line }} />}
+      {isLast ? null : <div className="h-px bg-line" />}
     </>
   )
 }
 
 export function ReviewSection({ title, children }: { title: string; children: ReactNode }) {
-  const { colors } = useTheme()
-
   return (
     <section className="mb-4">
-      <h3
-        className="mb-2.5 text-xs font-semibold tracking-widest uppercase"
-        style={{ color: colors.inkMuted }}
-      >
+      <h3 className="mb-2.5 text-xs font-semibold tracking-widest text-ink-muted uppercase">
         {title}
       </h3>
-      <div
-        className="rounded-2xl border px-4"
-        style={{ borderColor: colors.line, backgroundColor: colors.surface }}
-      >
-        {children}
-      </div>
+      <div className="rounded-2xl border border-line bg-surface px-4">{children}</div>
     </section>
   )
 }

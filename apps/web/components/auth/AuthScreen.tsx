@@ -82,7 +82,6 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
 
 /** Labelled field with a leading glyph and an optional trailing control. */
 function Field({ id, label, icon, trailing, className, ...inputProps }: FieldProps) {
-  const { colors } = useTheme()
   const Icon = ICONS[icon]
 
   return (
@@ -95,8 +94,7 @@ function Field({ id, label, icon, trailing, className, ...inputProps }: FieldPro
         <Icon
           size={18}
           strokeWidth={2}
-          className="pointer-events-none ml-4 shrink-0 transition-colors group-focus-within:text-accent"
-          style={{ color: colors.inkMuted }}
+          className="pointer-events-none ml-4 shrink-0 text-ink-muted transition-colors group-focus-within:text-accent"
           aria-hidden
         />
 
@@ -116,10 +114,7 @@ function Field({ id, label, icon, trailing, className, ...inputProps }: FieldPro
 export default function AuthScreen() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { colors, vars } = useTheme()
-  // Empty while following the system: the stylesheet's `prefers-color-scheme` block
-  // is already right, and an inline page colour here would outrank it.
-  const surfaceBackground = vars.colorScheme ? colors.page : undefined
+  const { vars } = useTheme()
 
   const [mode, setMode] = useState<Mode>("signin")
   const [name, setName] = useState("")
@@ -201,10 +196,9 @@ export default function AuthScreen() {
 
   return (
     <div
-      className="flex flex-col"
+      className="flex flex-col bg-page"
       style={{
         ...vars,
-        backgroundColor: surfaceBackground,
         // Claims the viewport below the shell header so the action stays pinned.
         height: "calc(100dvh - var(--shell-header-h))",
       }}
@@ -221,22 +215,13 @@ export default function AuthScreen() {
           <div key={mode} className="ob-slide-in flex w-full flex-col items-center">
             <IconBadge icon="flash-outline" size={56} />
 
-            <p
-              className="mt-6 text-xs font-semibold tracking-widest uppercase"
-              style={{ color: colors.accentText }}
-            >
+            <p className="mt-6 text-xs font-semibold tracking-widest text-accent-text uppercase">
               {copy.eyebrow}
             </p>
-            <h1
-              className="mt-2.5 text-[28px] leading-9 font-bold text-balance text-center"
-              style={{ color: colors.ink }}
-            >
+            <h1 className="mt-2.5 text-[28px] leading-9 font-bold text-balance text-center text-ink">
               {copy.title}
             </h1>
-            <p
-              className="mt-3 max-w-sm text-[15px] leading-6 text-pretty text-center"
-              style={{ color: colors.inkSecondary }}
-            >
+            <p className="mt-3 max-w-sm text-[15px] leading-6 text-pretty text-center text-ink-secondary">
               {copy.subtitle}
             </p>
           </div>
@@ -258,19 +243,16 @@ export default function AuthScreen() {
             disabled={pending !== null}
             aria-busy={pending === "google" || undefined}
             aria-label={copy.google}
-            className="mt-3 flex h-14 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border text-[15px] font-semibold transition active:opacity-70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            style={{ borderColor: colors.line, backgroundColor: colors.surface }}
+            className="mt-3 flex h-14 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-ink transition active:opacity-70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <GoogleMark />
-            <span style={{ color: colors.ink }}>{copy.google}</span>
+            <span>{copy.google}</span>
           </button>
 
           <div className="my-6 flex w-full items-center gap-3">
-            <div className="h-px flex-1" style={{ backgroundColor: colors.line }} />
-            <span className="text-[13px]" style={{ color: colors.inkMuted }}>
-              {copy.divider}
-            </span>
-            <div className="h-px flex-1" style={{ backgroundColor: colors.line }} />
+            <div className="h-px flex-1 bg-line" />
+            <span className="text-[13px] text-ink-muted">{copy.divider}</span>
+            <div className="h-px flex-1 bg-line" />
           </div>
 
           <div className="flex w-full flex-col gap-3.5">
@@ -315,8 +297,7 @@ export default function AuthScreen() {
                   onClick={() => setShowPassword((value) => !value)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
-                  className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg transition hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent"
-                  style={{ color: colors.inkMuted }}
+                  className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   {showPassword ? (
                     <EyeOffIcon size={19} strokeWidth={2} aria-hidden />
@@ -330,14 +311,14 @@ export default function AuthScreen() {
             {/* The reason the button is still disabled. */}
             <div className="flex items-center justify-between px-1">
               {isSignup ? (
-                <span className="text-[13px]" style={{ color: colors.inkMuted }}>
+                <span className="text-[13px] text-ink-muted">
                   Minimum {MIN_PASSWORD_LENGTH} characters
                 </span>
               ) : (
                 <span />
               )}
               {password.length > 0 && !passwordOk ? (
-                <span className="text-[13px]" style={{ color: colors.danger }}>
+                <span className="text-[13px] text-danger">
                   {MIN_PASSWORD_LENGTH - password.length} more
                 </span>
               ) : null}
@@ -366,10 +347,8 @@ export default function AuthScreen() {
           />
 
           <div className="mt-3 flex items-start justify-center gap-1.5 pb-2">
-            <LockIcon size={13} strokeWidth={2} className="mt-px shrink-0" style={{ color: colors.inkMuted }} aria-hidden />
-            <p className="text-[12px] leading-4 text-center" style={{ color: colors.inkMuted }}>
-              {copy.trust}
-            </p>
+            <LockIcon size={13} strokeWidth={2} className="mt-px shrink-0 text-ink-muted" aria-hidden />
+            <p className="text-[12px] leading-4 text-center text-ink-muted">{copy.trust}</p>
           </div>
         </div>
       </div>

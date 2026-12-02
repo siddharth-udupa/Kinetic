@@ -20,7 +20,6 @@ import {
   type OnboardingPrefs,
   type UnitSystem,
 } from "@repo/units"
-import { useTheme } from "@/hooks/useTheme"
 
 type Props = {
   prefs: OnboardingPrefs
@@ -30,7 +29,6 @@ type Props = {
 
 /** The opt-in refinement pass. Everything is already filled in. */
 export default function UnitsDetailSlide({ prefs, onChange, onNext }: Props) {
-  const { colors } = useTheme()
   const system: UnitSystem = prefs.distanceUnit === "imperial" ? "imperial" : "metric"
   const Sparkles = ICONS["sparkles-outline"]
   const isDefault =
@@ -63,13 +61,10 @@ export default function UnitsDetailSlide({ prefs, onChange, onNext }: Props) {
         subtitle="Already set from your choice. Change anything that doesn't suit you — or leave it all as it is."
       />
 
-      <div
-        className="mb-6 rounded-2xl border px-4 py-3.5"
-        style={{ borderColor: colors.line, backgroundColor: colors.surface }}
-      >
+      <div className="mb-6 rounded-2xl border border-line bg-surface px-4 py-3.5">
         <div className="mb-2.5 flex items-center gap-2">
-          <Sparkles size={14} strokeWidth={2} className="shrink-0" style={{ color: colors.accent }} aria-hidden />
-          <span className="text-[13px] font-semibold" style={{ color: colors.ink }}>
+          <Sparkles size={14} strokeWidth={2} className="shrink-0 text-accent" aria-hidden />
+          <span className="text-[13px] font-semibold text-ink">
             Based on {SYSTEM_LABELS[system]}
           </span>
         </div>

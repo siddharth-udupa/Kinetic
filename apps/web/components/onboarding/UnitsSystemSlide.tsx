@@ -3,7 +3,6 @@
 import { ICONS } from "./icons"
 import { ChoiceCard, PrimaryButton, SlideHeading, SlideShell } from "./primitives"
 import { SYSTEMS, type OnboardingPrefs, type UnitSystem } from "@repo/units"
-import { useTheme } from "@/hooks/useTheme"
 
 type Props = {
   prefs: OnboardingPrefs
@@ -13,7 +12,6 @@ type Props = {
 
 /** One decision, not five: a system choice settles all of them at once. */
 export default function UnitsSystemSlide({ prefs, onChange, onNext }: Props) {
-  const { colors } = useTheme()
   const system: UnitSystem = prefs.distanceUnit === "imperial" ? "imperial" : "metric"
   const Info = ICONS["information-circle-outline"]
 
@@ -42,12 +40,9 @@ export default function UnitsSystemSlide({ prefs, onChange, onNext }: Props) {
         ))}
       </div>
 
-      <div
-        className="mt-5 flex items-center gap-2 rounded-xl px-4 py-3"
-        style={{ backgroundColor: colors.surfaceMuted }}
-      >
-        <Info size={16} strokeWidth={2} className="shrink-0" style={{ color: colors.inkMuted }} aria-hidden />
-        <p className="flex-1 text-[13px] leading-5" style={{ color: colors.inkSecondary }}>
+      <div className="mt-5 flex items-center gap-2 rounded-xl bg-surface-muted px-4 py-3">
+        <Info size={16} strokeWidth={2} className="shrink-0 text-ink-muted" aria-hidden />
+        <p className="flex-1 text-[13px] leading-5 text-ink-secondary">
           Want a mix? The next screen lets you override any single unit.
         </p>
       </div>

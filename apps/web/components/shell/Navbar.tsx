@@ -18,7 +18,6 @@ import {
 } from "lucide-react"
 import { useSession, signOut } from "@/lib/auth-client"
 import { APP_NAME } from "@repo/shared"
-import { useTheme } from "@/hooks/useTheme"
 import {
   Avatar,
   BrandMark,
@@ -38,7 +37,6 @@ export default function Navbar() {
   const pathname = usePathname()
   const router = useRouter()
   const { data: session, refetch } = useSession()
-  const { colors } = useTheme()
 
   const [openPanel, setOpenPanel] = useState<OpenPanel>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -152,11 +150,8 @@ export default function Navbar() {
       <label htmlFor={`nav-search-${idSuffix}`} className="sr-only">
         Search activities and athletes
       </label>
-      <div
-        className="flex h-11 items-center gap-2.5 rounded-xl border px-3.5 transition-colors focus-within:border-accent"
-        style={{ backgroundColor: colors.surface, borderColor: colors.line }}
-      >
-        <Search size={17} strokeWidth={2} style={{ color: colors.inkMuted }} aria-hidden />
+      <div className="flex h-11 items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 transition-colors focus-within:border-accent">
+        <Search size={17} strokeWidth={2} className="text-ink-muted" aria-hidden />
         <input
           ref={focusRef}
           id={`nav-search-${idSuffix}`}
@@ -164,24 +159,18 @@ export default function Navbar() {
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
           placeholder="Search activities, athletes"
-          className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-ink-muted"
-          style={{ color: colors.ink }}
+          className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-muted"
         />
       </div>
     </form>
   )
 
   return (
+    // The blur is doing the separating, so the surface only needs to be
+    // near-opaque.
     <header
       ref={headerRef}
-      className="sticky top-0 z-50 border-b backdrop-blur-md"
-      style={{
-        backgroundColor: colors.surface,
-        borderColor: colors.line,
-        // The blur is doing the separating, so the surface only needs to be
-        // near-opaque.
-        background: `color-mix(in srgb, ${colors.surface} 88%, transparent)`,
-      }}
+      className="sticky top-0 z-50 border-b border-line bg-surface/90 backdrop-blur-md"
     >
       {/* `xl` rather than `max-w-7xl`: from 1280px up the bar has room for the
           sections, the search field and the account cluster. */}
@@ -194,7 +183,7 @@ export default function Navbar() {
           >
             <BrandMark
               name={APP_NAME}
-              icon={<Zap size={Math.round(34 * 0.46)} strokeWidth={2} style={{ color: colors.accent }} />}
+              icon={<Zap size={Math.round(34 * 0.46)} strokeWidth={2} />}
             />
           </Link>
 
@@ -212,10 +201,9 @@ export default function Navbar() {
                     aria-haspopup="true"
                     className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-[14px] font-semibold transition ${FOCUS} ${
                       current || openPanel === group.id
-                        ? "bg-accent-soft"
-                        : "hover:bg-surface-muted"
+                        ? "bg-accent-soft text-accent-text"
+                        : "text-ink-secondary hover:bg-surface-muted"
                     }`}
-                    style={{ color: current ? colors.accentText : colors.inkSecondary }}
                   >
                     <Icon size={17} strokeWidth={2} aria-hidden />
                     {group.label}
@@ -223,10 +211,9 @@ export default function Navbar() {
                       size={14}
                       strokeWidth={2.4}
                       aria-hidden
-                      className={`transition-transform duration-200 ${
+                      className={`text-ink-muted transition-transform duration-200 ${
                         openPanel === group.id ? "rotate-180" : ""
                       }`}
-                      style={{ color: colors.inkMuted }}
                     />
                   </button>
 
@@ -249,9 +236,10 @@ export default function Navbar() {
                   key={link.label}
                   href={link.href}
                   className={`flex h-10 items-center rounded-xl px-3.5 text-[14px] font-semibold transition ${FOCUS} ${
-                    current ? "bg-accent-soft" : "hover:bg-surface-muted"
+                    current
+                      ? "bg-accent-soft text-accent-text"
+                      : "text-ink-secondary hover:bg-surface-muted"
                   }`}
-                  style={{ color: current ? colors.accentText : colors.inkSecondary }}
                   aria-current={current ? "page" : undefined}
                 >
                   {link.label}
@@ -268,8 +256,7 @@ export default function Navbar() {
               type="button"
               aria-label="Search"
               onClick={() => togglePanel("search")}
-              className={`flex size-10 cursor-pointer items-center justify-center rounded-xl transition ${FOCUS} hover:bg-surface-muted xl:hidden`}
-              style={{ color: colors.inkSecondary }}
+              className={`flex size-10 cursor-pointer items-center justify-center rounded-xl text-ink-secondary transition ${FOCUS} hover:bg-surface-muted xl:hidden`}
             >
               <Search size={19} strokeWidth={2} aria-hidden />
             </button>
@@ -277,14 +264,10 @@ export default function Navbar() {
             <button
               type="button"
               aria-label="Notifications"
-              className={`relative hidden size-10 cursor-pointer items-center justify-center rounded-xl transition sm:flex ${FOCUS} hover:bg-surface-muted`}
-              style={{ color: colors.inkSecondary }}
+              className={`relative hidden size-10 cursor-pointer items-center justify-center rounded-xl text-ink-secondary transition sm:flex ${FOCUS} hover:bg-surface-muted`}
             >
               <Bell size={19} strokeWidth={2} aria-hidden />
-              <span
-                className="absolute top-2.5 right-2.5 size-2 rounded-full"
-                style={{ backgroundColor: colors.accent, outline: `2px solid ${colors.surface}` }}
-              />
+              <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-accent ring-2 ring-surface" />
             </button>
 
             {user ? (
@@ -296,8 +279,7 @@ export default function Navbar() {
                     onClick={() => togglePanel("create")}
                     aria-expanded={openPanel === "create"}
                     aria-haspopup="true"
-                    className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-[14px] font-semibold transition active:opacity-80 ${FOCUS}`}
-                    style={{ backgroundColor: colors.accent, color: colors.onAccent }}
+                    className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 text-[14px] font-semibold text-on-accent transition active:opacity-80 ${FOCUS}`}
                   >
                     <Plus size={17} strokeWidth={2.6} aria-hidden />
                     Log
@@ -330,26 +312,16 @@ export default function Navbar() {
                     className={`flex cursor-pointer items-center gap-1.5 rounded-full p-1 transition ${FOCUS} hover:bg-surface-muted`}
                   >
                     <Avatar src={user.image} name={user.name} />
-                    <ChevronDown
-                      size={14}
-                      strokeWidth={2.4}
-                      aria-hidden
-                      style={{ color: colors.inkMuted }}
-                    />
+                    <ChevronDown size={14} strokeWidth={2.4} className="text-ink-muted" aria-hidden />
                   </button>
 
                   {openPanel === "account" ? (
                     <NavPanel className="absolute top-full right-0 mt-2 w-64">
                       <div className="px-4 py-4">
-                        <p
-                          className="truncate text-[14px] font-bold"
-                          style={{ color: colors.ink }}
-                        >
+                        <p className="truncate text-[14px] font-bold text-ink">
                           {user.name || "Athlete"}
                         </p>
-                        <p className="mt-0.5 truncate text-[12px]" style={{ color: colors.inkMuted }}>
-                          {user.email}
-                        </p>
+                        <p className="mt-0.5 truncate text-[12px] text-ink-muted">{user.email}</p>
                       </div>
 
                       <NavDivider />
@@ -382,8 +354,7 @@ export default function Navbar() {
             ) : (
               <Link
                 href="/auth"
-                className={`hidden h-10 items-center rounded-xl px-4 text-[14px] font-semibold transition ${FOCUS} lg:flex`}
-                style={{ backgroundColor: colors.accent, color: colors.onAccent }}
+                className={`hidden h-10 items-center rounded-xl bg-accent px-4 text-[14px] font-semibold text-on-accent transition ${FOCUS} lg:flex`}
               >
                 Sign in
               </Link>
@@ -394,8 +365,7 @@ export default function Navbar() {
               onClick={() => setMobileOpen((current) => !current)}
               aria-expanded={mobileOpen}
               aria-label={mobileOpen ? "Close menu" : "Open menu"}
-              className={`flex size-10 cursor-pointer items-center justify-center rounded-xl transition lg:hidden ${FOCUS} hover:bg-surface-muted`}
-              style={{ color: colors.inkSecondary }}
+              className={`flex size-10 cursor-pointer items-center justify-center rounded-xl text-ink-secondary transition lg:hidden ${FOCUS} hover:bg-surface-muted`}
             >
               {mobileOpen ? (
                 <X size={21} strokeWidth={2} aria-hidden />
@@ -408,7 +378,7 @@ export default function Navbar() {
       </div>
 
       {openPanel === "search" ? (
-        <div className="border-t px-4 py-3 sm:px-6 lg:px-8 xl:hidden" style={{ borderColor: colors.line }}>
+        <div className="border-t border-line px-4 py-3 sm:px-6 lg:px-8 xl:hidden">
           <div className="mx-auto w-full max-w-400">{searchField("panel", searchRef)}</div>
         </div>
       ) : null}
@@ -445,12 +415,9 @@ function MobileSheet({
   onClose: () => void
   onSignOut: () => void
 }) {
-  const { colors } = useTheme()
-
   return (
     <div
-      className="fixed inset-0 z-50 lg:hidden"
-      style={{ backgroundColor: colors.surface }}
+      className="fixed inset-0 z-50 bg-surface lg:hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Menu"
@@ -464,9 +431,7 @@ function MobileSheet({
         >
           <BrandMark
             name={APP_NAME}
-            icon={
-              <Zap size={Math.round(34 * 0.46)} strokeWidth={2} style={{ color: colors.accent }} />
-            }
+            icon={<Zap size={Math.round(34 * 0.46)} strokeWidth={2} />}
           />
         </Link>
 
@@ -474,8 +439,7 @@ function MobileSheet({
           type="button"
           onClick={onClose}
           aria-label="Close menu"
-          className={`flex size-10 cursor-pointer items-center justify-center rounded-xl transition ${FOCUS}`}
-          style={{ color: colors.inkSecondary }}
+          className={`flex size-10 cursor-pointer items-center justify-center rounded-xl text-ink-secondary transition ${FOCUS}`}
         >
           <X size={21} strokeWidth={2} aria-hidden />
         </button>
@@ -520,12 +484,10 @@ function MobileSheet({
                 <div className="flex items-center gap-3 px-4 py-4">
                   <Avatar src={user.image} name={user.name} size={40} />
                   <div className="min-w-0">
-                    <p className="truncate text-[14px] font-bold" style={{ color: colors.ink }}>
+                    <p className="truncate text-[14px] font-bold text-ink">
                       {user.name || "Athlete"}
                     </p>
-                    <p className="mt-0.5 truncate text-[12px]" style={{ color: colors.inkMuted }}>
-                      {user.email}
-                    </p>
+                    <p className="mt-0.5 truncate text-[12px] text-ink-muted">{user.email}</p>
                   </div>
                 </div>
 
@@ -556,8 +518,7 @@ function MobileSheet({
             ) : (
               <Link
                 href="/auth"
-                className={`flex h-14 w-full items-center justify-center rounded-2xl text-[15px] font-semibold transition active:opacity-80 ${FOCUS}`}
-                style={{ backgroundColor: colors.accent, color: colors.onAccent }}
+                className={`flex h-14 w-full items-center justify-center rounded-2xl bg-accent text-[15px] font-semibold text-on-accent transition active:opacity-80 ${FOCUS}`}
               >
                 Sign in or create an account
               </Link>
