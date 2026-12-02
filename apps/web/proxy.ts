@@ -11,7 +11,12 @@ export function proxy(req: NextRequest) {
 
   if (isProtectedRoute && !sessionCookie?.value) {
     const loginUrl = new URL("/auth", req.url)
-    loginUrl.searchParams.set("callbackUrl", req.nextUrl.pathname)
+    /* Search too, so a link like `/upload?mode=file` still opens the right
+       view after signing in. */
+    loginUrl.searchParams.set(
+      "callbackUrl",
+      `${req.nextUrl.pathname}${req.nextUrl.search}`
+    )
     return NextResponse.redirect(loginUrl)
   }
 

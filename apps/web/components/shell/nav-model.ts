@@ -90,13 +90,13 @@ export const CREATE_ACTIONS: NavChild[] = [
   {
     label: "Upload activity",
     detail: "Import a .gpx or .fit file",
-    href: "/upload/file",
+    href: "/upload?mode=file",
     icon: FileUp,
   },
   {
     label: "Add manual entry",
     detail: "Log a run you did elsewhere",
-    href: "/upload/manual",
+    href: "/upload?mode=manual",
     icon: PenSquare,
   },
   {

@@ -9,7 +9,8 @@ const SPORTS: ActivityTypes[] = [
   "run", "ride", "swim", "walk", "hike"
 ]
 
-export default function Manual() {
+/** Manual entry view of the upload screen. Mounted by `app/upload/page.tsx`. */
+export default function ManualForm() {
   const router = useRouter()
 
   const nowLocal = new Date()
@@ -181,7 +182,7 @@ export default function Manual() {
         <div className="flex flex-wrap gap-8 pb-6 border-b border-line">
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="distance" className="text-xs font-medium text-ink">
+            <label htmlFor="manual-distance" className="text-xs font-medium text-ink">
               Distance <span className="text-danger-text">*</span>
             </label>
             {/* Both ternary branches are the same token: no invalid colour exists. */}
@@ -189,7 +190,7 @@ export default function Manual() {
               !isDistanceValid && data.distance === 0 ? "border-line-strong" : "border-line-strong"
             }`}>
               <input
-                id="distance"
+                id="manual-distance"
                 type="number"
                 min={0}
                 step="any"
@@ -212,12 +213,12 @@ export default function Manual() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="duration-hr" className="text-xs font-medium text-ink">
+            <label htmlFor="manual-duration-hr" className="text-xs font-medium text-ink">
               Duration <span className="text-danger-text">*</span>
             </label>
             <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
               <input
-                id="duration-hr"
+                id="manual-duration-hr"
                 type="number"
                 min={0}
                 value={data.duration.hr}
@@ -227,7 +228,7 @@ export default function Manual() {
               <span className="text-xs text-ink-disabled pr-2">hr</span>
               <div className="h-full w-px bg-line" />
               <input
-                id="duration-min"
+                id="manual-duration-min"
                 type="number"
                 min={0}
                 max={59}
@@ -238,7 +239,7 @@ export default function Manual() {
               <span className="text-xs text-ink-disabled pr-2">min</span>
               <div className="h-full w-px bg-line" />
               <input
-                id="duration-sec"
+                id="manual-duration-sec"
                 type="number"
                 min={0}
                 max={59}
@@ -250,10 +251,10 @@ export default function Manual() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="elevationGain" className="text-xs text-ink-secondary">Elev Gain</label>
+            <label htmlFor="manual-elevationGain" className="text-xs text-ink-secondary">Elev Gain</label>
             <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
               <input
-                id="elevationGain"
+                id="manual-elevationGain"
                 type="number"
                 min={0}
                 step="any"
@@ -275,10 +276,10 @@ export default function Manual() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="elevationLoss" className="text-xs text-ink-secondary">Elev Loss</label>
+            <label htmlFor="manual-elevationLoss" className="text-xs text-ink-secondary">Elev Loss</label>
             <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
               <input
-                id="elevationLoss"
+                id="manual-elevationLoss"
                 type="number"
                 min={0}
                 step="any"
@@ -303,10 +304,10 @@ export default function Manual() {
         <div className="flex flex-wrap gap-8 py-6 border-b border-line">
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="sport" className="text-xs font-medium text-ink">Sport</label>
+            <label htmlFor="manual-sport" className="text-xs font-medium text-ink">Sport</label>
             <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
               <select
-                id="sport"
+                id="manual-sport"
                 value={data.type}
                 onChange={e => updateField("type", e.target.value)}
                 className="h-full px-3 pr-8 text-sm bg-surface outline-none cursor-pointer min-w-40 text-ink"
@@ -321,10 +322,10 @@ export default function Manual() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="startTime" className="text-xs font-medium text-ink">Start Time</label>
+            <label htmlFor="manual-startTime" className="text-xs font-medium text-ink">Start Time</label>
             <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
               <input
-                id="startTime"
+                id="manual-startTime"
                 type="datetime-local"
                 value={data.startTime}
                 onChange={e => updateField("startTime", e.target.value)}
@@ -334,10 +335,10 @@ export default function Manual() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="endTime" className="text-xs text-ink-secondary">End Time</label>
+            <label htmlFor="manual-endTime" className="text-xs text-ink-secondary">End Time</label>
             <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
               <input
-                id="endTime"
+                id="manual-endTime"
                 type="datetime-local"
                 value={data.endTime}
                 onChange={e => updateField("endTime", e.target.value)}
@@ -348,11 +349,11 @@ export default function Manual() {
         </div>
 
         <div className="flex flex-col gap-1.5 py-6">
-          <label htmlFor="title" className="text-xs font-medium text-ink">
+          <label htmlFor="manual-title" className="text-xs font-medium text-ink">
             Title <span className="text-danger-text">*</span>
           </label>
           <input
-            id="title"
+            id="manual-title"
             type="text"
             placeholder="e.g. Morning Run"
             value={data.title}
@@ -362,9 +363,9 @@ export default function Manual() {
         </div>
 
         <div className="flex flex-col gap-1.5 pb-6 border-b border-line">
-          <label htmlFor="description" className="text-xs text-ink-secondary">Description</label>
+          <label htmlFor="manual-description" className="text-xs text-ink-secondary">Description</label>
           <textarea
-            id="description"
+            id="manual-description"
             placeholder="How'd it go? Share more about your activity..."
             value={data.description}
             onChange={e => updateField("description", e.target.value)}

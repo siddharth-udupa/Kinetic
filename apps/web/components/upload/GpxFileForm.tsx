@@ -4,7 +4,8 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { UploadCloud, FileUp, CheckCircle2, AlertCircle, Loader2, X } from "lucide-react"
 
-export default function GPXUploadPage() {
+/** GPX upload view of the upload screen. Mounted by `app/upload/page.tsx`. */
+export default function GpxFileForm() {
   const router = useRouter()
   const [data, setData] = useState({
     title: "",
@@ -159,15 +160,15 @@ export default function GPXUploadPage() {
       )}
 
       <form onSubmit={handleUpload} className="space-y-0">
-        
+
         <div className="pb-6 border-b border-line">
           <label className="text-xs font-medium text-ink mb-2 block">
             GPX File <span className="text-danger-text">*</span>
           </label>
-          
+
           <div className="border-2 border-dashed border-line-strong hover:border-accent rounded-xl p-8 bg-surface-muted-hover hover:bg-accent-soft transition-colors flex flex-col items-center justify-center text-center">
             <UploadCloud className="w-10 h-10 text-accent mb-3" />
-            
+
             {file ? (
               <div className="flex items-center gap-3 bg-surface px-4 py-2 rounded-lg border border-line shadow-xs">
                 <FileUp className="w-5 h-5 text-accent" />
@@ -211,11 +212,11 @@ export default function GPXUploadPage() {
         </div>
 
         <div className="flex flex-col gap-1.5 py-6">
-          <label htmlFor="title" className="text-xs text-ink-secondary">
+          <label htmlFor="gpx-title" className="text-xs text-ink-secondary">
             Title <span className="text-ink-disabled font-normal">(optional - defaults to file name)</span>
           </label>
           <input
-            id="title"
+            id="gpx-title"
             type="text"
             placeholder="Morning Ride"
             value={data.title}
@@ -225,9 +226,9 @@ export default function GPXUploadPage() {
         </div>
 
         <div className="flex flex-col gap-1.5 pb-6 border-b border-line">
-          <label htmlFor="description" className="text-xs text-ink-secondary">Description</label>
+          <label htmlFor="gpx-description" className="text-xs text-ink-secondary">Description</label>
           <textarea
-            id="description"
+            id="gpx-description"
             placeholder="How'd it go? Share details about your activity..."
             value={data.description}
             onChange={e => updateField("description", e.target.value)}

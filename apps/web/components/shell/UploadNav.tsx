@@ -1,19 +1,26 @@
 "use client"
 
-import Link from "next/link"
-import { usePathname } from "next/navigation"
 import { FileUp, PenSquare } from "lucide-react"
 import { useTheme } from "@/hooks/useTheme"
 import { FOCUS } from "@/components/shell/nav-primitives"
 
-const LINKS = [
-  { name: "Manual entry", href: "/upload/manual", icon: PenSquare },
-  { name: "GPX file", href: "/upload/file", icon: FileUp },
-]
+export type UploadMode = "manual" | "file"
 
-/** Upload flow navigation. Selection is carried by tint, word colour and weight, not colour alone. */
-export default function UploadNav() {
-  const pathname = usePathname()
+const MODES = [
+  { id: "manual", name: "Manual entry", icon: PenSquare },
+  { id: "file", name: "GPX file", icon: FileUp },
+] as const
+
+/** Upload flow navigation. Selection is carried by tint, word colour and weight,
+ *  not colour alone. Controlled by the upload screen, which swaps the form
+ *  beside it in place rather than navigating. */
+export default function UploadNav({
+  mode,
+  onSelect,
+}: {
+  mode: UploadMode
+  onSelect: (mode: UploadMode) => void
+}) {
   const { colors } = useTheme()
 
   return (
@@ -30,16 +37,17 @@ export default function UploadNav() {
       </p>
 
       <ul>
-        {LINKS.map((item) => {
+        {MODES.map((item) => {
           const Icon = item.icon
-          const isActive = pathname === item.href
+          const isActive = mode === item.id
 
           return (
-            <li key={item.href} className="border-b last:border-b-0" style={{ borderColor: colors.line }}>
-              <Link
-                href={item.href}
-                aria-current={isActive ? "page" : undefined}
-                className={`flex items-center gap-3 px-4 py-3.5 text-[14px] transition ${FOCUS} ${
+            <li key={item.id} className="border-b last:border-b-0" style={{ borderColor: colors.line }}>
+              <button
+                type="button"
+                onClick={() => onSelect(item.id)}
+                aria-current={isActive ? "true" : undefined}
+                className={`flex w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left text-[14px] transition ${FOCUS} ${
                   isActive ? "font-semibold" : "font-medium"
                 }`}
                 style={{
@@ -50,7 +58,7 @@ export default function UploadNav() {
               >
                 <Icon size={17} strokeWidth={2} aria-hidden />
                 {item.name}
-              </Link>
+              </button>
             </li>
           )
         })}

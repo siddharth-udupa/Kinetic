@@ -429,7 +429,7 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 
 ## 7. Path A — GPX upload (web)
 
-**Entry point:** `apps/web/app/upload/file/page.tsx` (client) → `POST /api/activities`.
+**Entry point:** `apps/web/components/upload/GpxFileForm.tsx` (client, the "GPX file" tab of `/upload`) → `POST /api/activities`.
 
 > [!important] The file is read **in the browser** and sent as a JSON string
 > `const xmlContent = await file.text()` — it is **not** `multipart/form-data`.
@@ -504,7 +504,7 @@ new XMLParser({
 
 ## 8. Path B — Manual entry (web + mobile)
 
-**Web:** `apps/web/app/upload/manual/page.tsx` → `POST /api/activities`.
+**Web:** `apps/web/components/upload/ManualForm.tsx` (client, the "Manual entry" tab of `/upload`) → `POST /api/activities`.
 **Mobile:** `apps/mobile/src/app/(app)/upload/manual.tsx` → same endpoint.
 
 **Wire format:**
@@ -976,9 +976,7 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/dashboard` | `app/dashboard/page.tsx` | **Server RSC** | ⭐ **direct DB** |
 | `/onboarding` | `app/onboarding/page.tsx` | **Server RSC** | ⭐ direct DB + **the only Server Action** |
 | `/maps` | `app/maps/page.tsx` | Server | none — full-bleed map |
-| `/upload` | `app/upload/page.tsx` | Server | `redirect("/upload/manual")` |
-| `/upload/manual` | `app/upload/manual/page.tsx` | Client | `POST /api/activities` |
-| `/upload/file` | `app/upload/file/page.tsx` | Client | `POST /api/activities` |
+| `/upload` | `app/upload/page.tsx` | Client | one screen, two tabs in state: `POST /api/activities` from either |
 | `/activities` | `app/activities/page.tsx` | Server | **dead-end placeholder**, even though the Navbar links to it |
 | `/activities/[id]` | `app/activities/[id]/page.tsx` | **Server RSC** | ⭐ direct DB |
 | `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | `"Comming soon"` ×3 |
