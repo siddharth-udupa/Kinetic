@@ -44,8 +44,28 @@
   display: none;
 }
 
+/* Upload screen: each rotating status line fades in instead of snapping. */
+@keyframes upload-status-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 2px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.upload-status-in {
+  animation: upload-status-in 220ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ob-slide-in {
+    animation: none;
+  }
+
+  .upload-status-in {
     animation: none;
   }
 }

@@ -4,10 +4,22 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 import { ActivityTypes } from "@repo/types"
+import { FOCUS } from "@/components/shell/nav-primitives"
 
 const SPORTS: ActivityTypes[] = [
   "run", "ride", "swim", "walk", "hike"
 ]
+
+/* Field chrome shared by every control on this form, so the manual view reads
+   like the rest of the app: one rounded outline, accent on focus-within. */
+const FIELD =
+  "flex h-11 items-center rounded-xl border border-line bg-surface px-3.5 transition focus-within:border-accent"
+const FIELD_INPUT =
+  "min-w-0 flex-1 bg-transparent text-sm font-medium text-ink outline-none placeholder:text-ink-muted"
+const UNIT_SELECT =
+  "h-full cursor-pointer bg-transparent text-sm font-medium text-ink-secondary outline-none"
+const SECTION_LABEL = "mb-2.5 text-xs font-semibold tracking-widest text-ink-muted uppercase"
+const LABEL = "text-xs font-medium text-ink"
 
 /** Manual entry view of the upload screen. Mounted by `app/upload/page.tsx`. */
 export default function ManualForm() {
@@ -179,209 +191,233 @@ export default function ManualForm() {
 
       <form onSubmit={submitHandler} autoComplete="off" className="space-y-0">
 
-        <div className="flex flex-wrap gap-8 pb-6 border-b border-line">
+        <section className="pb-6 border-b border-line">
+          <p className={SECTION_LABEL}>Activity</p>
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="manual-distance" className="text-xs font-medium text-ink">
-              Distance <span className="text-danger-text">*</span>
-            </label>
-            {/* Both ternary branches are the same token: no invalid colour exists. */}
-            <div className={`flex items-center border rounded bg-surface overflow-hidden h-9 ${
-              !isDistanceValid && data.distance === 0 ? "border-line-strong" : "border-line-strong"
-            }`}>
-              <input
-                id="manual-distance"
-                type="number"
-                min={0}
-                step="any"
-                placeholder="0"
-                value={data.distance || ""}
-                onChange={e => updateField("distance", parseFloat(e.target.value) || 0)}
-                className="w-24 px-2 h-full text-sm outline-none text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-ink"
-              />
-              <div className="h-full w-px bg-line" />
-              <select
-                aria-label="Distance unit"
-                value={metaData.distanceUnit}
-                onChange={e => updateMetaData("distanceUnit", e.target.value)}
-                className="h-full px-2 pr-1 text-sm bg-surface outline-none cursor-pointer text-ink"
-              >
-                <option value="metric">kilometers</option>
-                <option value="imperial">miles</option>
-              </select>
+          <fieldset className="mb-5">
+            <legend className={`${LABEL} mb-2`}>Sport</legend>
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-muted p-1 sm:max-w-md sm:grid-cols-5">
+              {SPORTS.map(sport => (
+                <label
+                  key={sport}
+                  className="flex h-9 cursor-pointer items-center justify-center rounded-lg border border-transparent text-sm font-semibold text-ink-secondary capitalize transition hover:bg-track-hover has-checked:border-raised-border has-checked:bg-raised has-checked:text-accent-text has-checked:shadow-xs has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+                >
+                  <input
+                    type="radio"
+                    name="manual-sport"
+                    value={sport}
+                    checked={data.type === sport}
+                    onChange={() => updateField("type", sport)}
+                    className="sr-only"
+                  />
+                  {sport}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="grid gap-5 sm:grid-cols-2 sm:max-w-2xl">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="manual-startTime" className={LABEL}>Start Time</label>
+              <div className={FIELD}>
+                <input
+                  id="manual-startTime"
+                  type="datetime-local"
+                  value={data.startTime}
+                  onChange={e => updateField("startTime", e.target.value)}
+                  className={`${FIELD_INPUT} cursor-pointer`}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="manual-endTime" className={LABEL}>
+                End Time <span className="font-normal text-ink-muted">(optional)</span>
+              </label>
+              <div className={FIELD}>
+                <input
+                  id="manual-endTime"
+                  type="datetime-local"
+                  value={data.endTime}
+                  onChange={e => updateField("endTime", e.target.value)}
+                  className={`${FIELD_INPUT} cursor-pointer`}
+                />
+              </div>
             </div>
           </div>
+        </section>
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="manual-duration-hr" className="text-xs font-medium text-ink">
-              Duration <span className="text-danger-text">*</span>
-            </label>
-            <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
+        <section className="py-6 border-b border-line">
+          <p className={SECTION_LABEL}>Metrics</p>
+
+          <div className="grid gap-5 sm:grid-cols-2 sm:max-w-2xl">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="manual-distance" className={LABEL}>
+                Distance <span className="text-danger-text">*</span>
+              </label>
+              <div className={FIELD}>
+                <input
+                  id="manual-distance"
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="0"
+                  value={data.distance || ""}
+                  onChange={e => updateField("distance", parseFloat(e.target.value) || 0)}
+                  className={`${FIELD_INPUT} text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+                />
+                <span className="mx-2.5 h-5 w-px bg-line" />
+                <select
+                  aria-label="Distance unit"
+                  value={metaData.distanceUnit}
+                  onChange={e => updateMetaData("distanceUnit", e.target.value)}
+                  className={UNIT_SELECT}
+                >
+                  <option value="metric">kilometers</option>
+                  <option value="imperial">miles</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="manual-duration-hr" className={LABEL}>
+                Duration <span className="text-danger-text">*</span>
+              </label>
+              <div className="flex h-11 items-center rounded-xl border border-line bg-surface px-2 transition focus-within:border-accent">
+                <input
+                  id="manual-duration-hr"
+                  type="number"
+                  min={0}
+                  value={data.duration.hr}
+                  onChange={e => updateDuration("hr", parseInt(e.target.value) || 0)}
+                  className="w-9 bg-transparent text-center text-sm font-medium text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <span className="pr-2 text-xs text-ink-muted">hr</span>
+                <span className="h-5 w-px bg-line" />
+                <input
+                  id="manual-duration-min"
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={data.duration.min}
+                  onChange={e => updateDuration("min", parseInt(e.target.value) || 0)}
+                  className="w-9 bg-transparent text-center text-sm font-medium text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <span className="pr-2 text-xs text-ink-muted">min</span>
+                <span className="h-5 w-px bg-line" />
+                <input
+                  id="manual-duration-sec"
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={data.duration.sec}
+                  onChange={e => updateDuration("sec", parseInt(e.target.value) || 0)}
+                  className="w-9 bg-transparent text-center text-sm font-medium text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <span className="pr-2 text-xs text-ink-muted">sec</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="manual-elevationGain" className={LABEL}>
+                Elevation Gain <span className="font-normal text-ink-muted">(optional)</span>
+              </label>
+              <div className={FIELD}>
+                <input
+                  id="manual-elevationGain"
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="0"
+                  value={data.elevationGain || ""}
+                  onChange={e => updateField("elevationGain", parseFloat(e.target.value) || 0)}
+                  className={`${FIELD_INPUT} text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+                />
+                <span className="mx-2.5 h-5 w-px bg-line" />
+                <select
+                  aria-label="Elevation gain unit"
+                  value={metaData.elevUnitGain}
+                  onChange={e => updateMetaData("elevUnitGain", e.target.value)}
+                  className={UNIT_SELECT}
+                >
+                  <option value="meters">meters</option>
+                  <option value="feet">feet</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="manual-elevationLoss" className={LABEL}>
+                Elevation Loss <span className="font-normal text-ink-muted">(optional)</span>
+              </label>
+              <div className={FIELD}>
+                <input
+                  id="manual-elevationLoss"
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="0"
+                  value={data.elevationLoss || ""}
+                  onChange={e => updateField("elevationLoss", parseFloat(e.target.value) || 0)}
+                  className={`${FIELD_INPUT} text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+                />
+                <span className="mx-2.5 h-5 w-px bg-line" />
+                <select
+                  aria-label="Elevation loss unit"
+                  value={metaData.elevUnitLoss}
+                  onChange={e => updateMetaData("elevUnitLoss", e.target.value)}
+                  className={UNIT_SELECT}
+                >
+                  <option value="meters">meters</option>
+                  <option value="feet">feet</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="py-6 border-b border-line">
+          <p className={SECTION_LABEL}>Details</p>
+
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="manual-title" className={LABEL}>
+                Title <span className="text-danger-text">*</span>
+              </label>
               <input
-                id="manual-duration-hr"
-                type="number"
-                min={0}
-                value={data.duration.hr}
-                onChange={e => updateDuration("hr", parseInt(e.target.value) || 0)}
-                className="w-10 px-1 h-full text-sm outline-none text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-ink"
+                id="manual-title"
+                type="text"
+                placeholder="e.g. Morning Run"
+                value={data.title}
+                onChange={e => updateField("title", e.target.value)}
+                className="w-full max-w-md h-11 px-3.5 text-sm border border-line rounded-xl bg-surface outline-none transition focus:border-accent text-ink placeholder:text-ink-muted"
               />
-              <span className="text-xs text-ink-disabled pr-2">hr</span>
-              <div className="h-full w-px bg-line" />
-              <input
-                id="manual-duration-min"
-                type="number"
-                min={0}
-                max={59}
-                value={data.duration.min}
-                onChange={e => updateDuration("min", parseInt(e.target.value) || 0)}
-                className="w-10 px-1 h-full text-sm outline-none text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-ink"
-              />
-              <span className="text-xs text-ink-disabled pr-2">min</span>
-              <div className="h-full w-px bg-line" />
-              <input
-                id="manual-duration-sec"
-                type="number"
-                min={0}
-                max={59}
-                value={data.duration.sec}
-                onChange={e => updateDuration("sec", parseInt(e.target.value) || 0)}
-                className="w-10 px-1 h-full text-sm outline-none text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-ink"
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="manual-description" className={LABEL}>
+                Description <span className="font-normal text-ink-muted">(optional)</span>
+              </label>
+              <textarea
+                id="manual-description"
+                placeholder="How'd it go? Share more about your activity..."
+                value={data.description}
+                onChange={e => updateField("description", e.target.value)}
+                rows={5}
+                className="w-full max-w-md px-3.5 py-3 text-sm border border-line rounded-xl bg-surface outline-none transition focus:border-accent text-ink placeholder:text-ink-muted resize-y"
               />
             </div>
           </div>
+        </section>
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="manual-elevationGain" className="text-xs text-ink-secondary">Elev Gain</label>
-            <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
-              <input
-                id="manual-elevationGain"
-                type="number"
-                min={0}
-                step="any"
-                value={data.elevationGain || ""}
-                onChange={e => updateField("elevationGain", parseFloat(e.target.value) || 0)}
-                className="w-20 px-2 h-full text-sm outline-none text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-ink"
-              />
-              <div className="h-full w-px bg-line" />
-              <select
-                aria-label="Elevation gain unit"
-                value={metaData.elevUnitGain}
-                onChange={e => updateMetaData("elevUnitGain", e.target.value)}
-                className="h-full px-2 pr-1 text-sm bg-surface outline-none cursor-pointer text-ink"
-              >
-                <option value="meters">meters</option>
-                <option value="feet">feet</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="manual-elevationLoss" className="text-xs text-ink-secondary">Elev Loss</label>
-            <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
-              <input
-                id="manual-elevationLoss"
-                type="number"
-                min={0}
-                step="any"
-                value={data.elevationLoss || ""}
-                onChange={e => updateField("elevationLoss", parseFloat(e.target.value) || 0)}
-                className="w-20 px-2 h-full text-sm outline-none text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-ink"
-              />
-              <div className="h-full w-px bg-line" />
-              <select
-                aria-label="Elevation loss unit"
-                value={metaData.elevUnitLoss}
-                onChange={e => updateMetaData("elevUnitLoss", e.target.value)}
-                className="h-full px-2 pr-1 text-sm bg-surface outline-none cursor-pointer text-ink"
-              >
-                <option value="meters">meters</option>
-                <option value="feet">feet</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-8 py-6 border-b border-line">
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="manual-sport" className="text-xs font-medium text-ink">Sport</label>
-            <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
-              <select
-                id="manual-sport"
-                value={data.type}
-                onChange={e => updateField("type", e.target.value)}
-                className="h-full px-3 pr-8 text-sm bg-surface outline-none cursor-pointer min-w-40 text-ink"
-              >
-                {SPORTS.map(sport => (
-                  <option key={sport} value={sport}>
-                    {sport.charAt(0).toUpperCase() + sport.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="manual-startTime" className="text-xs font-medium text-ink">Start Time</label>
-            <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
-              <input
-                id="manual-startTime"
-                type="datetime-local"
-                value={data.startTime}
-                onChange={e => updateField("startTime", e.target.value)}
-                className="h-full px-2 text-sm bg-surface outline-none cursor-pointer text-ink"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="manual-endTime" className="text-xs text-ink-secondary">End Time</label>
-            <div className="flex items-center border border-line-strong rounded bg-surface overflow-hidden h-9">
-              <input
-                id="manual-endTime"
-                type="datetime-local"
-                value={data.endTime}
-                onChange={e => updateField("endTime", e.target.value)}
-                className="h-full px-2 text-sm bg-surface outline-none cursor-pointer text-ink"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5 py-6">
-          <label htmlFor="manual-title" className="text-xs font-medium text-ink">
-            Title <span className="text-danger-text">*</span>
-          </label>
-          <input
-            id="manual-title"
-            type="text"
-            placeholder="e.g. Morning Run"
-            value={data.title}
-            onChange={e => updateField("title", e.target.value)}
-            className="w-full max-w-md h-9 px-3 text-sm border border-line-strong rounded bg-surface outline-none focus:border-accent text-ink placeholder:text-ink-disabled"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5 pb-6 border-b border-line">
-          <label htmlFor="manual-description" className="text-xs text-ink-secondary">Description</label>
-          <textarea
-            id="manual-description"
-            placeholder="How'd it go? Share more about your activity..."
-            value={data.description}
-            onChange={e => updateField("description", e.target.value)}
-            rows={5}
-            className="w-full max-w-md px-3 py-2 text-sm border border-line-strong rounded bg-surface outline-none focus:border-accent text-ink placeholder:text-ink-disabled resize-y"
-          />
-        </div>
-
-        <div className="pt-6 flex items-center gap-4">
+        <div className="pt-6 flex flex-wrap items-center gap-4">
           <button
             type="submit"
             disabled={!isFormValid || isSubmitting}
-            className={`px-8 py-2.5 text-sm font-semibold rounded-md transition-all duration-150 flex items-center gap-2 ${
+            className={`h-11 px-6 text-sm font-semibold rounded-xl transition-all duration-150 flex items-center gap-2 ${FOCUS} ${
               isFormValid && !isSubmitting
                 ? "bg-accent text-on-accent hover:brightness-90 active:scale-[0.97] cursor-pointer shadow-xs"
-                : "bg-disabled text-ink-disabled border-line-strong cursor-not-allowed select-none opacity-80"
+                : "bg-disabled text-ink-disabled cursor-not-allowed select-none opacity-80"
             }`}
           >
             {isSubmitting ? (
