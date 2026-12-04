@@ -1201,22 +1201,25 @@ flowchart LR
 |---|---|---|---|
 | `openstreetmap` | raster | `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png` | max 19 |
 | `esriSatellite` | raster | Esri World Imagery — ⚠️ **`{z}/{y}/{x}`**, row before column | max 19 |
-| **`southIndia`** ⭐ | **vector** | `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf` | **4–12** |
+| **`southIndia`** ⭐ | **vector** | `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf` | **4–14** |
 
 `southIndia` carries `bounds: [73.193, 7.812, 81.638, 16.479]` (South India) and
-`center: [77.4155, 12.1455, 8]` (≈ Bengaluru, zoom 8).
+`center: [77.5946, 12.9716, 10]` (Bengaluru).
 
 **`TILE_SERVER_URL` precedence:** `NEXT_PUBLIC_TILE_SERVER_URL` → `EXPO_PUBLIC_TILE_SERVER_URL` →
 `http://localhost:4000`, with trailing slashes stripped.
 
-**`TILE_GLYPHS_URL`** is MapLibre's public demo glyph server — MBTiles ships no fonts, so the five
+**`TILE_GLYPHS_URL`** is MapLibre's public demo glyph server — MBTiles ships no fonts, so the six
 `symbol` layers in the South India style need an external font source.
 
-`southIndia.ts` is a **434-line** hand-written layer stack (13 entries) in a warm "Positron" palette:
-background → water/waterway → building → road casing → road fills (zoom-interpolated widths via a
-nested `match` on `class`) → road labels → place labels (city/town/village) → POIs. All symbol layers
-share a white text halo, `text-allow-overlap: false`, and `symbol-sort-key: coalesce(get("rank"), 100)`.
-The layer `source-layer` names and `["get","class"]` reads mirror exactly what `process.lua` emits.
+`southIndia.ts` is a hand-written layer stack (18 entries) in a light, Mapbox-like palette:
+background → landcover/landuse → water/waterway → building → tunnel → road cased fills (zoom-interpolated
+widths via a nested `match` on `class`) → road labels → place labels (city/town/village/neighbourhood)
+→ POIs. Roads use the OpenMapTiles class set (`motorway`, `trunk`, `primary`, `secondary`, `tertiary`,
+`minor`, `service`, `path`), with links folded into their parent class and tagged `ramp`. All symbol
+layers share a white text halo, `text-allow-overlap: false`, and
+`symbol-sort-key: coalesce(get("rank"), 100)`. The layer `source-layer` names and `["get","class"]`
+reads mirror exactly what `process.lua` emits.
 
 > [!tip] One non-obvious correctness requirement in `adapters/maplibre.ts`
 > ```ts
@@ -1447,7 +1450,6 @@ inlines them.
 | **UTC vs local formatter disagreement** | `@repo/units/timestamp` | `toDateAndTime` uses `toISOString()` (UTC); `formatDateAndTime` uses local methods. |
 | **`altitudeData` plots missing elevation at 0** | `packages/gpx/src/streams.ts` | `p.ele ?? 0`, while `computeElevation` correctly *skips* nulls. Inconsistent. |
 | **Un-timestamped GPX produces a nonsense time axis** | `packages/gpx/src/streams.ts` | `timeData[i] = i` (the index) when a point has no timestamp, mixed into an array otherwise measured in seconds. |
-| **Route zoom mismatch** | `providers.ts` vs `data/config.json` | The provider declares `maxZoom: 12` but the tileset contains z13–14 detail (buildings, POIs, paths). MapLibre never requests it. |
 | **Migration 0004 not backfill-safe** | `drizzle/0004_*.sql` | The `text → enum` cast aborts if any row has a `type` outside the five labels. |
 
 ### 🟡 Dead code & drift

@@ -34,7 +34,9 @@ export const tileProviders = {
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     glyphs: TILE_GLYPHS_URL,
     minZoom: 4,
-    maxZoom: 12,
+    // The tileset has real z13/z14 detail (buildings, paths, POIs); stopping
+    // the source at z12 meant MapLibre never asked for it.
+    maxZoom: 14,
     bounds: [73.193, 7.812, 81.638, 16.479],
     // Bangalore: the region tiles are most useful around, rather than the
     // geometric centre of the bounding box.

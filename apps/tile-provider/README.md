@@ -26,6 +26,29 @@ pnpm tiles
 Boot fails with a plain message if the file is missing, is not an MBTiles file,
 or the port is taken, rather than starting a server that 404s everything.
 
+## Rebuild the tileset
+
+`data/south-india.mbtiles` is generated from the `.osm.pbf` in the same folder.
+`data/config.json` sets layer zoom ranges and line/polygon simplification;
+`data/process.lua` turns OSM tags into vector layers and attributes. Build to a
+temporary file, check it, then swap it in so the live tileset is never half-written:
+
+```bash
+cd apps/tile-provider/data
+tilemaker \
+  --input south-india.osm.pbf \
+  --output south-india.new.mbtiles \
+  --config config.json \
+  --process process.lua
+sqlite3 south-india.new.mbtiles "select name, value from metadata where name='json';"
+mv south-india.new.mbtiles south-india.mbtiles
+```
+
+The emitted layers are `place`, `transportation`, `transportation_name`, `water`,
+`waterway`, `landcover`, `landuse`, `building` and `poi`. Roads carry a normalized
+`class` (links use the parent class plus `ramp=1`), plus `subclass`, `brunnel`,
+`oneway` and `surface`; the shared map style in `packages/maps` reads them.
+
 Cpeak has no dependencies and no logger of its own, so the service logs its
 startup lines and unexpected failures through `console` and nothing else.
 
