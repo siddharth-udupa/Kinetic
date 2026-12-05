@@ -6,8 +6,17 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import { TileLayers } from './TileLayers'
 import { decodePolyline } from '@repo/gpx'
-import { getMapLibreStyle, getTileProviderView, DEFAULT_TILE_PROVIDER, type TileProviderId } from '@repo/maps'
+import {
+  applyMapLibrePaint,
+  getMapLibreStyle,
+  getTileProviderScheme,
+  getTileProviderView,
+  sharesTileSource,
+  DEFAULT_TILE_PROVIDER,
+  type TileProviderId,
+} from '@repo/maps'
 import { useTheme } from '@/hooks/useTheme'
+import { useMapProvider } from '@/hooks/useMapProvider'
 import type { UserLocation } from '@/hooks/useUserLocation'
 import type { MapRoute } from './types'
 
@@ -261,7 +270,12 @@ export default function MapClient({
      unreachable, and a listener added that late would never fire. The map itself
      records which instance is ready, so a stale map cannot mark a new one. */
   const styleReadyRef = useRef<maplibregl.Map | null>(null)
-  const [currentProviderId, setCurrentProviderId] = useState<TileProviderId>(DEFAULT_TILE_PROVIDER)
+  /* The theme chooses the default palette; a manual Light/Dark choice lives in
+     the hook and is discarded when the theme changes again. */
+  const { providerId: currentProviderId, selectProvider } = useMapProvider()
+  /* Which style the live map is actually painting. Lets a palette swap skip
+     setStyle entirely — that would reload every tile for ~500 ms. */
+  const appliedProviderRef = useRef<TileProviderId | null>(null)
   // MapLibre paints from a literal, not a class, so read the route colour off the palette.
   const { colors } = useTheme()
 
@@ -384,6 +398,7 @@ export default function MapClient({
     }
 
     mapRef.current = map
+    appliedProviderRef.current = currentProviderId
     fittedRoutesRef.current = null
     setMapInstance(map)
 
@@ -546,12 +561,28 @@ export default function MapClient({
     map.setPaintProperty('routesLine', 'line-color', colors.accent)
   }, [mapInstance, colors.accent])
 
-  const handleSelectProvider = (newProviderId: TileProviderId) => {
-    setCurrentProviderId(newProviderId)
-    const map = mapRef.current
-    if (!map) return
+  /* Applies provider/theme changes to the live map without recreating it. A
+     light <-> dark swap shares the same tiles and layer ids, so it only updates
+     paint properties and the style's colour transitions fade between them. */
+  useEffect(() => {
+    const map = mapInstance
+    if (!map || appliedProviderRef.current === currentProviderId) return
 
-    const newStyle = getMapLibreStyle(newProviderId) as maplibregl.StyleSpecification
+    const previous = appliedProviderRef.current
+    appliedProviderRef.current = currentProviderId
+
+    const isPaletteSwap =
+      previous !== null &&
+      sharesTileSource(previous, currentProviderId) &&
+      getTileProviderScheme(previous) !== undefined &&
+      getTileProviderScheme(currentProviderId) !== undefined
+
+    if (isPaletteSwap) {
+      applyMapLibrePaint(map, currentProviderId)
+      return
+    }
+
+    const newStyle = getMapLibreStyle(currentProviderId) as maplibregl.StyleSpecification
     styleReadyRef.current = null
     map.setStyle(newStyle)
 
@@ -566,7 +597,7 @@ export default function MapClient({
       )
       syncUserLocationLayer(map, userLocation ?? null, colors.accent, colors.onAccent)
     })
-  }
+  }, [currentProviderId, mapInstance, routeGeoJSON, colors, showRouteArrows, userLocation])
 
   return (
     <div className={`relative w-full h-full min-h-full ${isStatic ? 'static-map-container' : ''}`}>
@@ -575,7 +606,7 @@ export default function MapClient({
       <TileLayers
         isChangeable={isChangeable}
         currentProviderId={currentProviderId}
-        onSelectProvider={handleSelectProvider}
+        onSelectProvider={selectProvider}
       />
     </div>
   )

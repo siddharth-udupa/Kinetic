@@ -1,9 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import {
-	DEFAULT_TILE_PROVIDER,
-	type TileProviderId,
-	tileProviders,
-} from "@repo/maps";
+import { type TileProviderId, tileProviders } from "@repo/maps";
 import {
 	formatDurationShort,
 	metersToDistance,
@@ -23,6 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView from "@/components/map/Map";
+import MapStyleSchemeToggle from "@/components/map/MapStyleSchemeToggle";
 import ActivityTypeModal from "@/components/ui/recorder/ActivityTypeModal";
 import BottomControlPanel from "@/components/ui/recorder/BottomControlPanel";
 import FloatingMapControls from "@/components/ui/recorder/FloatingMapControls";
@@ -35,6 +32,7 @@ import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar";
 import { useActivityRecorder } from "@/hooks/useActivityRecorder";
 import { useStablePace } from "@/hooks/useStablePace";
 import { useTheme } from "@/hooks/useTheme";
+import { useMapProvider } from "@/hooks/useMapProvider";
 import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore";
 import { computeElevationGainMeters } from "@/lib/recorderStats";
 
@@ -44,7 +42,7 @@ export default function RecorderScreen() {
 	const { colors } = useTheme();
 
 	const [activityType, setActivityType] = useState<ActivityTypes>("run");
-	const [providerId, setProviderId] = useState<TileProviderId>(DEFAULT_TILE_PROVIDER);
+	const { providerId, selectProvider } = useMapProvider();
 	const [isLayerPickerOpen, setIsLayerPickerOpen] = useState(false);
 	const [isActivityTypeModalOpen, setIsActivityTypeModalOpen] = useState(false);
 	const [isAddRouteModalOpen, setIsAddRouteModalOpen] = useState(false);
@@ -253,6 +251,14 @@ export default function RecorderScreen() {
 							</TouchableOpacity>
 						</View>
 
+						<MapStyleSchemeToggle
+							currentProviderId={providerId}
+							onSelectProvider={(id) => {
+								selectProvider(id);
+								setIsLayerPickerOpen(false);
+							}}
+						/>
+
 						<ScrollView className="space-y-2">
 							{(Object.keys(tileProviders) as TileProviderId[]).map((key) => {
 								const provider = tileProviders[key];
@@ -261,7 +267,7 @@ export default function RecorderScreen() {
 									<TouchableOpacity
 										key={key}
 										onPress={() => {
-											setProviderId(key);
+											selectProvider(key);
 											setIsLayerPickerOpen(false);
 										}}
 										className={`p-3.5 rounded-xl border flex-row items-center justify-between my-1 ${

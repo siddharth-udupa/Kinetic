@@ -57,5 +57,5 @@ prop. Change a colour in both.
 - Adding a token means adding it to both files, and to both schemes of
   `colors.ts`, with a comment on any value whose choice is not obvious — contrast
   ratios, why it differs from its siblings.
-- `packages/maps/src/styles/southIndia.ts` is deliberately excluded: those
-  colours encode geography, not brand.
+- `packages/maps/src/styles/southIndia.ts` and `southIndiaDark.ts` are
+  deliberately excluded: those colours encode geography, not brand.

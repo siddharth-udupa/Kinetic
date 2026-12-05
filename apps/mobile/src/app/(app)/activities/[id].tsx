@@ -10,12 +10,12 @@ import Animated, {
 } from "react-native-reanimated"
 import MapView from "@/components/map/Map"
 import TileProviderPicker from "@/components/map/TileProviderPicker"
-import { DEFAULT_TILE_PROVIDER, type TileProviderId } from "@repo/maps"
 import { metersToDistance, metersToElevation, formatDurationShort, formatPace } from "@repo/units"
 import type { ActivityDetailsType } from "@repo/types"
 import { authClient, useSession } from "@/lib/auth-client"
 import { removeActivityFromCache } from "@/hooks/useActivities"
 import { useTheme } from "@/hooks/useTheme"
+import { useMapProvider } from "@/hooks/useMapProvider"
 import {
   ActivityNotFound,
   ActivityHeaderOverlay,
@@ -51,7 +51,7 @@ export default function ActivityDetailScreen() {
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [isDeleting, setIsDeleting] = useState<boolean>(false)
   const [activeTab, setActiveTab] = useState<TabType>("overview")
-  const [currentProviderId, setCurrentProviderId] = useState<TileProviderId>(DEFAULT_TILE_PROVIDER)
+  const { providerId: currentProviderId, selectProvider } = useMapProvider()
 
   // 3 snap positions (Y coordinate offset from top of screen)
   const EXPANDED_Y = SCREEN_HEIGHT * 0.08
@@ -249,7 +249,7 @@ export default function ActivityDetailScreen() {
 
         <TileProviderPicker
           currentProviderId={currentProviderId}
-          onSelectProvider={(newProvider) => setCurrentProviderId(newProvider)}
+          onSelectProvider={selectProvider}
           triggerStyle={{ top: Math.max(insets.top, 16) + 52, right: 16 }}
         />
       </View>

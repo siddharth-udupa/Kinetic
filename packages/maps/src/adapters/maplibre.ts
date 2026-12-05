@@ -4,6 +4,7 @@ import type {
 } from "@maplibre/maplibre-gl-style-spec"
 import {
   DEFAULT_TILE_PROVIDER,
+  TILE_SCHEME_VARIANTS,
   tileProviders,
   type TileProviderId,
 } from "../providers"
@@ -12,6 +13,7 @@ import type {
   MapLibreStyle,
   RasterTileProvider,
   TileProvider,
+  TileStyleScheme,
   VectorTileLayer,
   VectorTileProvider,
 } from "../types"
@@ -24,6 +26,31 @@ export function getTileProvider(
   id: TileProviderId = DEFAULT_TILE_PROVIDER
 ): TileProvider {
   return tileProviders[id] ?? tileProviders[DEFAULT_TILE_PROVIDER]
+}
+
+/** The two schemes a themed basemap can be rendered in. */
+export const TILE_STYLE_SCHEMES: readonly TileStyleScheme[] = ["light", "dark"]
+
+/** The scheme a provider's own layers use; raster tiles have none. */
+export function getTileProviderScheme(
+  id: TileProviderId = DEFAULT_TILE_PROVIDER
+): TileStyleScheme | undefined {
+  return getTileProvider(id).scheme
+}
+
+/**
+ * Resolve a provider id to the one that renders `scheme`. Raster providers are
+ * scheme-agnostic and pass through; the self-hosted basemap has a light/dark pair.
+ */
+export function getTileProviderForScheme(
+  id: TileProviderId,
+  scheme: TileStyleScheme
+): TileProviderId {
+  const provider = getTileProvider(id)
+  if (!provider.scheme || provider.scheme === scheme) return id
+
+  const variant = TILE_SCHEME_VARIANTS[id]
+  return variant && getTileProvider(variant).scheme === scheme ? variant : id
 }
 
 /** What the tileset covers, for a camera that frames it. */
@@ -64,14 +91,53 @@ function rasterLayers(provider: RasterTileProvider): VectorTileLayer[] {
   ]
 }
 
+/** The smallest MapLibre interface needed to recolour a loaded style in place. */
+export type MapPaintTarget = {
+  setPaintProperty(layerId: string, property: string, value: unknown): void
+}
+
+/** True when two ids read the same tiles — the only case a palette swap can
+ *  update paint in place without reloading the source. */
+export function sharesTileSource(a: TileProviderId, b: TileProviderId): boolean {
+  const left = getTileProvider(a)
+  const right = getTileProvider(b)
+  return left.type === right.type && left.url === right.url
+}
+
+/**
+ * Recolours the loaded vector layers without touching the style or its source.
+ * Layer ids and expressions are identical across palettes, so no tile is
+ * re-parsed; the `*-color-transition` props in the style do the fading.
+ */
+export function applyMapLibrePaint(
+  map: MapPaintTarget,
+  id: TileProviderId
+): void {
+  const provider = getTileProvider(id)
+  if (provider.type !== "vector") return
+
+  for (const layer of provider.layers) {
+    for (const [property, value] of Object.entries(layer.paint ?? {})) {
+      if (property.endsWith("-transition")) continue
+      map.setPaintProperty(layer.id, property, value)
+    }
+  }
+}
+
 /**
  * A complete MapLibre style: one source plus the layers that render it. Vector
- * providers carry their own layer list (see `styles/`).
+ * providers carry their own layer list (see `styles/`). Pass `layers: false`
+ * for a source-only style, e.g. when a native client renders the layers itself
+ * as declarative children and keeps the style object stable across themes.
  */
 export function getMapLibreStyle(
-  id: TileProviderId = DEFAULT_TILE_PROVIDER
+  id: TileProviderId = DEFAULT_TILE_PROVIDER,
+  scheme?: TileStyleScheme,
+  options?: { layers?: boolean }
 ): MapLibreStyle {
-  const provider = getTileProvider(id)
+  const provider = getTileProvider(
+    scheme ? getTileProviderForScheme(id, scheme) : id
+  )
   const layers =
     provider.type === "vector" ? provider.layers : rasterLayers(provider)
 
@@ -81,6 +147,7 @@ export function getMapLibreStyle(
       ? { glyphs: provider.glyphs }
       : {}),
     sources: { [SOURCE_ID]: getTileSource(provider) as SourceSpecification },
-    layers: layers as LayerSpecification[],
+    layers:
+      options?.layers === false ? [] : (layers as LayerSpecification[]),
   }
 }

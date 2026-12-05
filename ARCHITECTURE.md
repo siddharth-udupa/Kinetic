@@ -1195,13 +1195,14 @@ flowchart LR
   end
 ```
 
-### `@repo/maps` — 3 providers, style builder
+### `@repo/maps` — 4 providers, style builder
 
 | id | type | source | zoom |
 |---|---|---|---|
 | `openstreetmap` | raster | `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png` | max 19 |
 | `esriSatellite` | raster | Esri World Imagery — ⚠️ **`{z}/{y}/{x}`**, row before column | max 19 |
 | **`southIndia`** ⭐ | **vector** | `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf` | **4–14** |
+| `southIndiaDark` | vector | same tiles, dark palette | **4–14** |
 
 `southIndia` carries `bounds: [73.193, 7.812, 81.638, 16.479]` (South India) and
 `center: [77.5946, 12.9716, 10]` (Bengaluru).
@@ -1220,6 +1221,20 @@ widths via a nested `match` on `class`) → road labels → place labels (city/t
 layers share a white text halo, `text-allow-overlap: false`, and
 `symbol-sort-key: coalesce(get("rank"), 100)`. The layer `source-layer` names and `["get","class"]`
 reads mirror exactly what `process.lua` emits.
+
+`southIndiaDark.ts` is a **variant, not a replacement**. `createSouthIndiaLayers(palette)` builds both
+palettes through the same function, so every filter, zoom stop, width and label placement is identical
+and only the colours differ. The light palette is still the default; dark is an explicit choice in
+the web Layers menu and the mobile "Choose Map Style" sheet. `TILE_SCHEME_VARIANTS` plus
+`getTileProviderForScheme(id, scheme)` let an adapter switch schemes without hard-coding ids in either
+app; raster providers are scheme-agnostic and pass through.
+
+Both apps use their `useMapProvider` hook so the app theme picks the palette on load and on every
+theme change; a manual Light/Dark choice wins until the theme changes again. A palette swap never
+calls `setStyle`: `applyMapLibrePaint()` writes the new paint properties onto the same layers in
+web, and mobile renders the basemap layers as declarative `<Layer>` children over a stable
+source-only style. Because both palettes share `*-color-transition` props (400 ms), tiles stay put
+while the colours fade. `setStyle` is only used for an actual source change (e.g. to satellite).
 
 > [!tip] One non-obvious correctness requirement in `adapters/maplibre.ts`
 > ```ts

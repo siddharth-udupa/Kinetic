@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, Modal, ScrollView, StyleProp, ViewStyle }
 import { Ionicons } from "@expo/vector-icons"
 import { tileProviders, DEFAULT_TILE_PROVIDER, type TileProviderId } from "@repo/maps"
 import { useTheme } from "@/hooks/useTheme"
+import MapStyleSchemeToggle from "./MapStyleSchemeToggle"
 
 export type TileProviderPickerProps = {
   currentProviderId: TileProviderId
@@ -53,6 +54,14 @@ export default function TileProviderPicker({
                 <Ionicons name="close" size={20} color={colors.inkMuted} />
               </TouchableOpacity>
             </View>
+
+            <MapStyleSchemeToggle
+              currentProviderId={currentProviderId}
+              onSelectProvider={(id) => {
+                onSelectProvider(id)
+                setIsPickerOpen(false)
+              }}
+            />
 
             <ScrollView className="space-y-2">
               {(Object.keys(tileProviders) as TileProviderId[]).map((key) => {

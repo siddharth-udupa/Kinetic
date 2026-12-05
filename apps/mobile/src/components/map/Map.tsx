@@ -3,7 +3,16 @@ import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from "react-na
 import { MaterialCommunityIcons } from "@expo/vector-icons"
 import type { LngLatBounds } from "@maplibre/maplibre-react-native"
 import { decodePolyline } from "@repo/gpx"
-import { getMapLibreStyle, getTileProviderView, DEFAULT_TILE_PROVIDER, tileProviders, type TileProviderId } from "@repo/maps"
+import {
+  getMapLibreStyle,
+  getTileProvider,
+  getTileProviderForScheme,
+  getTileProviderScheme,
+  getTileProviderView,
+  DEFAULT_TILE_PROVIDER,
+  tileProviders,
+  type TileProviderId,
+} from "@repo/maps"
 import { useTheme } from "@/hooks/useTheme"
 
 let MapLibreModule: typeof import("@maplibre/maplibre-react-native") | null = null
@@ -208,9 +217,22 @@ export default function MapView({
       : { center: [-0.09, 51.505] as [number, number], zoom: 15 }
   }, [providerId, userLocation])
 
+  const familyId = getTileProviderForScheme(providerId, "light")
+  const isVectorProvider = getTileProvider(familyId).type === "vector"
+  const scheme = getTileProviderScheme(providerId) ?? "light"
+
+  /* Native `setStyle` removes and re-adds every source, which is the ~500 ms
+     tile flash on a palette switch. Key the style off the light *family* id so
+     light and dark produce the same object, and render the basemap layers as
+     declarative children instead — their paint props update in place. */
   const mapStyle = useMemo(
-    () => getMapLibreStyle(providerId),
-    [providerId]
+    () => getMapLibreStyle(familyId, "light", { layers: !isVectorProvider }),
+    [familyId, isVectorProvider]
+  )
+  const baseLayers = useMemo(
+    () =>
+      isVectorProvider ? getMapLibreStyle(providerId, scheme).layers : [],
+    [providerId, scheme, isVectorProvider]
   )
 
   const activeProvider = tileProviders[providerId] || tileProviders[DEFAULT_TILE_PROVIDER]
@@ -300,6 +322,37 @@ export default function MapView({
               }
             : { center: defaultView.center, zoom: defaultView.zoom })}
         />
+
+        {/* Basemap layers live here rather than inside `mapStyle`: their paint
+            props update in place when the palette changes, so the tiles stay
+            put and the colour transitions can fade. */}
+        {baseLayers.map((layer) => {
+          const spec = layer as {
+            id: string
+            type: string
+            source?: string
+            "source-layer"?: string
+            minzoom?: number
+            maxzoom?: number
+            filter?: unknown
+            layout?: Record<string, unknown>
+            paint?: Record<string, unknown>
+          }
+          return (
+            <Layer
+              key={spec.id}
+              id={spec.id}
+              type={spec.type as "background" | "fill" | "line" | "symbol"}
+              source={spec.source}
+              source-layer={spec["source-layer"]}
+              minzoom={spec.minzoom}
+              maxzoom={spec.maxzoom}
+              filter={spec.filter as never}
+              layout={spec.layout as never}
+              paint={spec.paint as never}
+            />
+          )
+        })}
 
         {showRouteArrows ? (
           <Images images={{ [ROUTE_ARROW_IMAGE]: routeArrowSource }} />

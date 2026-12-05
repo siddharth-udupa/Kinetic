@@ -2,6 +2,9 @@ import type { StyleSpecification } from "@maplibre/maplibre-gl-style-spec"
 
 export type TileProviderType = "raster" | "vector"
 
+/** The cartographic scheme of a basemap, independent of the surrounding UI theme. */
+export type TileStyleScheme = "light" | "dark"
+
 /** A style built by the adapter, ready for MapLibre GL JS or MapLibre Native. */
 export type MapLibreStyle = StyleSpecification
 
@@ -13,6 +16,8 @@ type TileProviderBase = {
   attribution: string
   minZoom?: number
   maxZoom?: number
+  /** Which palette the vector layers use. Raster providers have no variant. */
+  scheme?: TileStyleScheme
 }
 
 export type RasterTileProvider = TileProviderBase & {

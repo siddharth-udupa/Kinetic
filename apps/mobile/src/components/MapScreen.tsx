@@ -2,8 +2,8 @@ import { useCallback, useMemo, useRef, useState } from "react"
 import { Pressable, Text, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import type { LoopResponse, LoopRoute } from "@repo/validation"
-import { DEFAULT_TILE_PROVIDER, type TileProviderId } from "@repo/maps"
 import { useTheme } from "@/hooks/useTheme"
+import { useMapProvider } from "@/hooks/useMapProvider"
 import { isApproximateFix, useUserLocation } from "@/hooks/useUserLocation"
 import MapView from "./map/Map"
 import RouteOptions from "./map/RouteOptions"
@@ -16,7 +16,7 @@ export type MapScreenProps = {
 
 export default function MapScreen({ encodedPolyline }: MapScreenProps) {
   const { colors } = useTheme()
-  const [providerId, setProviderId] = useState<TileProviderId>(DEFAULT_TILE_PROVIDER)
+  const { providerId, selectProvider } = useMapProvider()
   const [isRoutePlannerOpen, setIsRoutePlannerOpen] = useState(false)
   const [routeOptions, setRouteOptions] = useState<LoopRoute[]>([])
   /* The best route in the response is highlighted until the visitor picks
@@ -97,7 +97,7 @@ export default function MapScreen({ encodedPolyline }: MapScreenProps) {
 
       <TileProviderPicker
         currentProviderId={providerId}
-        onSelectProvider={setProviderId}
+        onSelectProvider={selectProvider}
       />
 
       {/* One strip for the three things the map needs to say about the start

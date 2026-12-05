@@ -12,10 +12,42 @@ const inClass = (classes: string[]) => [
   ["literal", classes],
 ]
 
-// A basemap keeps its cartographic palette when the UI switches to dark mode,
-// so these live here rather than in the shared UI theme. Grouping them gives
-// every layer one name to read, the same way theme tokens do for components.
-const palette = {
+/**
+ * A basemap keeps its cartographic palette when the UI switches to dark mode,
+ * so these live here rather than in the shared UI theme. Grouping them gives
+ * every layer one name to read, the same way theme tokens do for components.
+ *
+ * Light and dark styles share the whole layer stack and differ only by this
+ * palette — one place to tune the cartography without touching the geometry.
+ */
+export type SouthIndiaPalette = {
+  land: string
+  water: string
+  wood: string
+  grass: string
+  farmland: string
+  sand: string
+  residential: string
+  commercial: string
+  industrial: string
+  park: string
+  school: string
+  hospital: string
+  cemetery: string
+  building: string
+  buildingOutline: string
+  road: string
+  motorway: string
+  roadCasing: string
+  motorwayCasing: string
+  path: string
+  label: string
+  labelStrong: string
+  roadLabel: string
+  halo: string
+}
+
+export const southIndiaLightPalette: SouthIndiaPalette = {
   land: "#f7f5f1",
   water: "#aad3e5",
   wood: "#cfe3c0",
@@ -41,28 +73,6 @@ const palette = {
   roadLabel: "#6a665f",
   halo: "rgba(255,255,255,0.9)",
 }
-
-const labelHalo = {
-  "text-halo-color": palette.halo,
-  "text-halo-width": 1.4,
-  "text-halo-blur": 0.5,
-}
-
-const majorRoadColor = [
-  "match",
-  classOf,
-  "motorway", palette.motorway,
-  "trunk", palette.motorway,
-  palette.road,
-]
-
-const majorCasingColor = [
-  "match",
-  classOf,
-  "motorway", palette.motorwayCasing,
-  "trunk", palette.motorwayCasing,
-  palette.roadCasing,
-]
 
 const majorWidth = [
   "interpolate",
@@ -132,404 +142,449 @@ const pathWidth = [
   18, 3.2,
 ]
 
-export const southIndiaLayers: VectorTileLayer[] = [
-  {
-    id: "background",
-    type: "background",
-    source: SOURCE,
-    paint: {
-      "background-color": palette.land,
-    },
-  },
+/** The shared layer stack, recoloured by the palette passed in. */
+export function createSouthIndiaLayers(
+  palette: SouthIndiaPalette
+): VectorTileLayer[] {
+  const labelHalo = {
+    "text-halo-color": palette.halo,
+    "text-halo-width": 1.4,
+    "text-halo-blur": 0.5,
+  }
 
-  {
-    id: "landcover",
-    type: "fill",
-    source: SOURCE,
-    "source-layer": "landcover",
-    minzoom: 5,
-    paint: {
-      "fill-antialias": true,
-      "fill-color": [
-        "match",
-        classOf,
-        "wood", palette.wood,
-        "grass", palette.grass,
-        "farmland", palette.farmland,
-        palette.sand,
-      ],
-      "fill-opacity": [
-        "match",
-        classOf,
-        "farmland", 0.55,
-        "grass", 0.75,
-        0.9,
-      ],
-    },
-  },
+  const majorRoadColor = [
+    "match",
+    classOf,
+    "motorway", palette.motorway,
+    "trunk", palette.motorway,
+    palette.road,
+  ]
 
-  {
-    id: "landuse",
-    type: "fill",
-    source: SOURCE,
-    "source-layer": "landuse",
-    minzoom: 8,
-    paint: {
-      "fill-antialias": true,
-      "fill-color": [
-        "match",
-        classOf,
-        "residential", palette.residential,
-        "commercial", palette.commercial,
-        "industrial", palette.industrial,
-        "railway", palette.industrial,
-        "park", palette.park,
-        "school", palette.school,
-        "hospital", palette.hospital,
-        "cemetery", palette.cemetery,
-        palette.residential,
-      ],
-      "fill-opacity": 0.75,
-    },
-  },
+  const majorCasingColor = [
+    "match",
+    classOf,
+    "motorway", palette.motorwayCasing,
+    "trunk", palette.motorwayCasing,
+    palette.roadCasing,
+  ]
 
-  {
-    id: "water",
-    type: "fill",
-    source: SOURCE,
-    "source-layer": "water",
-    paint: {
-      "fill-antialias": true,
-      "fill-color": palette.water,
+  const layers: VectorTileLayer[] = [
+    {
+      id: "background",
+      type: "background",
+      source: SOURCE,
+      paint: {
+        "background-color": palette.land,
+      },
     },
-  },
 
-  {
-    id: "waterway",
-    type: "line",
-    source: SOURCE,
-    "source-layer": "waterway",
-    paint: {
-      "line-color": palette.water,
-      "line-width": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        6, 0.8,
-        10, 1.4,
-        14, 3,
-        18, 6,
-      ],
+    {
+      id: "landcover",
+      type: "fill",
+      source: SOURCE,
+      "source-layer": "landcover",
+      minzoom: 5,
+      paint: {
+        "fill-antialias": true,
+        "fill-color": [
+          "match",
+          classOf,
+          "wood", palette.wood,
+          "grass", palette.grass,
+          "farmland", palette.farmland,
+          palette.sand,
+        ],
+        "fill-opacity": [
+          "match",
+          classOf,
+          "farmland", 0.55,
+          "grass", 0.75,
+          0.9,
+        ],
+      },
     },
-    layout: {
-      "line-cap": "round",
-      "line-join": "round",
-    },
-  },
 
-  {
-    id: "building",
-    type: "fill",
-    source: SOURCE,
-    "source-layer": "building",
-    minzoom: 13,
-    paint: {
-      "fill-antialias": true,
-      "fill-color": palette.building,
-      "fill-outline-color": palette.buildingOutline,
-      "fill-opacity": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        13, 0,
-        14, 0.7,
-        15, 1,
-      ],
+    {
+      id: "landuse",
+      type: "fill",
+      source: SOURCE,
+      "source-layer": "landuse",
+      minzoom: 8,
+      paint: {
+        "fill-antialias": true,
+        "fill-color": [
+          "match",
+          classOf,
+          "residential", palette.residential,
+          "commercial", palette.commercial,
+          "industrial", palette.industrial,
+          "railway", palette.industrial,
+          "park", palette.park,
+          "school", palette.school,
+          "hospital", palette.hospital,
+          "cemetery", palette.cemetery,
+          palette.residential,
+        ],
+        "fill-opacity": 0.75,
+      },
     },
-  },
 
-  // Tunnels sit under everything else and keep a dashed hint of the route.
-  {
-    id: "road-tunnel",
-    type: "line",
-    source: SOURCE,
-    "source-layer": "transportation",
-    minzoom: 13,
-    filter: ["==", ["get", "brunnel"], "tunnel"],
-    layout: {
-      "line-cap": "round",
-      "line-join": "round",
+    {
+      id: "water",
+      type: "fill",
+      source: SOURCE,
+      "source-layer": "water",
+      paint: {
+        "fill-antialias": true,
+        "fill-color": palette.water,
+      },
     },
-    paint: {
-      "line-color": palette.roadCasing,
-      "line-dasharray": [1.5, 1.5],
-      "line-width": minorWidth,
-    },
-  },
 
-  {
-    id: "road-minor-casing",
-    type: "line",
-    source: SOURCE,
-    "source-layer": "transportation",
-    minzoom: 11,
-    filter: inClass(["minor", "service"]),
-    layout: {
-      "line-cap": "round",
-      "line-join": "round",
+    {
+      id: "waterway",
+      type: "line",
+      source: SOURCE,
+      "source-layer": "waterway",
+      paint: {
+        "line-color": palette.water,
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          6, 0.8,
+          10, 1.4,
+          14, 3,
+          18, 6,
+        ],
+      },
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
     },
-    paint: {
-      "line-color": palette.roadCasing,
-      "line-width": minorCasingWidth,
-    },
-  },
 
-  {
-    id: "road-minor",
-    type: "line",
-    source: SOURCE,
-    "source-layer": "transportation",
-    minzoom: 11,
-    filter: inClass(["minor", "service"]),
-    layout: {
-      "line-cap": "round",
-      "line-join": "round",
+    {
+      id: "building",
+      type: "fill",
+      source: SOURCE,
+      "source-layer": "building",
+      minzoom: 13,
+      paint: {
+        "fill-antialias": true,
+        "fill-color": palette.building,
+        "fill-outline-color": palette.buildingOutline,
+        "fill-opacity": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13, 0,
+          14, 0.7,
+          15, 1,
+        ],
+      },
     },
-    paint: {
-      "line-color": palette.road,
-      "line-width": minorWidth,
-    },
-  },
 
-  {
-    id: "road-path",
-    type: "line",
-    source: SOURCE,
-    "source-layer": "transportation",
-    minzoom: 13,
-    filter: inClass(["path"]),
-    layout: {
-      "line-cap": "round",
-      "line-join": "round",
+    // Tunnels sit under everything else and keep a dashed hint of the route.
+    {
+      id: "road-tunnel",
+      type: "line",
+      source: SOURCE,
+      "source-layer": "transportation",
+      minzoom: 13,
+      filter: ["==", ["get", "brunnel"], "tunnel"],
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": palette.roadCasing,
+        "line-dasharray": [1.5, 1.5],
+        "line-width": minorWidth,
+      },
     },
-    paint: {
-      "line-color": palette.path,
-      "line-width": pathWidth,
-      "line-dasharray": [2, 2],
-    },
-  },
 
-  {
-    id: "road-major-casing",
-    type: "line",
-    source: SOURCE,
-    "source-layer": "transportation",
-    filter: inClass(["motorway", "trunk", "primary", "secondary", "tertiary"]),
-    layout: {
-      "line-cap": "round",
-      "line-join": "round",
+    {
+      id: "road-minor-casing",
+      type: "line",
+      source: SOURCE,
+      "source-layer": "transportation",
+      minzoom: 11,
+      filter: inClass(["minor", "service"]),
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": palette.roadCasing,
+        "line-width": minorCasingWidth,
+      },
     },
-    paint: {
-      "line-color": majorCasingColor,
-      "line-width": majorCasingWidth,
-    },
-  },
 
-  {
-    id: "road-major",
-    type: "line",
-    source: SOURCE,
-    "source-layer": "transportation",
-    filter: inClass(["motorway", "trunk", "primary", "secondary", "tertiary"]),
-    layout: {
-      "line-cap": "round",
-      "line-join": "round",
+    {
+      id: "road-minor",
+      type: "line",
+      source: SOURCE,
+      "source-layer": "transportation",
+      minzoom: 11,
+      filter: inClass(["minor", "service"]),
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": palette.road,
+        "line-width": minorWidth,
+      },
     },
-    paint: {
-      "line-color": majorRoadColor,
-      "line-width": majorWidth,
-    },
-  },
 
-  {
-    id: "road-labels",
-    type: "symbol",
-    source: SOURCE,
-    "source-layer": "transportation_name",
-    minzoom: 9,
-    layout: {
-      "symbol-placement": "line",
-      "symbol-spacing": 350,
-      "text-field": nameField,
-      "text-font": ["Noto Sans Regular"],
-      "text-size": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        9, 8.5,
-        12, 10,
-        16, 12,
-      ],
-      "text-max-width": 6,
-      "text-padding": 4,
-      "text-allow-overlap": false,
-      "text-ignore-placement": false,
-      "symbol-sort-key": rankKey,
+    {
+      id: "road-path",
+      type: "line",
+      source: SOURCE,
+      "source-layer": "transportation",
+      minzoom: 13,
+      filter: inClass(["path"]),
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": palette.path,
+        "line-width": pathWidth,
+        "line-dasharray": [2, 2],
+      },
     },
-    paint: {
-      "text-color": palette.roadLabel,
-      ...labelHalo,
-    },
-  },
 
-  {
-    id: "city-labels",
-    type: "symbol",
-    source: SOURCE,
-    "source-layer": "place",
-    filter: inClass(["city"]),
-    minzoom: 4,
-    layout: {
-      "text-field": nameField,
-      "text-font": ["Noto Sans Bold"],
-      "text-size": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        4, 12,
-        7, 14,
-        10, 17,
-        14, 20,
-      ],
-      "text-max-width": 10,
-      "text-padding": 6,
-      "text-allow-overlap": false,
-      "text-ignore-placement": false,
-      "symbol-sort-key": rankKey,
+    {
+      id: "road-major-casing",
+      type: "line",
+      source: SOURCE,
+      "source-layer": "transportation",
+      filter: inClass(["motorway", "trunk", "primary", "secondary", "tertiary"]),
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": majorCasingColor,
+        "line-width": majorCasingWidth,
+      },
     },
-    paint: {
-      "text-color": palette.labelStrong,
-      ...labelHalo,
-    },
-  },
 
-  {
-    id: "town-labels",
-    type: "symbol",
-    source: SOURCE,
-    "source-layer": "place",
-    filter: inClass(["town"]),
-    minzoom: 7,
-    layout: {
-      "text-field": nameField,
-      "text-font": ["Noto Sans Bold"],
-      "text-size": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        7, 9,
-        10, 11,
-        14, 13,
-      ],
-      "text-max-width": 8,
-      "text-padding": 5,
-      "text-allow-overlap": false,
-      "text-ignore-placement": false,
-      "symbol-sort-key": rankKey,
+    {
+      id: "road-major",
+      type: "line",
+      source: SOURCE,
+      "source-layer": "transportation",
+      filter: inClass(["motorway", "trunk", "primary", "secondary", "tertiary"]),
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": majorRoadColor,
+        "line-width": majorWidth,
+      },
     },
-    paint: {
-      "text-color": palette.label,
-      ...labelHalo,
-    },
-  },
 
-  {
-    id: "village-labels",
-    type: "symbol",
-    source: SOURCE,
-    "source-layer": "place",
-    filter: inClass(["village"]),
-    minzoom: 11,
-    layout: {
-      "text-field": nameField,
-      "text-font": ["Noto Sans Regular"],
-      "text-size": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        11, 8,
-        14, 10,
-      ],
-      "text-max-width": 7,
-      "text-padding": 4,
-      "text-allow-overlap": false,
-      "text-ignore-placement": false,
-      "symbol-sort-key": rankKey,
+    {
+      id: "road-labels",
+      type: "symbol",
+      source: SOURCE,
+      "source-layer": "transportation_name",
+      minzoom: 9,
+      layout: {
+        "symbol-placement": "line",
+        "symbol-spacing": 350,
+        "text-field": nameField,
+        "text-font": ["Noto Sans Regular"],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9, 8.5,
+          12, 10,
+          16, 12,
+        ],
+        "text-max-width": 6,
+        "text-padding": 4,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+        "symbol-sort-key": rankKey,
+      },
+      paint: {
+        "text-color": palette.roadLabel,
+        ...labelHalo,
+      },
     },
-    paint: {
-      "text-color": palette.label,
-      ...labelHalo,
-    },
-  },
 
-  {
-    id: "neighbourhood-labels",
-    type: "symbol",
-    source: SOURCE,
-    "source-layer": "place",
-    filter: inClass(["suburb", "neighbourhood"]),
-    minzoom: 13,
-    layout: {
-      "text-field": nameField,
-      "text-font": ["Noto Sans Regular"],
-      "text-size": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        13, 9,
-        16, 11,
-      ],
-      "text-transform": "uppercase",
-      "text-letter-spacing": 0.12,
-      "text-max-width": 8,
-      "text-padding": 4,
-      "text-allow-overlap": false,
-      "text-ignore-placement": false,
-      "symbol-sort-key": rankKey,
+    {
+      id: "city-labels",
+      type: "symbol",
+      source: SOURCE,
+      "source-layer": "place",
+      filter: inClass(["city"]),
+      minzoom: 4,
+      layout: {
+        "text-field": nameField,
+        "text-font": ["Noto Sans Bold"],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          4, 12,
+          7, 14,
+          10, 17,
+          14, 20,
+        ],
+        "text-max-width": 10,
+        "text-padding": 6,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+        "symbol-sort-key": rankKey,
+      },
+      paint: {
+        "text-color": palette.labelStrong,
+        ...labelHalo,
+      },
     },
-    paint: {
-      "text-color": palette.label,
-      ...labelHalo,
-    },
-  },
 
-  {
-    id: "poi-labels",
-    type: "symbol",
-    source: SOURCE,
-    "source-layer": "poi",
-    minzoom: 14,
-    layout: {
-      "text-field": nameField,
-      "text-font": ["Noto Sans Regular"],
-      "text-size": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        14, 8.5,
-        16, 10.5,
-      ],
-      "text-anchor": "top",
-      "text-offset": [0, 0.6],
-      "text-max-width": 7,
-      "text-padding": 3,
-      "text-allow-overlap": false,
-      "text-ignore-placement": false,
-      "symbol-sort-key": rankKey,
+    {
+      id: "town-labels",
+      type: "symbol",
+      source: SOURCE,
+      "source-layer": "place",
+      filter: inClass(["town"]),
+      minzoom: 7,
+      layout: {
+        "text-field": nameField,
+        "text-font": ["Noto Sans Bold"],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          7, 9,
+          10, 11,
+          14, 13,
+        ],
+        "text-max-width": 8,
+        "text-padding": 5,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+        "symbol-sort-key": rankKey,
+      },
+      paint: {
+        "text-color": palette.label,
+        ...labelHalo,
+      },
     },
-    paint: {
-      "text-color": palette.label,
-      ...labelHalo,
+
+    {
+      id: "village-labels",
+      type: "symbol",
+      source: SOURCE,
+      "source-layer": "place",
+      filter: inClass(["village"]),
+      minzoom: 11,
+      layout: {
+        "text-field": nameField,
+        "text-font": ["Noto Sans Regular"],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          11, 8,
+          14, 10,
+        ],
+        "text-max-width": 7,
+        "text-padding": 4,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+        "symbol-sort-key": rankKey,
+      },
+      paint: {
+        "text-color": palette.label,
+        ...labelHalo,
+      },
     },
-  },
-]
+
+    {
+      id: "neighbourhood-labels",
+      type: "symbol",
+      source: SOURCE,
+      "source-layer": "place",
+      filter: inClass(["suburb", "neighbourhood"]),
+      minzoom: 13,
+      layout: {
+        "text-field": nameField,
+        "text-font": ["Noto Sans Regular"],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13, 9,
+          16, 11,
+        ],
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.12,
+        "text-max-width": 8,
+        "text-padding": 4,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+        "symbol-sort-key": rankKey,
+      },
+      paint: {
+        "text-color": palette.label,
+        ...labelHalo,
+      },
+    },
+
+    {
+      id: "poi-labels",
+      type: "symbol",
+      source: SOURCE,
+      "source-layer": "poi",
+      minzoom: 14,
+      layout: {
+        "text-field": nameField,
+        "text-font": ["Noto Sans Regular"],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          14, 8.5,
+          16, 10.5,
+        ],
+        "text-anchor": "top",
+        "text-offset": [0, 0.6],
+        "text-max-width": 7,
+        "text-padding": 3,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+        "symbol-sort-key": rankKey,
+      },
+      paint: {
+        "text-color": palette.label,
+        ...labelHalo,
+      },
+    },
+  ]
+
+  /* Colours animate when only the palette changes. Both variants share these
+     transition props, so switching light <-> dark can update paint properties
+     in place instead of rebuilding the style (which reloads every tile). */
+  const colorTransition = { duration: 400, delay: 0 }
+  for (const layer of layers) {
+    if (!layer.paint) continue
+    for (const property of Object.keys(layer.paint)) {
+      if (property.endsWith("-color")) {
+        layer.paint[`${property}-transition`] = colorTransition
+      }
+    }
+  }
+
+  return layers
+}
+
+/** The original light cartography, unchanged. */
+export const southIndiaLayers = createSouthIndiaLayers(southIndiaLightPalette)
