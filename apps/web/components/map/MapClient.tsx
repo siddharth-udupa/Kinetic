@@ -5,12 +5,14 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import { TileLayers } from './TileLayers'
+import { MapZoomControls } from './MapZoomControls'
 import { decodePolyline } from '@repo/gpx'
 import {
   applyMapLibrePaint,
   getMapLibreStyle,
   getTileProviderScheme,
   getTileProviderView,
+  getTileProviderZoomLimits,
   sharesTileSource,
   DEFAULT_TILE_PROVIDER,
   type TileProviderId,
@@ -358,6 +360,8 @@ export default function MapClient({
   // The default provider has bounded coverage, so open on the view it declares
   // rather than a world city whose tiles it does not contain.
   const providerView = getTileProviderView(DEFAULT_TILE_PROVIDER)
+  const { minZoom: providerMinZoom, maxZoom: providerMaxZoom } =
+    getTileProviderZoomLimits(currentProviderId)
 
   /* A fix can land before this component mounts (the page asks for it on load),
      so open on the athlete when it is already known; a fix that arrives later is
@@ -372,18 +376,26 @@ export default function MapClient({
         ? [providerView.center[0], providerView.center[1]]
         : [-0.09, 51.505]
 
-  const defaultZoom = userLocation ? 15 : (providerView.center?.[2] ?? 13)
+  const defaultZoom = Math.min(
+    userLocation ? 15 : (providerView.center?.[2] ?? 13),
+    providerMaxZoom,
+  )
 
   useEffect(() => {
     if (!mapContainerRef.current) return
 
     const initialStyle = getMapLibreStyle(currentProviderId) as maplibregl.StyleSpecification
+    const { minZoom, maxZoom } = getTileProviderZoomLimits(currentProviderId)
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: initialStyle,
       center: defaultCenter,
       zoom: defaultZoom,
+      // Without these the camera reaches MapLibre's z22 default and keeps
+      // overzooming past the last tile the provider can serve.
+      minZoom,
+      maxZoom,
       interactive: !isStatic,
       attributionControl: !isStatic ? undefined : false,
     })
@@ -392,10 +404,6 @@ export default function MapClient({
       styleReadyRef.current = map
     }
     map.on('style.load', handleStyleLoad)
-
-    if (!isStatic) {
-      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left')
-    }
 
     mapRef.current = map
     appliedProviderRef.current = currentProviderId
@@ -436,7 +444,7 @@ export default function MapClient({
 
       map.fitBounds(cameraBounds, {
         padding: 40,
-        maxZoom: 16,
+        maxZoom: Math.min(16, providerMaxZoom),
         animate: false,
       })
       fittedRoutesRef.current = routesKey
@@ -460,6 +468,7 @@ export default function MapClient({
     colors.accent,
     colors.onAccent,
     showRouteArrows,
+    providerMaxZoom,
   ])
 
   /* The fix arrives after the permission prompt, so the dot is painted on a
@@ -540,7 +549,7 @@ export default function MapClient({
         center: [userLocation.lng, userLocation.lat],
         // Only the first fix picks a zoom. A refinement pans at whatever zoom
         // the visitor has chosen instead of undoing their look around.
-        zoom: isFirstFixForMap ? 15 : map.getZoom(),
+        zoom: isFirstFixForMap ? Math.min(15, providerMaxZoom) : map.getZoom(),
         duration: 900,
       })
     }
@@ -550,7 +559,7 @@ export default function MapClient({
       lng: userLocation.lng,
       lat: userLocation.lat,
     }
-  }, [mapInstance, userLocation, hasRoutes])
+  }, [mapInstance, userLocation, hasRoutes, providerMaxZoom])
 
   /* Repaints the routes on a theme switch. Not a dep of the map-building effect
      above: that would tear down and re-create the map, losing the camera. */
@@ -570,6 +579,14 @@ export default function MapClient({
 
     const previous = appliedProviderRef.current
     appliedProviderRef.current = currentProviderId
+
+    // A swap can change the source's tile range (z19 for the global rasters,
+    // z14 for the local set) and the camera ceiling. Apply both before loading
+    // the new style; setMaxZoom also pulls the camera back if it is above the
+    // new limit.
+    const limits = getTileProviderZoomLimits(currentProviderId)
+    map.setMinZoom(limits.minZoom)
+    map.setMaxZoom(limits.maxZoom)
 
     const isPaletteSwap =
       previous !== null &&
@@ -602,6 +619,12 @@ export default function MapClient({
   return (
     <div className={`relative w-full h-full min-h-full ${isStatic ? 'static-map-container' : ''}`}>
       <div ref={mapContainerRef} className="w-full h-full min-h-full rounded overflow-hidden" />
+
+      <MapZoomControls
+        map={isStatic ? null : mapInstance}
+        minZoom={providerMinZoom}
+        maxZoom={providerMaxZoom}
+      />
 
       <TileLayers
         isChangeable={isChangeable}

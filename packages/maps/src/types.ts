@@ -15,7 +15,12 @@ type TileProviderBase = {
   url: string
   attribution: string
   minZoom?: number
+  /** Highest zoom with real tiles. This is the source's `maxzoom`, not
+   *  necessarily the camera's: vector tiles overzoom cleanly past it. */
   maxZoom?: number
+  /** How far the camera may go. Defaults to `maxZoom`; vector basemaps can set
+   *  it higher so the last tile zoom is not an artificial stopping point. */
+  cameraMaxZoom?: number
   /** Which palette the vector layers use. Raster providers have no variant. */
   scheme?: TileStyleScheme
 }

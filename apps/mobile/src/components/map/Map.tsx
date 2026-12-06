@@ -9,6 +9,7 @@ import {
   getTileProviderForScheme,
   getTileProviderScheme,
   getTileProviderView,
+  getTileProviderZoomLimits,
   DEFAULT_TILE_PROVIDER,
   tileProviders,
   type TileProviderId,
@@ -198,11 +199,16 @@ export default function MapView({
 
   const viewBounds = cameraBounds ?? lastBoundsRef.current
 
+  // The camera must stop where the tiles stop: a source's maxzoom only ends
+  // tile requests, MapLibre otherwise overzooms the last tiles indefinitely.
+  const { minZoom: providerMinZoom, maxZoom: providerMaxZoom } =
+    getTileProviderZoomLimits(providerId)
+
   const defaultView = useMemo(() => {
     if (userLocation) {
       return {
         center: [userLocation.longitude, userLocation.latitude] as [number, number],
-        zoom: 15,
+        zoom: Math.min(15, providerMaxZoom),
       }
     }
 
@@ -214,8 +220,8 @@ export default function MapView({
           center: [providerView.center[0], providerView.center[1]] as [number, number],
           zoom: providerView.center[2],
         }
-      : { center: [-0.09, 51.505] as [number, number], zoom: 15 }
-  }, [providerId, userLocation])
+      : { center: [-0.09, 51.505] as [number, number], zoom: Math.min(15, providerMaxZoom) }
+  }, [providerId, providerMaxZoom, userLocation])
 
   const familyId = getTileProviderForScheme(providerId, "light")
   const isVectorProvider = getTileProvider(familyId).type === "vector"
@@ -308,13 +314,18 @@ export default function MapView({
             : undefined
         }
       >
+        {/* Keep the world-view floor, but never go below a provider's own
+            minimum (the local tiles start at z4). */}
         <Camera
           key={recenterTrigger ? `recenter-${recenterTrigger}` : undefined}
-          maxZoom={16}
-          minZoom={2}
+          maxZoom={providerMaxZoom}
+          minZoom={Math.max(2, providerMinZoom)}
           duration={recenterTrigger ? 500 : 0}
           {...(recenterTrigger && userLocation
-            ? { center: [userLocation.longitude, userLocation.latitude], zoom: 16 }
+            ? {
+                center: [userLocation.longitude, userLocation.latitude],
+                zoom: Math.min(16, providerMaxZoom),
+              }
             : viewBounds
             ? {
                 bounds: viewBounds,

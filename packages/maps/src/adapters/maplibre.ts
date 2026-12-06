@@ -53,6 +53,21 @@ export function getTileProviderForScheme(
   return variant && getTileProvider(variant).scheme === scheme ? variant : id
 }
 
+/**
+ * The zoom range a camera may use for a provider. Rasters stop where their
+ * tiles stop; vector basemaps may keep overzooming past their last tile zoom.
+ * A source's `maxzoom` only ends tile requests — it never limits the camera.
+ */
+export function getTileProviderZoomLimits(
+  id: TileProviderId = DEFAULT_TILE_PROVIDER
+): { minZoom: number; maxZoom: number } {
+  const provider = getTileProvider(id)
+  return {
+    minZoom: provider.minZoom ?? 0,
+    maxZoom: provider.cameraMaxZoom ?? provider.maxZoom ?? 14,
+  }
+}
+
 /** What the tileset covers, for a camera that frames it. */
 export function getTileProviderView(
   id: TileProviderId = DEFAULT_TILE_PROVIDER
@@ -86,7 +101,11 @@ function rasterLayers(provider: RasterTileProvider): VectorTileLayer[] {
       id: SOURCE_LAYER_ID,
       type: "raster",
       source: SOURCE_ID,
-      maxzoom: provider.maxZoom ?? 24,
+      // A source's maxzoom is inclusive (z19 tiles are used at z19 and above),
+      // but a layer's is exclusive — the layer vanishes at exactly z19 if set
+      // to the same value. One past it keeps the tiles up at the last zoom the
+      // camera is allowed to reach. Must match getTileSource's default too.
+      maxzoom: (provider.maxZoom ?? 14) + 1,
     },
   ]
 }

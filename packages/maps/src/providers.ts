@@ -38,6 +38,9 @@ export const tileProviders = {
     // The tileset has real z13/z14 detail (buildings, paths, POIs); stopping
     // the source at z12 meant MapLibre never asked for it.
     maxZoom: 14,
+    // Vector tiles scale past their last zoom without going blank, so the
+    // camera can keep going to the same z19 ceiling as the raster basemaps.
+    cameraMaxZoom: 19,
     bounds: [73.193, 7.812, 81.638, 16.479],
     // Bangalore: the region tiles are most useful around, rather than the
     // geometric centre of the bounding box.
@@ -56,6 +59,7 @@ export const tileProviders = {
     glyphs: TILE_GLYPHS_URL,
     minZoom: 4,
     maxZoom: 14,
+    cameraMaxZoom: 19,
     bounds: [73.193, 7.812, 81.638, 16.479],
     center: [77.5946, 12.9716, 10],
     scheme: "dark",
