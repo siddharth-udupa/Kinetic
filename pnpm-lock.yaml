@@ -505,10 +505,6 @@ importers:
 
   packages/maps:
     dependencies:
-      '@repo/types':
-        specifier: workspace:*
-        version: link:../types
-    devDependencies:
       '@maplibre/maplibre-gl-style-spec':
         specifier: 24.8.5
         version: 24.8.5
@@ -534,7 +530,7 @@ importers:
   packages/types:
     devDependencies:
       '@repo/db':
-        specifier: 'workspace: *'
+        specifier: workspace:*
         version: link:../db
 
   packages/units: {}

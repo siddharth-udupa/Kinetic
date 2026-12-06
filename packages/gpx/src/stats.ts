@@ -1,5 +1,5 @@
 import { haversineDistance } from "./haversine"
-import { RawTrackpoint } from "./parser"
+import type { RawTrackpoint } from "./parser"
 
 export type ActivityStats = {
   totalDistanceMeters: number,

@@ -1,4 +1,4 @@
-import { RawTrackpoint } from "./parser"
+import type { RawTrackpoint } from "./parser"
 
 function perpendicularDistance(
   p: { lat: number; lng: number },

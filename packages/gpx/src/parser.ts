@@ -27,7 +27,8 @@ export function parserGPX(xmlString: string): RawTrackpoint[] {
         trackPoints.push({
           lat: parseFloat(pt["@_lat"]),
           lng: parseFloat(pt["@_lon"]),
-          ele: pt.ele ? parseFloat(pt.ele) : null,
+          // `0` is a valid elevation (sea level) but falsy; an empty tag parses to "".
+          ele: pt.ele != null && pt.ele !== "" ? parseFloat(pt.ele) : null,
           time: pt.time ? new Date(pt.time) : null,
         })
       }

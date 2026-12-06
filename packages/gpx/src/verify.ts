@@ -11,7 +11,10 @@ export type GpxVerificationResult =
   | { ok: false; reason: string }
 
 export function verifyGpx(xmlString: string): GpxVerificationResult {
-  if (xmlString.length > MAX_GPX_SIZE) {
+  // The cap is in bytes: a multi-byte file can exceed it while `string.length`
+  // (UTF-16 code units) still looks smaller.
+  const sizeBytes = new TextEncoder().encode(xmlString).byteLength
+  if (sizeBytes > MAX_GPX_SIZE) {
     return {
       ok: false,
       reason: `File exceeds the maximum allowed size of ${MAX_GPX_SIZE / 1_000_000} MB`,
@@ -45,8 +48,8 @@ export function verifyGpx(xmlString: string): GpxVerificationResult {
     }
   }
 
-  const lat = parseFloat(latMatch[1]!)
-  const lon = parseFloat(lonMatch[1]!)
+  const lat = parseFloat(latMatch[1] ?? "")
+  const lon = parseFloat(lonMatch[1] ?? "")
 
   if (Number.isNaN(lat) || Number.isNaN(lon)) {
     return {

@@ -1,4 +1,4 @@
-import { SpeedUnit } from "./types"
+import type { SpeedUnit } from "./types"
 
 export function speedToMps(value: number, unit: SpeedUnit): number {
   switch (unit) {

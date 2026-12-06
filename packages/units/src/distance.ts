@@ -1,4 +1,4 @@
-import { DistanceUnit } from "./types"
+import type { DistanceUnit } from "./types"
 
 export function distanceToMeters(value: number, unit: DistanceUnit): number {
   switch (unit) {

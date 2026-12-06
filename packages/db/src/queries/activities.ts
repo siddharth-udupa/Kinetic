@@ -2,9 +2,9 @@ import { and, desc, eq } from "drizzle-orm"
 import { db } from "../db"
 import {
   activities,
-  activitiesInsertType,
+  type activitiesInsertType,
   activityStreams,
-  activityStreamsInsertType,
+  type activityStreamsInsertType,
   user,
 } from "../schema"
 

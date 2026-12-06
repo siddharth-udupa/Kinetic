@@ -1,4 +1,4 @@
-import { ElevationUnit } from "./types"
+import type { ElevationUnit } from "./types"
 
 export function elevationToMeters(value: number, unit: ElevationUnit): number {
   switch (unit) {

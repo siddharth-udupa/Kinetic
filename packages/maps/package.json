@@ -7,10 +7,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@repo/types": "workspace:*"
-  },
-  "devDependencies": {
-    "@maplibre/maplibre-gl-style-spec": "24.8.5",
-    "@repo/types": "workspace:*"
+    "@maplibre/maplibre-gl-style-spec": "24.8.5"
   }
 }

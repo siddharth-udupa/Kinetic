@@ -1,7 +1,6 @@
 import type {
   activitiesType,
   activityStreamsInsertType,
-  getActivityDetails,
   ActivityType,
 } from "@repo/db"
 
@@ -9,7 +8,7 @@ export type ActivityCardType = activitiesType
 
 export type ActivityStreams = Omit<activityStreamsInsertType, "id" | "activityId" | "createdAt">
 
-export type ActivityDetailsType = NonNullable<Awaited<ReturnType<typeof getActivityDetails>>>
+export type { ActivityDetailsType } from "@repo/db"
 
 export type ActivityPoint = {
   latitude: number

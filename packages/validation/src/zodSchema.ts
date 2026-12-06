@@ -15,9 +15,6 @@ export const ActivityTypeSchema = z
     })
   )
 
-/** @deprecated use {@link ActivityTypeSchema} */
-export const ActivityTypesSchema = ActivityTypeSchema
-
 // Shared field schemas
 const MAX_TRACK_POINTS = 100_000
 const MAX_TITLE_LENGTH = 100
@@ -96,17 +93,14 @@ export const GpxActivitySchema = z.object({
   xmlContent: z
     .string()
     .min(1, "GPX content cannot be empty")
-    .max(MAX_GPX_BYTES, "GPX file is too large (max 10 MB)"),
+    .refine(
+      (value) => new TextEncoder().encode(value).byteLength <= MAX_GPX_BYTES,
+      { message: "GPX file is too large (max 10 MB)" }
+    ),
   type: ActivityTypeSchema.default("run"),
 })
 
 // Manually entered activity
-export const MetaDataSchema = z.object({
-  distanceUnit: z.enum(["metric", "imperial"]),
-  elevUnitGain: z.enum(["meters", "feet"]),
-  elevUnitLoss: z.enum(["meters", "feet"]),
-})
-
 export const ManualActivitySchema = z
   .object({
     title: TitleSchema,
@@ -139,27 +133,6 @@ export const ManualActivitySchema = z
     { message: "End time must be after start time", path: ["endTime"] }
   )
 
-// Legacy shapes
-export const CreateActivitySchema = z.object({
-  distance: z.number().nonnegative(),
-  duration: DurationObjectSchema,
-  elevationGain: z.number().nonnegative(),
-  elevationLoss: z.number().nonnegative(),
-  type: ActivityTypeSchema,
-  startTime: z.iso.datetime({ local: true }),
-  endTime: z.iso.datetime({ local: true }),
-  title: TitleSchema,
-  description: z.string().max(MAX_DESCRIPTION_LENGTH),
-})
-
-export const UploadFileSchema = z.object({
-  title: TitleSchema,
-  description: z.string().max(MAX_DESCRIPTION_LENGTH).nullable(),
-  file: z.file(),
-})
-
-export type CreateActivityCardType = z.infer<typeof CreateActivitySchema>
-export type MetaDataType = z.infer<typeof MetaDataSchema>
 export type MobileActivityPointInput = z.infer<typeof MobileActivityPointSchema>
 export type MobileActivityInput = z.infer<typeof MobileActivitySchema>
 export type GpxActivityInput = z.infer<typeof GpxActivitySchema>

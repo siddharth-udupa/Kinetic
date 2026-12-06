@@ -216,7 +216,7 @@ export default function MapsScreen({
         onSelect={(route) => setActiveRouteId(String(route.rank))}
         className={`pointer-events-none absolute z-20 flex justify-center ${
           isPlannerOpen
-            ? "right-3 bottom-[calc(68%+0.75rem)] left-3 sm:right-3 sm:bottom-3 sm:left-[26.5rem]"
+            ? "right-3 bottom-[calc(68%+0.75rem)] left-3 sm:right-3 sm:bottom-3 sm:left-106"
             : "right-3 bottom-3 left-3 sm:left-52"
         }`}
       />

@@ -12,11 +12,7 @@ export const tiles = sqliteTable("tiles", {
   tileData: blob("tile_data", { mode: "buffer" }).notNull(),
 })
 
-export type tilesType = typeof tiles.$inferSelect
-
 export const metadata = sqliteTable("metadata", {
   name: text("name").notNull(),
   value: text("value").notNull(),
 })
-
-export type metadataType = typeof metadata.$inferSelect

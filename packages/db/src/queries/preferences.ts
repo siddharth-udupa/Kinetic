@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm"
 import { db } from "../db"
-import { preferencesType, userPreferences } from "../schema"
+import { type preferencesType, userPreferences } from "../schema"
 
 
 export async function createUserPreferences(userId: string) {

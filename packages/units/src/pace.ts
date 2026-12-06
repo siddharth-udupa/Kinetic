@@ -1,4 +1,4 @@
-import { PaceUnit } from "./types"
+import type { PaceUnit } from "./types"
 
 export function computePace(durationSec: number, distanceMeters: number, unit: PaceUnit): number {
   if (distanceMeters <= 0) return 0
@@ -12,13 +12,12 @@ export function computePace(durationSec: number, distanceMeters: number, unit: P
 }
 
 export function formatPace(durationSec: number, distanceMeters: number, unit: PaceUnit): string {
-  if (distanceMeters <= 0) return "0:00 " + unit
+  const label = unit === "min/km" ? "/km" : "/mi"
+  if (distanceMeters <= 0) return `0:00 ${label}`
 
   const pace = computePace(durationSec, distanceMeters, unit)
   const mins = Math.floor(pace)
   const secs = Math.round((pace - mins) * 60)
-
-  const label = unit === "min/km" ? "/km" : "/mi"
 
   return `${mins}:${secs.toString().padStart(2, "0")} ${label}`
 }

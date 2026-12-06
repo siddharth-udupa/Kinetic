@@ -4,7 +4,7 @@ export function haversineDistance(
   lat1: number, lng1: number,
   lat2: number, lng2: number
 ): number {
-  const toRad = (deg: number) => (deg * Math.PI) /180
+  const toRad = (deg: number) => (deg * Math.PI) / 180
 
   const dLat = toRad(lat2 - lat1)
   const dlng = toRad(lng2 - lng1)

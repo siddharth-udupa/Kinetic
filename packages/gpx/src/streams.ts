@@ -1,6 +1,6 @@
-import { RawTrackpoint } from "./parser"
+import type { RawTrackpoint } from "./parser"
 import { haversineDistance } from "./haversine"
-import { ActivityStreams } from "@repo/types"
+import type { ActivityStreams } from "@repo/types"
 
 /**
  * Builds the time-series arrays stored in `activity_streams`: elevation charts, pace graphs, splits.
@@ -9,17 +9,18 @@ export function buildStreams(points: RawTrackpoint[]): ActivityStreams {
   const time: number[] = []
   const distance: number[] = []
   const altitude: number[] = []
-  const lat: number[] = []
-  const lng: number[] = []
   const speed: number[] = []
 
-  const startTime = points[0]?.time?.getTime() ?? 0
+  const firstTime = points[0]?.time
+  const startTime = firstTime?.getTime() ?? 0
   let cumulativeDistance = 0
 
   for (let i = 0; i < points.length; i++) {
     const p = points[i]
 
-    const t = p.time ? (p.time.getTime() - startTime) / 1000 : i
+    // Without a timestamp on the first point, fall back to sample indices for
+    // the whole track; mixing epoch seconds with indices corrupts the chart.
+    const t = firstTime && p.time ? (p.time.getTime() - startTime) / 1000 : i
     time.push(Math.round(t))
 
     if (i > 0) {
@@ -29,9 +30,6 @@ export function buildStreams(points: RawTrackpoint[]): ActivityStreams {
     distance.push(Math.round(cumulativeDistance))
 
     altitude.push(p.ele ?? 0)
-
-    lat.push(p.lat)
-    lng.push(p.lng)
 
     if (i === 0) {
       speed.push(0)

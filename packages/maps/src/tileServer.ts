@@ -9,9 +9,11 @@ const DEFAULT_TILE_SERVER_URL = "http://localhost:4000"
  */
 function readTileServerUrl(): string {
   if (typeof process === "undefined") return DEFAULT_TILE_SERVER_URL
+  // `||`, not `??`: an env var set to "" would otherwise collapse the base URL
+  // and turn every tile request into a relative path.
   return (
-    process.env.NEXT_PUBLIC_TILE_SERVER_URL ??
-    process.env.EXPO_PUBLIC_TILE_SERVER_URL ??
+    process.env.NEXT_PUBLIC_TILE_SERVER_URL ||
+    process.env.EXPO_PUBLIC_TILE_SERVER_URL ||
     DEFAULT_TILE_SERVER_URL
   )
 }
