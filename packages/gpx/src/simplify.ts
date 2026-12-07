@@ -30,6 +30,9 @@ function perpendicularDistance(
 /**
  * Douglas-Peucker simplification. Epsilon is in degrees: 0.0001 ≈ 10m for previews,
  * 0.001 ≈ 100m for thumbnails, 0.00001 keeps every point.
+ *
+ * Iterative (explicit stack) rather than recursive: a GPX with tens of
+ * thousands of almost-collinear points used to overflow the call stack.
  */
 export function douglasPeucker(
   points: RawTrackpoint[],
@@ -37,25 +40,42 @@ export function douglasPeucker(
 ): RawTrackpoint[] {
   if (points.length <= 2) return points
 
-  let maxDist = 0
-  let maxIndex = 0
-  const start = points[0]
-  const end = points[points.length - 1]
+  const keep = new Uint8Array(points.length)
+  keep[0] = 1
+  keep[points.length - 1] = 1
 
-  for (let i = 1; i < points.length - 1; i++) {
-    const dist = perpendicularDistance(points[i], start, end)
-    if (dist > maxDist) {
-      maxDist = dist
-      maxIndex = i
+  // Each frame is an inclusive [start, end] range. Keeping a bitmap instead of
+  // concatenating slices also preserves the original point order without the
+  // duplicate-at-the-split that the recursive version had to strip.
+  const pending: [number, number][] = [[0, points.length - 1]]
+  while (pending.length > 0) {
+    const frame = pending.pop()
+    if (frame === undefined) break
+    const [start, end] = frame
+    if (end - start < 2) continue
+
+    const a = points[start]
+    const b = points[end]
+    let maxDist = 0
+    let maxIndex = -1
+
+    for (let i = start + 1; i < end; i++) {
+      const dist = perpendicularDistance(points[i], a, b)
+      if (dist > maxDist) {
+        maxDist = dist
+        maxIndex = i
+      }
+    }
+
+    if (maxDist > epsilon && maxIndex > 0) {
+      keep[maxIndex] = 1
+      pending.push([start, maxIndex], [maxIndex, end])
     }
   }
 
-  if (maxDist > epsilon) {
-    const left = douglasPeucker(points.slice(0, maxIndex + 1), epsilon)
-    const right = douglasPeucker(points.slice(maxIndex), epsilon)
-    // Both halves end and start on the same point. Drop the duplicate.
-    return [...left.slice(0, -1), ...right]
+  const result: RawTrackpoint[] = []
+  for (let i = 0; i < points.length; i++) {
+    if (keep[i]) result.push(points[i])
   }
-  
-  return [start, end]
+  return result
 }

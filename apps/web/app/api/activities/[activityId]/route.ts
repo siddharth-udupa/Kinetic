@@ -15,7 +15,7 @@ export async function GET(
 
     const { activityId } = await params
 
-    const activity = await getActivityDetails(activityId)
+    const activity = await getActivityDetails(activityId, session.user.id)
     if (!activity) {
       return NextResponse.json({ error: "Activity not found" }, { status: 404 })
     }

@@ -242,14 +242,6 @@ export async function generateLoop(
     seed,
     profile: input.profile,
     requestedDistanceMeters: targetDistanceMeters,
-    // The best route is mirrored at the top level so clients that only render
-    // one loop keep working while the UI moves to the ranked `routes` list.
-    distanceMeters: routes[0].distanceMeters,
-    durationSeconds: routes[0].durationSeconds,
-    elevationGainMeters: routes[0].elevationGainMeters,
-    accuracy: routes[0].accuracy,
-    loopiness: routes[0].loopiness,
-    polyline: routes[0].polyline,
     routes,
     warnings,
   }

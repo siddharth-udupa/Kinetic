@@ -40,9 +40,12 @@ export async function getActivitiesByUser(userId: string, limit = 5, offset = 0)
   return UserActivities
 }
 
-export async function getActivityDetails(activityId: string) {
+export async function getActivityDetails(activityId: string, userId: string) {
   const activity = await db.query.activities.findFirst({
-    where: eq(activities.activityId, activityId),
+    where: and(
+      eq(activities.activityId, activityId),
+      eq(activities.userId, userId)
+    ),
     with: {
       streams: true,
       user: {

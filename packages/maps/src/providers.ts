@@ -1,7 +1,40 @@
 import { southIndiaLayers } from "./styles/southIndia"
 import { southIndiaDarkLayers } from "./styles/southIndiaDark"
 import { TILE_GLYPHS_URL, TILE_SERVER_URL } from "./tileServer"
-import type { TileProvider } from "./types"
+import type { TileProvider, VectorTileProvider } from "./types"
+
+/** Everything the light and dark local basemaps share. Keeping it in one
+ *  object means a zoom limit, bounds or URL change cannot reach one palette
+ *  and miss the other. */
+const LOCAL_BASEMAP = {
+  type: "vector",
+  url: `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf`,
+  attribution:
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  glyphs: TILE_GLYPHS_URL,
+  minZoom: 4,
+  // The tileset has real z13/z14 detail (buildings, paths, POIs); stopping
+  // the source at z12 meant MapLibre never asked for it.
+  maxZoom: 14,
+  // Vector tiles scale past their last zoom without going blank, so the
+  // camera can keep going to the same z19 ceiling as the raster basemaps.
+  cameraMaxZoom: 19,
+  bounds: [73.193, 7.812, 81.638, 16.479] as [number, number, number, number],
+  // Bangalore: the region tiles are most useful around, rather than the
+  // geometric centre of the bounding box.
+  center: [77.5946, 12.9716, 10] as [number, number, number],
+} satisfies Pick<
+  VectorTileProvider,
+  | "type"
+  | "url"
+  | "attribution"
+  | "glyphs"
+  | "minZoom"
+  | "maxZoom"
+  | "cameraMaxZoom"
+  | "bounds"
+  | "center"
+>
 
 export const tileProviders = {
   openstreetmap: {
@@ -27,41 +60,17 @@ export const tileProviders = {
   },
 
   southIndia: {
+    ...LOCAL_BASEMAP,
     id: "southIndia",
     name: "South India (Local mbtiles)",
-    type: "vector",
-    url: `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf`,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    glyphs: TILE_GLYPHS_URL,
-    minZoom: 4,
-    // The tileset has real z13/z14 detail (buildings, paths, POIs); stopping
-    // the source at z12 meant MapLibre never asked for it.
-    maxZoom: 14,
-    // Vector tiles scale past their last zoom without going blank, so the
-    // camera can keep going to the same z19 ceiling as the raster basemaps.
-    cameraMaxZoom: 19,
-    bounds: [73.193, 7.812, 81.638, 16.479],
-    // Bangalore: the region tiles are most useful around, rather than the
-    // geometric centre of the bounding box.
-    center: [77.5946, 12.9716, 10],
     scheme: "light",
     layers: southIndiaLayers,
   },
 
   southIndiaDark: {
+    ...LOCAL_BASEMAP,
     id: "southIndiaDark",
     name: "South India Dark (Local mbtiles)",
-    type: "vector",
-    url: `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf`,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    glyphs: TILE_GLYPHS_URL,
-    minZoom: 4,
-    maxZoom: 14,
-    cameraMaxZoom: 19,
-    bounds: [73.193, 7.812, 81.638, 16.479],
-    center: [77.5946, 12.9716, 10],
     scheme: "dark",
     layers: southIndiaDarkLayers,
   },

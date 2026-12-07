@@ -4,7 +4,7 @@ import {
   type MbtilesDb,
   type MbtilesMetadata,
 } from "@repo/tiles"
-import { existsSync } from "node:fs"
+import { existsSync, statSync } from "node:fs"
 import { env } from "./env.js"
 import { buildServer } from "./server.js"
 
@@ -13,6 +13,7 @@ import { buildServer } from "./server.js"
 async function openTileset(file: string): Promise<{
   db: MbtilesDb
   metadata: MbtilesMetadata
+  version: string
 }> {
   if (!existsSync(file)) {
     console.error(
@@ -24,7 +25,15 @@ async function openTileset(file: string): Promise<{
 
   try {
     const db = openMbtiles(file)
-    return { db, metadata: await getMbtilesMetadata(db) }
+    // Cached tiles must go stale when the file is replaced. Its size and mtime
+    // are cheap to read at boot and change on any rewrite, unlike the old
+    // coordinate-only ETag which stayed identical across different tilesets.
+    const { size, mtimeMs } = statSync(file)
+    return {
+      db,
+      metadata: await getMbtilesMetadata(db),
+      version: `${size}-${mtimeMs}`,
+    }
   } catch (error) {
     console.error(
       `Could not read ${file} as an MBTiles file: ${
@@ -35,9 +44,9 @@ async function openTileset(file: string): Promise<{
   }
 }
 
-const { db, metadata } = await openTileset(env.dbPath)
+const { db, metadata, version } = await openTileset(env.dbPath)
 
-const app = buildServer({ db })
+const app = buildServer({ db, version })
 
 console.log(
   `Serving ${metadata.name ?? "tileset"} (${metadata.format ?? "unknown format"}) ` +

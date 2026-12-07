@@ -46,17 +46,8 @@ export const LoopResponseSchema = z.object({
   seed: z.number().int(),
   profile: RouteProfileSchema,
   requestedDistanceMeters: z.number(),
-  /**
-   * The best route is mirrored at the top level for clients that render a
-   * single loop. New clients should read `routes` and show the ranked list.
-   */
-  distanceMeters: z.number(),
-  durationSeconds: z.number(),
-  elevationGainMeters: z.number(),
-  accuracy: z.number(),
-  loopiness: z.number(),
-  polyline: z.string(),
-  /** Up to three clean, distinct loops, best first. */
+  /** Up to three clean, distinct loops, best first. Read `routes[0]` for the
+   *  best loop; details are no longer duplicated at the top level. */
   routes: z.array(LoopRouteSchema).min(1).max(3),
   warnings: z.array(z.string()),
 })

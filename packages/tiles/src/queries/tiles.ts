@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm"
-import type { MbtilesDb } from "../db.js"
-import { metadata, tiles } from "../schema.js"
-import { toStorageRow, type TileCoord } from "../tileId.js"
+import type { MbtilesDb } from "../db"
+import { metadata, tiles } from "../schema"
+import { toStorageRow, type TileCoord } from "../tileId"
 
 /**
  * One tile, or undefined when the file has none for that coord: outside minzoom/maxzoom, or uncovered.

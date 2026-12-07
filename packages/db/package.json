@@ -17,7 +17,6 @@
     "pg": "^8.21.0"
   },
   "devDependencies": {
-    "@repo/types": "workspace:*",
     "@types/pg": "^8.20.0",
     "drizzle-kit": "^0.31.10"
   }

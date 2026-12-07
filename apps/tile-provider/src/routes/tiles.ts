@@ -9,6 +9,8 @@ import type { Cpeak, CpeakRequest, Handler } from "cpeak"
 
 type TileRoutesOptions = {
   db: MbtilesDb
+  /** Tileset fingerprint, so a replaced file invalidates previously cached tiles. */
+  version: string
 }
 
 const MVT_CONTENT_TYPE = "application/vnd.mapbox-vector-tile"
@@ -23,7 +25,7 @@ function parseCoord(params: CpeakRequest["params"]): TileCoord {
   return TileCoordSchema.parse({ z, x, y: y.replace(/\.pbf$/i, "") })
 }
 
-export function tileRoutes(app: Cpeak, { db }: TileRoutesOptions) {
+export function tileRoutes(app: Cpeak, { db, version }: TileRoutesOptions) {
   const getTileHandler: Handler = async (request, response) => {
     const coord = parseCoord(request.params)
     const tile = await getTile(db, coord)
@@ -34,7 +36,9 @@ export function tileRoutes(app: Cpeak, { db }: TileRoutesOptions) {
         .json({ error: `Tile ${tileKey(coord)} not found` })
     }
 
-    const etag = `"${tileKey(coord)}"`
+    // Coordinate alone used to be the ETag: two different tilesets served the
+    // same bytes for the same coord, so a replaced file kept stale 304s.
+    const etag = `"${version}-${tileKey(coord)}"`
     response.setHeader("etag", etag)
     response.setHeader("cache-control", CACHE_CONTROL)
 

@@ -6,6 +6,8 @@ import { tileRoutes } from "./routes/tiles.js"
 
 type ServerOptions = {
   db: MbtilesDb
+  /** Fingerprint of the open tileset, so ETags change when the file is replaced. */
+  version: string
 }
 
 /**
@@ -32,7 +34,7 @@ function messageOf(error: unknown): string {
  * modules are plain functions that register themselves on the app. Each annotates
  * its handler `Handler` because Cpeak types one as a union.
  */
-export function buildServer({ db }: ServerOptions): Cpeak {
+export function buildServer({ db, version }: ServerOptions): Cpeak {
   const app = cpeak()
 
   app.beforeEach(cors())
@@ -56,7 +58,7 @@ export function buildServer({ db }: ServerOptions): Cpeak {
     return response.status(500).json({ error: "Internal server error" })
   })
 
-  tileRoutes(app, { db })
+  tileRoutes(app, { db, version })
   systemRoutes(app, { db })
 
   return app

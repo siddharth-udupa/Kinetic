@@ -484,9 +484,6 @@ importers:
         specifier: ^8.21.0
         version: 8.21.0
     devDependencies:
-      '@repo/types':
-        specifier: workspace:*
-        version: link:../types
       '@types/pg':
         specifier: ^8.20.0
         version: 8.20.0

@@ -1,6 +1,6 @@
 import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
-import * as schema from "./schema.js"
+import * as schema from "./schema"
 
 /**
  * Opens an existing `.mbtiles` for reading, never creating or migrating it.

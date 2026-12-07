@@ -21,7 +21,7 @@ export default async function Activity({ params }: { params: Promise<{ id: strin
 
   const { id: activityId } = await params
 
-  const data = await getActivityDetails(activityId)
+  const data = await getActivityDetails(activityId, session.user.id)
   if (!data) {
     notFound()
   }

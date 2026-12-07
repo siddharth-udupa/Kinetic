@@ -46,7 +46,7 @@ export const activityStreams = pgTable("activity_streams", {
   distanceData: jsonb("distance_data").notNull().$type<number[]>(),
   altitudeData: jsonb("altitude_data").notNull().$type<number[]>(),
   speedData: jsonb("speed_data").notNull().$type<number[]>(),
-  createdAt: timestamp("created_at").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 
 

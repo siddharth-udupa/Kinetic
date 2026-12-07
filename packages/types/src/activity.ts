@@ -1,10 +1,11 @@
 import type {
-  activitiesType,
   activityStreamsInsertType,
   ActivityType,
+  getActivitiesByUser,
 } from "@repo/db"
 
-export type ActivityCardType = activitiesType
+/** The joined row `/api/activities` actually returns, not the bare table row. */
+export type ActivityCardType = Awaited<ReturnType<typeof getActivitiesByUser>>[number]
 
 export type ActivityStreams = Omit<activityStreamsInsertType, "id" | "activityId" | "createdAt">
 

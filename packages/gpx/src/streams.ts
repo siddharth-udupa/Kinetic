@@ -14,6 +14,10 @@ export function buildStreams(points: RawTrackpoint[]): ActivityStreams {
   const firstTime = points[0]?.time
   const startTime = firstTime?.getTime() ?? 0
   let cumulativeDistance = 0
+  // The stream is typed `number[]`, so a missing elevation cannot be null. Carry
+  // the last known value forward instead of dropping to sea level, which would
+  // invent a climb/fall on the next segment of the chart.
+  let lastElevation = 0
 
   for (let i = 0; i < points.length; i++) {
     const p = points[i]
@@ -29,7 +33,8 @@ export function buildStreams(points: RawTrackpoint[]): ActivityStreams {
     }
     distance.push(Math.round(cumulativeDistance))
 
-    altitude.push(p.ele ?? 0)
+    if (p.ele != null) lastElevation = p.ele
+    altitude.push(lastElevation)
 
     if (i === 0) {
       speed.push(0)

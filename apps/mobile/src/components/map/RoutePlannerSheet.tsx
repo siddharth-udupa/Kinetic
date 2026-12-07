@@ -621,13 +621,13 @@ export default function RoutePlannerSheet({
                   </View>
 
                   <Text className="mt-1.5 text-[12px] text-ink-secondary">
-                    {formatDistance(result.distanceMeters)} ·{" "}
-                    {formatDuration(result.durationSeconds)} ·{" "}
-                    {result.elevationGainMeters} m climb
+                    {formatDistance(result.routes[0].distanceMeters)} ·{" "}
+                    {formatDuration(result.routes[0].durationSeconds)} ·{" "}
+                    {result.routes[0].elevationGainMeters} m climb
                   </Text>
                   <Text className="mt-1 text-[11px] leading-4 text-ink-muted">
                     Seed {result.seed} ·{" "}
-                    {(result.accuracy * 100).toFixed(1)}% from target.
+                    {(result.routes[0].accuracy * 100).toFixed(1)}% from target.
                   </Text>
 
                   {result.routes.length > 1 ? (

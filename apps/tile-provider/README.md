@@ -65,8 +65,10 @@ curl http://localhost:4000/health
 curl http://localhost:4000/tiles/4/11/7.pbf -o tile.pbf
 ```
 
-Responses carry an ETag (the tile coordinate) and an immutable
-`cache-control`, and a matching `if-none-match` gets a 304. MBTiles stores rows
+Responses carry an ETag (tileset fingerprint plus tile coordinate) and an immutable
+`cache-control`, and a matching `if-none-match` gets a 304. The fingerprint is the
+file's size and mtime at boot, so replacing the `.mbtiles` invalidates cached tiles.
+MBTiles stores rows
 in TMS, so the Y flip is handled in the lookup — what you request is plain XYZ.
 An invalid coordinate gets a 400 with the validation issues.
 

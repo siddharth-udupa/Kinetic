@@ -308,7 +308,7 @@ erDiagram
 
 **`queries/activities.ts`**
 - `getActivitiesByUser(userId, limit = 5, offset = 0)` — `user ⋈ activities` join (only to fetch `user.name`), `ORDER BY created_at DESC`. Returns `[]`, never null.
-- `getActivityDetails(activityId)` — `db.query.activities.findFirst` with `with: { streams: true, user: { with: { preferences: true } } }`. Returns `activity | undefined`. **Four separate round-trips, not one JOIN.**
+- `getActivityDetails(activityId, userId)` — `db.query.activities.findFirst` scoped by owner (`activity_id = $1 AND user_id = $2`), with `with: { streams: true, user: { with: { preferences: true } } }`. Returns `activity | undefined`. **Four separate round-trips, not one JOIN.**
 - `CreateActivity(data, streams?)` — ⭐ **the only transactional function.** Inserts the activity, then the streams row, in one `db.transaction`, linking via the `RETURNING`-generated `activityId`.
 - `DeleteActivity(activityId, userId?)` — ⭐ **`userId` is the entire authorization model.** Pass it → `WHERE activity_id = $1 AND user_id = $2`. Omit it → anyone can delete anything. Returns `{ id } | null`. Stream row is removed by FK cascade.
 
@@ -813,8 +813,8 @@ Zero dependencies, zero IO. The single place unit knowledge lives.
 | `metersToDistance(m, unit)` | `metric` → `Number((m/1000).toFixed(2))` · `imperial` → `Number((m/1609.344).toFixed(2))` |
 | `elevationToMeters(v, unit)` | `meters` → `round(v)` · `feet` → `round(v × 0.3048)` |
 | `metersToElevation(m, unit)` | `meters` → `round(m)` · `feet` → `round(m / 0.3048)` |
-| `speedToMps(v, unit)` | `km/h` → `v / 3.6` · `mph` → `v / 2.23694` · `m/s` → `v` (lossless) |
-| `mpsToSpeed(mps, unit)` | `km/h` → `(mps × 3.6).toFixed(2)` · `mph` → `(mps × 2.23694).toFixed(2)` · `m/s` → `toFixed(2)` |
+| `speedToMps(v, unit)` | `km/h` → `v / 3.6` · `mph` → `v × 0.44704` (exact) · `m/s` → `v` (lossless) |
+| `mpsToSpeed(mps, unit)` | `km/h` → `(mps × 3.6).toFixed(2)` · `mph` → `(mps / 0.44704).toFixed(2)` · `m/s` → `toFixed(2)` |
 | `computePace(sec, m, unit)` | `if (m <= 0) return 0`; else `Number(((sec/60) / (m/metresPerUnit)).toFixed(2))` — a **decimal number of minutes** |
 | `formatPace(sec, m, unit)` | `5.42` → `"5:25 /km"` (or `/mi`) |
 | `durationToSeconds({hr,min,sec})` | `hr×3600 + min×60 + sec` — no clamping |
@@ -1261,7 +1261,7 @@ flowchart TD
 
 | Endpoint | Response |
 |---|---|
-| `GET /tiles/:z/:x/:y[.pbf]` | `application/vnd.mapbox-vector-tile` + `content-encoding: gzip`, **ETag = the tile coordinate**, `cache-control: public, max-age=86400, immutable`, **304** on `if-none-match`, `400` with Zod issues, `404` JSON |
+| `GET /tiles/:z/:x/:y[.pbf]` | `application/vnd.mapbox-vector-tile` + `content-encoding: gzip`, **ETag = tileset fingerprint (size + mtime) + tile coordinate**, `cache-control: public, max-age=86400, immutable`, **304** on `if-none-match`, `400` with Zod issues, `404` JSON |
 | `GET /health` | `{ status, format, minzoom, maxzoom }` |
 | `GET /metadata` | the full MBTiles metadata table incl. `vectorLayers` |
 
@@ -1517,7 +1517,7 @@ inlines them.
 | **Haversine** | Great-circle distance between two coordinates; R = 6 371 000 m. |
 | **Dead-band** | The 2 m threshold below which an elevation step is discarded entirely. |
 | **Projection** | The hook's React state being a view of the AsyncStorage session. |
-| **ETag-as-coordinate** | The tile server uses `"z/x/y"` as the ETag — valid because the tileset is immutable. |
+| **ETag = fingerprint + coordinate** | The tile server uses `"<size>-<mtime>-z/x/y"` as the ETag, so replacing the tileset invalidates cached tiles. |
 | **XYZ vs TMS** | Tile row axis direction. MBTiles stores TMS; map clients ask for XYZ. |
 | **MBTiles** | A SQLite file holding a pre-rendered tile pyramid (+ metadata). |
 | **Vector tile (MVT/pbf)** | Compact binary vector geometry per tile, gzip-compressed. |

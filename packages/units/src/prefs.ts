@@ -32,6 +32,19 @@ export type UnitIconName =
   | "barbell-outline"
 
 /** Everything a single system choice implies, so one tap fills the rest in. */
+/** The three abbreviations shown on the system-choice cards. Derived from
+ *  the same defaults `systemChips` uses, so a unit rename cannot reach one
+ *  screen and miss the other. */
+function coreChips(
+  prefs: Pick<OnboardingPrefs, "distanceUnit" | "elevationUnit" | "weightUnit">
+): [string, string, string] {
+  return [
+    prefs.distanceUnit === "metric" ? "km" : "mi",
+    prefs.elevationUnit === "meters" ? "m" : "ft",
+    prefs.weightUnit === "kg" ? "kg" : "lb",
+  ]
+}
+
 export const SYSTEM_DEFAULTS: Record<
   UnitSystem,
   Pick<
@@ -67,14 +80,14 @@ export const SYSTEMS: {
     label: "Metric",
     icon: "speedometer-outline",
     summary: "Kilometres, metres and kilograms",
-    chips: ["km", "m", "kg"],
+    chips: coreChips(SYSTEM_DEFAULTS.metric),
   },
   {
     value: "imperial",
     label: "Imperial",
     icon: "flag-outline",
     summary: "Miles, feet and pounds",
-    chips: ["mi", "ft", "lb"],
+    chips: coreChips(SYSTEM_DEFAULTS.imperial),
   },
 ]
 
@@ -126,10 +139,11 @@ export const WEIGHT: Setting<"weightUnit"> = {
   ],
 }
 
-export const SYSTEM_LABELS: Record<UnitSystem, string> = {
-  metric: "Metric",
-  imperial: "Imperial",
-}
+/** Read back from `SYSTEMS` so the choice card and the settings summary can
+ *  never disagree about what a system is called. */
+export const SYSTEM_LABELS = Object.fromEntries(
+  SYSTEMS.map(({ value, label }) => [value, label])
+) as Record<UnitSystem, string>
 
 export const ELEVATION_LABELS: Record<OnboardingPrefs["elevationUnit"], string> = {
   meters: "Metres",
@@ -165,11 +179,6 @@ export const TIME_LABELS: Record<OnboardingPrefs["timeFormat"], string> = {
 
 /** Short stack of unit abbreviations, for the "based on your choice" banner. */
 export function systemChips(prefs: OnboardingPrefs): string[] {
-  return [
-    prefs.distanceUnit === "metric" ? "km" : "mi",
-    prefs.elevationUnit === "meters" ? "m" : "ft",
-    prefs.paceUnit,
-    prefs.speedUnit,
-    prefs.weightUnit,
-  ]
+  const [distance, elevation, weight] = coreChips(prefs)
+  return [distance, elevation, prefs.paceUnit, prefs.speedUnit, weight]
 }

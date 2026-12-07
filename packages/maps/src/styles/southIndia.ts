@@ -1,6 +1,5 @@
+import { BASE_MAP_SOURCE_ID as SOURCE } from "../constants"
 import type { VectorTileLayer } from "../types"
-
-const SOURCE = "base-map"
 
 const classOf = ["get", "class"]
 const nameField = ["coalesce", ["get", "name:latin"], ["get", "name"]]

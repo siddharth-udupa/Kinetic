@@ -1,7 +1,8 @@
-import type {
-  LayerSpecification,
-  SourceSpecification,
-} from "@maplibre/maplibre-gl-style-spec"
+import type { LayerSpecification } from "@maplibre/maplibre-gl-style-spec"
+import {
+  BASE_MAP_LAYER_ID,
+  BASE_MAP_SOURCE_ID,
+} from "../constants"
 import {
   DEFAULT_TILE_PROVIDER,
   TILE_SCHEME_VARIANTS,
@@ -17,9 +18,6 @@ import type {
   VectorTileLayer,
   VectorTileProvider,
 } from "../types"
-
-const SOURCE_ID = "base-map"
-const SOURCE_LAYER_ID = "base-map-layer"
 
 /** The provider for an id, falling back to the default. */
 export function getTileProvider(
@@ -98,9 +96,9 @@ export function getTileSource(provider: TileProvider): MapLibreSource {
 function rasterLayers(provider: RasterTileProvider): VectorTileLayer[] {
   return [
     {
-      id: SOURCE_LAYER_ID,
+      id: BASE_MAP_LAYER_ID,
       type: "raster",
-      source: SOURCE_ID,
+      source: BASE_MAP_SOURCE_ID,
       // A source's maxzoom is inclusive (z19 tiles are used at z19 and above),
       // but a layer's is exclusive — the layer vanishes at exactly z19 if set
       // to the same value. One past it keeps the tiles up at the last zoom the
@@ -165,8 +163,11 @@ export function getMapLibreStyle(
     ...(provider.type === "vector" && provider.glyphs
       ? { glyphs: provider.glyphs }
       : {}),
-    sources: { [SOURCE_ID]: getTileSource(provider) as SourceSpecification },
-    layers:
-      options?.layers === false ? [] : (layers as LayerSpecification[]),
+    sources: { [BASE_MAP_SOURCE_ID]: getTileSource(provider) },
+    // `VectorTileLayer` deliberately keeps paint/layout as loose records: the
+    // cartographic definitions are data, not TS literals, so the style-spec
+    // union cannot describe a heterogeneous layer list without casting.
+    // MapLibre validates the real values when the style is loaded.
+    layers: options?.layers === false ? [] : (layers as LayerSpecification[]),
   }
 }
