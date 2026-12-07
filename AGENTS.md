@@ -1,6 +1,53 @@
 # AGENTS.md
 
-Conventions for agents and contributors working in this repo.
+Conventions and operating instructions for agents and contributors working in this repo.
+
+## Project
+
+Strava clone — a pnpm monorepo (`apps/*`, `packages/*`).
+
+- `apps/web` — Next.js 16. The web app is also the whole backend: App Router pages, API route handlers and Better Auth all live here.
+- `apps/mobile` — Expo SDK 57 / React Native / NativeWind v5 / expo-router / Skia.
+- `apps/tile-provider` — Cpeak read-only vector-tile server over `data/south-india.mbtiles`.
+- `apps/route-engine` — Express 5 loop-generation service in front of Valhalla.
+
+Shared logic lives in `packages/*` — `db`, `gpx`, `units`, `validation`, `types`, `maps`, `tiles`. **Packages ship raw TypeScript.** There is no build step in a package; Next and Metro compile the `.ts` directly.
+
+Read before making structural changes: `ARCHITECTURE.md` (living system map; the invariants live in §20), `ROADMAP.md` (the plan), `README.md` (dev commands).
+
+## Commands
+
+Run these before declaring work done:
+
+```bash
+pnpm lint                                  # biome lint — the real linter (lint only, not format; 2-space, no trailing semicolons, double quotes)
+pnpm --filter web exec tsc --noEmit       # typecheck web
+pnpm --filter mobile exec tsc --noEmit    # typecheck mobile
+pnpm test                                  # exits 1 — no tests exist yet
+
+pnpm dev        # all four apps + valhalla
+pnpm web        # next dev --webpack (turbopack off)
+pnpm app        # mobile
+pnpm tiles      # tile-provider
+pnpm engine     # route-engine
+pnpm compose:up / compose:down
+```
+
+- `pnpm dev` waits for Valhalla to report healthy before starting the apps; the Valhalla graph is built once via `./services/valhalla/build.sh`.
+- The route engine has no public fallback: without Valhalla, `POST /loop` returns `502`.
+
+## Invariants — do not break these
+
+Condensed from `ARCHITECTURE.md` §20 (that file is the source of truth; the code wins if they disagree).
+
+1. Storage units are **integer metres** and **integer seconds**. Convert for display, never for storage.
+2. Write-time `userId` comes from the session, never from the body/query.
+3. Normalizers return `NormalizedActivityData` via the `to*` coercion helpers; no `NaN`/`Invalid Date` reaches Postgres.
+4. Only `ZodError`/`NormalizationError` → 400; anything else is a server bug → rethrow → 500.
+5. Stats/streams come from **raw** points; only the polyline is simplified.
+6. Activity + streams written in **one transaction**.
+7. Polyline is Google Encoded Polyline v1, precision 1e-5.
+8. Vector sources must have `tileSize` absent; MBTiles rows are TMS, clients ask XYZ.
 
 ## Colours live in one file
 
@@ -161,3 +208,18 @@ apart again.
 - `ARCHITECTURE.md` documents the intended structure; `NAV-REDESIGN.md` and
   `ROADMAP.md` track work in progress. `COLOR-RENAME.md` is a scoped task waiting
   to be picked up. They can lag the code — prefer what is in the tree.
+
+## Workflow
+
+- `ROADMAP.md` is the plan — work the unchecked items in order; one major
+  feature at a time (Define → Backend → Web → App → Test → Polish → Commit).
+- Do not add features beyond the roadmap without checking with the user.
+- Don't redesign architecture without reason; refactor only when pain, duplication,
+  security or performance demands it.
+- When code and `ARCHITECTURE.md` disagree, **the code is truth** — update the doc.
+
+## Review
+
+Before committing or when asked for a code review, run the `review` skill at
+`.claude/skills/review/SKILL.md`. It runs the lint/typecheck gates and checks the
+invariants, dead code and docs sync above.
