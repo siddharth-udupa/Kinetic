@@ -72,20 +72,8 @@ function exceedsTurnLimit(
   return count > minCount && per10Km(count, distanceMeters) > limitPer10Km
 }
 
-/** Self-crossings for a shape that is not necessarily closed. */
-export function countRouteSelfIntersections(shape: GeoPoint[]): number {
-  return countSelfIntersections(projectShape(shape), {
-    cellSize: INTERSECTION_GRID_METERS,
-    touchMeters: INTERSECTION_TOUCH_METERS,
-    minTouchAngleDegrees: INTERSECTION_TOUCH_ANGLE_DEGREES,
-    minTouchSeparationMeters: INTERSECTION_TOUCH_SEPARATION_METERS,
-    clusterMeters: INTERSECTION_CLUSTER_METERS,
-    closureExclusionMeters: INTERSECTION_CLOSURE_EXCLUSION_METERS,
-  })
-}
-
-/** Every shape metric that needs no extra routing call. */
-export function analyseRoute(shape: GeoPoint[]): RouteQuality {
+/** Measures overlap and turns on the full route, with an optional outbound-only crossing scan. */
+export function analyseRoute(shape: GeoPoint[], outbound?: GeoPoint[]): RouteQuality {
   const projected = projectShape(shape)
 
   const overlap = analyseOverlap(projected, {
@@ -106,7 +94,7 @@ export function analyseRoute(shape: GeoPoint[]): RouteQuality {
   return {
     repeatedRoadMeters: overlap.repeatedMeters,
     repeatedRoadFraction: overlap.repeatedFraction,
-    selfIntersections: countSelfIntersections(projected, {
+    selfIntersections: countSelfIntersections(outbound ? projectShape(outbound) : projected, {
       cellSize: INTERSECTION_GRID_METERS,
       touchMeters: INTERSECTION_TOUCH_METERS,
       minTouchAngleDegrees: INTERSECTION_TOUCH_ANGLE_DEGREES,
@@ -227,21 +215,18 @@ function cellKey(x: number, y: number): string {
   return `${x},${y}`
 }
 
-function coverage(
-  samples: ReturnType<typeof sampleShape>,
-  cells: Set<string>
-): number {
+type GridCell = { x: number; y: number }
+
+function coverage(samples: GridCell[], cells: Set<string>): number {
   if (samples.length === 0) return 0
 
   let hits = 0
-  for (const sample of samples) {
-    const cellX = Math.floor(sample.x / DUPLICATE_CELL_METERS)
-    const cellY = Math.floor(sample.y / DUPLICATE_CELL_METERS)
+  for (const { x, y } of samples) {
     let found = false
 
     for (let offsetX = -1; offsetX <= 1 && !found; offsetX++) {
       for (let offsetY = -1; offsetY <= 1; offsetY++) {
-        if (cells.has(cellKey(cellX + offsetX, cellY + offsetY))) {
+        if (cells.has(cellKey(x + offsetX, y + offsetY))) {
           found = true
           break
         }
@@ -254,50 +239,35 @@ function coverage(
   return hits / samples.length
 }
 
-/**
- * Fraction of the shorter route that lies on the same ground as the other.
- * Used to stop three near-identical loops from filling the response.
- */
-export function shapeSimilarity(a: GeoPoint[], b: GeoPoint[]): number {
-  const samplesA = sampleShape(
-    projectShape(a),
-    DUPLICATE_CELL_METERS
-  )
-  const samplesB = sampleShape(
-    projectShape(b),
-    DUPLICATE_CELL_METERS
-  )
-  if (samplesA.length === 0 || samplesB.length === 0) return 0
+/** Uses one projection and caches each route's sampled cells for this search. */
+export function createRouteMatcher(origin: GeoPoint): (a: Candidate, b: Candidate) => boolean {
+  const cache = new WeakMap<GeoPoint[], { samples: GridCell[]; cells: Set<string> }>()
 
-  const cellsA = new Set(
-    samplesA.map((sample) =>
-      cellKey(
-        Math.floor(sample.x / DUPLICATE_CELL_METERS),
-        Math.floor(sample.y / DUPLICATE_CELL_METERS)
-      )
-    )
-  )
-  const cellsB = new Set(
-    samplesB.map((sample) =>
-      cellKey(
-        Math.floor(sample.x / DUPLICATE_CELL_METERS),
-        Math.floor(sample.y / DUPLICATE_CELL_METERS)
-      )
-    )
-  )
+  function sampleCells(shape: GeoPoint[]) {
+    const cached = cache.get(shape)
+    if (cached) return cached
 
-  return Math.min(coverage(samplesA, cellsB), coverage(samplesB, cellsA))
-}
-
-export function routesLookAlike(a: Candidate, b: Candidate): boolean {
-  const shorter = Math.min(a.distanceMeters, b.distanceMeters)
-  if (shorter <= 0) return false
-
-  if (
-    Math.abs(a.distanceMeters - b.distanceMeters) / shorter > 0.06
-  ) {
-    return false
+    const samples = sampleShape(projectShape(shape, origin), DUPLICATE_CELL_METERS)
+      .map(({ x, y }) => ({
+        x: Math.floor(x / DUPLICATE_CELL_METERS),
+        y: Math.floor(y / DUPLICATE_CELL_METERS),
+      }))
+    const result = { samples, cells: new Set(samples.map(({ x, y }) => cellKey(x, y))) }
+    cache.set(shape, result)
+    return result
   }
 
-  return shapeSimilarity(a.shape, b.shape) >= DUPLICATE_SIMILARITY
+  return (a, b) => {
+    const shorter = Math.min(a.distanceMeters, b.distanceMeters)
+    if (shorter <= 0 || Math.abs(a.distanceMeters - b.distanceMeters) / shorter > 0.06) {
+      return false
+    }
+
+    const first = sampleCells(a.shape)
+    const second = sampleCells(b.shape)
+    return (
+      coverage(first.samples, second.cells) >= DUPLICATE_SIMILARITY &&
+      coverage(second.samples, first.cells) >= DUPLICATE_SIMILARITY
+    )
+  }
 }

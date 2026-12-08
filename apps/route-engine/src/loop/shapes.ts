@@ -162,6 +162,7 @@ function seedFromTemplate(
     return {
       id: `${template.name}_${sequence}`,
       kind: "loop",
+      origin,
       template: template.name,
       bearing: normalizeBearing(bearing),
       sweepDegrees,
@@ -211,8 +212,7 @@ export function generateCandidateSeeds(
 
 /**
  * Seeds an out-and-back. One turnaround point is placed roughly half the
- * target distance from the start; the engine routes that one way and mirrors
- * the shape back, so the return always retraces the outbound road.
+ * target distance from the start, with both legs routed by Valhalla.
  */
 export function generateLineSeeds(
   origin: GeoPoint,
@@ -237,6 +237,7 @@ export function generateLineSeeds(
     seeds.push({
       id: `line_${index}`,
       kind: "line",
+      origin,
       template: "line",
       bearing,
       sweepDegrees: 0,
@@ -257,7 +258,6 @@ export function generateLineSeeds(
 
 /** Scales a seed's control points for a distance-correction request. */
 export function scaleSeed(
-  origin: GeoPoint,
   seed: CandidateSeed,
   factor: number
 ): CandidateSeed {
@@ -266,7 +266,7 @@ export function scaleSeed(
     return {
       bearing: via.bearing,
       radiusMeters,
-      point: destination(origin, via.bearing, radiusMeters),
+      point: destination(seed.origin, via.bearing, radiusMeters),
     }
   })
 

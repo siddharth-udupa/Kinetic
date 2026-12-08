@@ -18,7 +18,7 @@ import {
 } from "./config.js"
 import {
   rejectionCodes,
-  routesLookAlike,
+  type createRouteMatcher,
   type RejectionCode,
 } from "./quality.js"
 import {
@@ -64,16 +64,6 @@ function compareCandidates(a: Candidate, b: Candidate): number {
     a.repeatedRoadFraction - b.repeatedRoadFraction ||
     a.seed.id.localeCompare(b.seed.id)
   )
-}
-
-function distinct(candidates: Candidate[]): Candidate[] {
-  const result: Candidate[] = []
-  for (const candidate of candidates) {
-    if (!result.some((existing) => routesLookAlike(existing, candidate))) {
-      result.push(candidate)
-    }
-  }
-  return result
 }
 
 /** Nearby points to try when the requested start routes nowhere at all. */
@@ -186,8 +176,8 @@ async function routeSeeds(
   )
 
   if (failed !== undefined) throw failed
-  if (circuitBroken !== undefined) throw circuitBroken
   if (candidates.length === 0) {
+    if (circuitBroken !== undefined) throw circuitBroken
     if (fatal !== undefined) throw fatal
     if (lastTransportFailure !== undefined) throw lastTransportFailure
   }
@@ -202,12 +192,13 @@ async function routeSeeds(
  */
 async function routeSeedsSafely(
   context: CandidateContext,
-  seeds: CandidateSeed[]
+  seeds: CandidateSeed[],
+  saved: Candidate[]
 ): Promise<RouteBatch> {
   try {
     return await routeSeeds(context, seeds)
   } catch (error) {
-    if (!isTransportFailure(error)) throw error
+    if (saved.length === 0 || !isTransportFailure(error)) throw error
     stopBudget(context.budget)
     return { candidates: [], stoppedEarly: true }
   }
@@ -247,7 +238,8 @@ function emptyRejectionCounts(): Record<RejectionCode, number> {
 export async function searchLoops(
   context: CandidateContext,
   random: () => number,
-  candidateCount: number
+  candidateCount: number,
+  routesLookAlike: ReturnType<typeof createRouteMatcher>
 ): Promise<LoopSearchResult> {
   let generatedCount = 0
   let stoppedEarly = false
@@ -256,6 +248,16 @@ export async function searchLoops(
 
   const candidates: Candidate[] = []
   const codes = new Map<Candidate, RejectionCode[]>()
+
+  function distinct(candidates: Candidate[]): Candidate[] {
+    const result: Candidate[] = []
+    for (const candidate of candidates) {
+      if (!result.some((existing) => routesLookAlike(existing, candidate))) {
+        result.push(candidate)
+      }
+    }
+    return result
+  }
 
   const seeds = generateCandidateSeeds(
     context.origin,
@@ -288,10 +290,7 @@ export async function searchLoops(
       generatedCount += altSeeds.length
       alternativeStartCount += 1
 
-      const batch = await routeSeedsSafely(
-        { ...context, origin },
-        altSeeds
-      )
+      const batch = await routeSeedsSafely(context, altSeeds, candidates)
       candidates.push(...batch.candidates)
       stoppedEarly ||= batch.stoppedEarly
 
@@ -351,11 +350,11 @@ export async function searchLoops(
       // Scaling by a hair only produces a duplicate of the same route.
       if (Math.abs(factor - 1) < 0.02) return []
 
-      return [scaleSeed(context.origin, candidate.seed, factor)]
+      return [scaleSeed(candidate.seed, factor)]
     })
 
     if (refinedSeeds.length > 0) {
-      const refined = await routeSeedsSafely(context, refinedSeeds)
+      const refined = await routeSeedsSafely(context, refinedSeeds, candidates)
       refinedCount = refinedSeeds.length
       candidates.push(...refined.candidates)
       stoppedEarly ||= refined.stoppedEarly
@@ -377,18 +376,14 @@ export async function searchLoops(
     )
     generatedCount += lineSeeds.length
 
-    const batch = await routeSeedsSafely(
-      { ...context, origin: lineOrigin },
-      lineSeeds
-    )
+    const batch = await routeSeedsSafely(context, lineSeeds, candidates)
     candidates.push(...batch.candidates)
     lineCount += batch.candidates.length
     stoppedEarly ||= batch.stoppedEarly
     evaluate()
   }
 
-  // A line seed is a one-way route mirrored back, so its distance is easy to
-  // correct: scale the turnaround by target / actual and route it once more.
+  // Scale the turnaround by target / actual and route both legs again.
   if (lineCount > 0 && canCall(context.budget)) {
     const targets = candidates
       .filter(
@@ -415,14 +410,11 @@ export async function searchLoops(
         CORRECTION_RADIUS_MAX
       )
       if (Math.abs(factor - 1) < 0.02) return []
-      return [scaleSeed(lineOrigin, candidate.seed, factor)]
+      return [scaleSeed(candidate.seed, factor)]
     })
 
     if (refinedSeeds.length > 0) {
-      const refined = await routeSeedsSafely(
-        { ...context, origin: lineOrigin },
-        refinedSeeds
-      )
+      const refined = await routeSeedsSafely(context, refinedSeeds, candidates)
       refinedCount += refinedSeeds.length
       candidates.push(...refined.candidates)
       stoppedEarly ||= refined.stoppedEarly

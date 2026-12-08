@@ -12,21 +12,17 @@ import { route, ValhallaError } from "../valhalla/index.js"
 import { canCall, remainingBudgetMs } from "./budget.js"
 import {
   DEFAULT_ATTEMPT_TIMEOUT_MS,
+  INTERSECTION_TOUCH_METERS,
   MAX_CLOSURE_METERS,
   MAX_ROUTE_LENGTH_RATIO,
   MIN_ATTEMPT_TIMEOUT_MS,
   MIN_ROUTE_LENGTH_RATIO,
 } from "./config.js"
 import { distanceAccuracy, elevationGain } from "./metrics.js"
-import {
-  analyseRoute,
-  countRouteSelfIntersections,
-  scoreCandidate,
-} from "./quality.js"
+import { analyseRoute, scoreCandidate } from "./quality.js"
 import {
   allowedViaDistanceFor,
-  buildLineRequest,
-  buildLoopRequest,
+  buildCandidateRequest,
 } from "./request.js"
 import type { Budget, Candidate, CandidateSeed } from "./types.js"
 
@@ -58,25 +54,16 @@ async function requestRoute(
   timeoutMs: number,
   relaxed: boolean
 ): Promise<RouteAttempt> {
-  const { origin, profile, requestId, budget } = context
+  const { profile, requestId, budget } = context
 
   budget.calls += 1
-  const request =
-    seed.kind === "line"
-      ? buildLineRequest(seed, origin, profile, requestId, relaxed)
-      : buildLoopRequest(seed, origin, profile, requestId, relaxed)
+  const request = buildCandidateRequest(seed, profile, requestId, relaxed)
   const { trip } = await route(request, { requestId, timeoutMs })
 
   return {
     trip,
     allowedViaDistance: allowedViaDistanceFor(seed, relaxed),
   }
-}
-
-/** Mirrors a one-way shape back to the start. The turnaround point is not
- *  duplicated, so the route ends where it began. */
-function outAndBackShape(oneWay: GeoPoint[]): GeoPoint[] {
-  return [...oneWay, ...oneWay.slice(0, -1).reverse()]
 }
 
 /**
@@ -112,22 +99,30 @@ export async function routeCandidate(
   }
 
   const { trip, allowedViaDistance } = attempt
-  const leg = trip.legs[0]
+  const [leg, returnLeg] = trip.legs
   if (!leg || typeof leg.shape !== "string") return null
 
   const oneWayShape = decodePolyline6(leg.shape)
   if (oneWayShape.length < 2) return null
 
   const isLine = seed.kind === "line"
-  const shape = isLine ? outAndBackShape(oneWayShape) : oneWayShape
+  let shape = oneWayShape
+  if (isLine) {
+    if (!returnLeg || typeof returnLeg.shape !== "string") return null
+    const returnShape = decodePolyline6(returnLeg.shape)
+    if (returnShape.length < 2) return null
+
+    const gap = distanceBetween(oneWayShape[oneWayShape.length - 1], returnShape[0])
+    if (gap > INTERSECTION_TOUCH_METERS) return null
+    shape = [...oneWayShape, ...returnShape.slice(gap === 0 ? 1 : 0)]
+  }
   const measuredLength = shapeLength(shape)
 
   const summaryLength = trip.summary.length * 1_000
-  const oneWayDistance =
+  const distanceMeters =
     summaryLength > 0 && Number.isFinite(summaryLength)
       ? summaryLength
-      : shapeLength(oneWayShape)
-  const distanceMeters = isLine ? oneWayDistance * 2 : oneWayDistance
+      : measuredLength
 
   if (
     measuredLength < targetDistanceMeters * MIN_ROUTE_LENGTH_RATIO ||
@@ -146,7 +141,7 @@ export async function routeCandidate(
   if (trip.summary.has_ferry) return null
 
   const viaDistances = seed.vias.map((via) =>
-    distanceToShape(via.point, shape)
+    distanceToShape(via.point, oneWayShape)
   )
   if (viaDistances.some((distance) => distance > allowedViaDistance)) {
     return null
@@ -161,27 +156,19 @@ export async function routeCandidate(
 
   const loopiness = shapeLoopiness(shoelaceArea(shape), measuredLength)
   const accuracy = distanceAccuracy(distanceMeters, targetDistanceMeters)
-  const quality = analyseRoute(shape)
-  const oneWayGain = elevationGain(leg.elevation)
-
-  // An out-and-back retraces its own road. Those overlapping legs are repeated
-  // road, not crossings, so self-intersections are measured on the one-way
-  // shape instead of the mirrored full shape.
-  const selfIntersections = isLine
-    ? countRouteSelfIntersections(oneWayShape)
-    : quality.selfIntersections
+  const quality = analyseRoute(shape, isLine ? oneWayShape : undefined)
 
   const candidate: Candidate = {
     seed,
     shape,
     distanceMeters,
-    durationSeconds: isLine ? trip.summary.time * 2 : trip.summary.time,
-    elevationGainMeters: isLine ? oneWayGain * 2 : oneWayGain,
+    durationSeconds: trip.summary.time,
+    elevationGainMeters: elevationGain(leg.elevation, returnLeg?.elevation),
     loopiness,
     accuracy,
     repeatedRoadMeters: quality.repeatedRoadMeters,
     repeatedRoadFraction: quality.repeatedRoadFraction,
-    selfIntersections,
+    selfIntersections: quality.selfIntersections,
     sharpTurns: quality.sharpTurns,
     uTurns: quality.uTurns,
     score: 0,

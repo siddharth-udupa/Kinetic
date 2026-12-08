@@ -3,7 +3,7 @@ export type Costing = "bicycle" | "pedestrian"
 export type ValhallaLocation = {
   lat: number
   lon: number
-  type?: "through"
+  type?: "through" | "break"
   /** Snap search radius in metres. */
   radius?: number
   /** Give up rather than snap further than this, in metres. */

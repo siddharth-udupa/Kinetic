@@ -17,7 +17,7 @@ import { LoopError } from "./errors.js"
 import {
   isLineRoute,
   isUsableRoute,
-  routesLookAlike,
+  createRouteMatcher,
 } from "./quality.js"
 import { mulberry32, resolveSeed } from "./random.js"
 import { searchLoops, type LoopSearchResult } from "./search.js"
@@ -30,7 +30,7 @@ const NO_CLEAN_WARNING =
 const SOME_IMPERFECT_WARNING =
   "Some routes did not meet every quality check; they are included so you still have options."
 const LINE_WARNING =
-  "Some routes go out and back on the same road because no more clean loops were available."
+  "Some routes use an out-and-back turnaround because no more clean loops were available."
 
 export type LoopDiagnostics = {
   candidateCount: number
@@ -81,6 +81,7 @@ function toRoute(candidate: Candidate, rank: number): LoopRoute {
 function selectRoutes(
   ranked: Candidate[],
   accepted: Candidate[],
+  routesLookAlike: ReturnType<typeof createRouteMatcher>,
   limit = 3
 ): Candidate[] {
   const selected: Candidate[] = []
@@ -145,21 +146,24 @@ export async function generateLoop(
     )
   }
 
+  const origin = { lat: input.origin.lat, lng: input.origin.lon }
+  const routesLookAlike = createRouteMatcher(origin)
   const search = await searchLoops(
     {
-      origin: { lat: input.origin.lat, lng: input.origin.lon },
+      origin,
       profile: input.profile,
       targetDistanceMeters,
       requestId,
       budget: createBudget(),
     },
     random,
-    options.candidateCount ?? CANDIDATE_COUNT
+    options.candidateCount ?? CANDIDATE_COUNT,
+    routesLookAlike
   )
 
   if (search.stoppedEarly) warn(STOPPED_EARLY_WARNING)
 
-  const selected = selectRoutes(search.ranked, search.accepted)
+  const selected = selectRoutes(search.ranked, search.accepted, routesLookAlike)
 
   if (selected.length === 0) {
     throw new LoopError(
@@ -189,10 +193,7 @@ export async function generateLoop(
 
   const best = selected[0]
 
-  const startOffsetMeters = distanceBetween(
-    { lat: input.origin.lat, lng: input.origin.lon },
-    best.shape[0]
-  )
+  const startOffsetMeters = distanceBetween(origin, best.shape[0])
   if (startOffsetMeters > START_OFFSET_WARNING_METERS) {
     warn(
       `The route starts about ${Math.round(startOffsetMeters)} m from your location, on the nearest usable road.`

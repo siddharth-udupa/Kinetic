@@ -82,58 +82,27 @@ function originLocation(origin: GeoPoint): ValhallaLocation {
   }
 }
 
-export function buildLoopRequest(
+export function buildCandidateRequest(
   seed: CandidateSeed,
-  origin: GeoPoint,
   profile: RouteProfile,
   id: string,
   relaxed = false
 ): ValhallaRouteRequest {
   const radius = throughRadiusFor(seed, relaxed)
   const searchCutoff = searchCutoffFor(seed, relaxed)
+  const viaType = seed.kind === "line" ? "break" : "through"
 
   return {
     locations: [
-      originLocation(origin),
-      ...seed.vias.map((via) => ({
+      originLocation(seed.origin),
+      ...seed.vias.map<ValhallaLocation>((via) => ({
         lat: via.point.lat,
         lon: via.point.lng,
-        type: "through" as const,
+        type: viaType,
         radius,
         search_cutoff: searchCutoff,
       })),
-      originLocation(origin),
-    ],
-    costing: profileCosting(profile),
-    units: "kilometers",
-    directions_type: "none",
-    elevation_interval: 30,
-    id,
-  }
-}
-
-/** A one-way request to the turnaround point. The caller mirrors the result
- *  back to the start, which guarantees the return uses the same road. */
-export function buildLineRequest(
-  seed: CandidateSeed,
-  origin: GeoPoint,
-  profile: RouteProfile,
-  id: string,
-  relaxed = false
-): ValhallaRouteRequest {
-  const via = seed.vias[0]
-  const radius = throughRadiusFor(seed, relaxed)
-  const searchCutoff = searchCutoffFor(seed, relaxed)
-
-  return {
-    locations: [
-      originLocation(origin),
-      {
-        lat: via.point.lat,
-        lon: via.point.lng,
-        radius,
-        search_cutoff: searchCutoff,
-      },
+      originLocation(seed.origin),
     ],
     costing: profileCosting(profile),
     units: "kilometers",

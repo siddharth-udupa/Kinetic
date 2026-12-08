@@ -15,7 +15,7 @@ export const CANDIDATE_CONCURRENCY = 8
 
 /**
  * Out-and-back routes are only requested when clean loops cannot fill the
- * response. They are cheap: one one-way route is mirrored into a full return.
+ * response. Each request routes both legs through a turnaround stop.
  */
 export const LINE_CANDIDATE_COUNT = 8
 export const LINE_DETOUR_FACTOR_MIN = 1.05

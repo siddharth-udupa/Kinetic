@@ -26,28 +26,30 @@ function key(x: number, y: number): string {
 }
 
 /**
- * Projects a shape onto a local equirectangular plane at its mean latitude.
+ * Projects onto a local equirectangular plane at the supplied origin or shape mean.
  * At loop scale the error is far below one percent, and every metric below is
  * cheaper and easier to reason about in metres than in degrees.
  */
-export function projectShape(shape: GeoPoint[]): ProjectedShape {
+export function projectShape(shape: GeoPoint[], origin?: GeoPoint): ProjectedShape {
   if (shape.length === 0) {
     return { points: [], cumulative: [], length: 0 }
   }
 
-  let meanLat = 0
-  let meanLng = 0
-  for (const point of shape) {
-    meanLat += point.lat
-    meanLng += point.lng
+  if (!origin) {
+    let lat = 0
+    let lng = 0
+    for (const point of shape) {
+      lat += point.lat
+      lng += point.lng
+    }
+    origin = { lat: lat / shape.length, lng: lng / shape.length }
   }
-  meanLat /= shape.length
-  meanLng /= shape.length
 
-  const metersPerLng = METERS_PER_DEGREE * Math.cos((meanLat * Math.PI) / 180)
+  const { lat, lng } = origin
+  const metersPerLng = METERS_PER_DEGREE * Math.cos((lat * Math.PI) / 180)
   const points = shape.map((point) => ({
-    x: (point.lng - meanLng) * metersPerLng,
-    y: (point.lat - meanLat) * METERS_PER_DEGREE,
+    x: (((point.lng - lng + 540) % 360) - 180) * metersPerLng,
+    y: (point.lat - lat) * METERS_PER_DEGREE,
   }))
 
   const cumulative = [0]
@@ -411,13 +413,14 @@ function distanceSquared(a: ProjectedPoint, b: ProjectedPoint): number {
 function segmentCells(
   a: ProjectedPoint,
   b: ProjectedPoint,
-  cellSize: number
+  cellSize: number,
+  padding = 0
 ): { minX: number; maxX: number; minY: number; maxY: number } {
   return {
-    minX: Math.floor(Math.min(a.x, b.x) / cellSize),
-    maxX: Math.floor(Math.max(a.x, b.x) / cellSize),
-    minY: Math.floor(Math.min(a.y, b.y) / cellSize),
-    maxY: Math.floor(Math.max(a.y, b.y) / cellSize),
+    minX: Math.floor((Math.min(a.x, b.x) - padding) / cellSize),
+    maxX: Math.floor((Math.max(a.x, b.x) + padding) / cellSize),
+    minY: Math.floor((Math.min(a.y, b.y) - padding) / cellSize),
+    maxY: Math.floor((Math.max(a.y, b.y) + padding) / cellSize),
   }
 }
 
@@ -448,7 +451,8 @@ function repeatsRoadAt(
   points: ProjectedPoint[],
   point: ProjectedPoint,
   options: IntersectionOptions,
-  minAngleSin: number
+  minAngleSin: number,
+  closed: boolean
 ): boolean {
   const nearby: { index: number; a: ProjectedPoint; b: ProjectedPoint }[] = []
   const touchSq = options.touchMeters * options.touchMeters
@@ -467,6 +471,7 @@ function repeatsRoadAt(
       const second = nearby[right]
       if (second.index - first.index <= 1) continue
       if (
+        closed &&
         second.index === points.length - 2 &&
         first.index === 0
       ) {
@@ -507,12 +512,10 @@ export function selfIntersectionPoints(
 
   const grid = new Map<string, number[]>()
   const crossings: ProjectedPoint[] = []
-  const touches: {
-    point: ProjectedPoint
-    index: number
-    otherIndex: number
-  }[] = []
+  const touches: ProjectedPoint[] = []
   const closure = points[0]
+  const closureTouchSq = options.touchMeters ** 2
+  const closed = distanceSquared(closure, points[segmentCount]) <= closureTouchSq
   const closureExclusionSq =
     options.closureExclusionMeters * options.closureExclusionMeters
   const minTouchAngleSin = Math.sin(
@@ -520,7 +523,7 @@ export function selfIntersectionPoints(
   )
 
   function isNearClosure(point: ProjectedPoint): boolean {
-    return distanceSquared(point, closure) <= closureExclusionSq
+    return closed && distanceSquared(point, closure) <= closureExclusionSq
   }
 
   for (let index = 0; index < segmentCount; index++) {
@@ -528,14 +531,18 @@ export function selfIntersectionPoints(
     const b = points[index + 1]
     const cells = segmentCells(a, b, options.cellSize)
 
-    for (let cellX = cells.minX; cellX <= cells.maxX; cellX++) {
-      for (let cellY = cells.minY; cellY <= cells.maxY; cellY++) {
+    const lookup = segmentCells(a, b, options.cellSize, options.touchMeters)
+    const checked = new Set<number>()
+    for (let cellX = lookup.minX; cellX <= lookup.maxX; cellX++) {
+      for (let cellY = lookup.minY; cellY <= lookup.maxY; cellY++) {
         const bucket = grid.get(key(cellX, cellY))
         if (!bucket) continue
 
         for (const otherIndex of bucket) {
           if (index - otherIndex <= 1) continue
-          if (index === segmentCount - 1 && otherIndex === 0) continue
+          if (closed && index === segmentCount - 1 && otherIndex === 0) continue
+          if (checked.has(otherIndex)) continue
+          checked.add(otherIndex)
 
           const c = points[otherIndex]
           const d = points[otherIndex + 1]
@@ -561,7 +568,7 @@ export function selfIntersectionPoints(
             cumulative[index] - cumulative[otherIndex]
           )
           if (separation < options.minTouchSeparationMeters) continue
-          touches.push({ point, index, otherIndex })
+          touches.push(point)
         }
       }
     }
@@ -580,35 +587,36 @@ export function selfIntersectionPoints(
   }
 
   for (const touch of touches) {
-    if (repeatsRoadAt(points, touch.point, options, minTouchAngleSin)) {
+    if (repeatsRoadAt(points, touch, options, minTouchAngleSin, closed)) {
       continue
     }
-    crossings.push(touch.point)
+    crossings.push(touch)
   }
 
   // A closed route that passes through its own start/finish midway is two
   // lobes joined at the closure, even when the join is tangent and leaves no
   // transversal crossing to find. The first and last `closureExclusionMeters`
   // are skipped so the usual departure and arrival do not count.
-  const closureTouchSq = options.touchMeters * options.touchMeters
-  const closureEdge = Math.max(
-    options.closureExclusionMeters,
-    options.touchMeters
-  )
-  for (let index = 0; index < segmentCount; index++) {
-    if (cumulative[index] < closureEdge) continue
-    if (cumulative[index + 1] > projected.length - closureEdge) {
-      break
-    }
-
-    const closest = closestPointOnSegment(
-      closure,
-      points[index],
-      points[index + 1]
+  if (closed) {
+    const closureEdge = Math.max(
+      options.closureExclusionMeters,
+      options.touchMeters
     )
-    if (distanceSquared(closest, closure) <= closureTouchSq) {
-      crossings.push(closure)
-      break
+    for (let index = 0; index < segmentCount; index++) {
+      if (cumulative[index] < closureEdge) continue
+      if (cumulative[index + 1] > projected.length - closureEdge) {
+        break
+      }
+
+      const closest = closestPointOnSegment(
+        closure,
+        points[index],
+        points[index + 1]
+      )
+      if (distanceSquared(closest, closure) <= closureTouchSq) {
+        crossings.push(closure)
+        break
+      }
     }
   }
 

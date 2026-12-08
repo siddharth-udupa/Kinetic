@@ -9,9 +9,8 @@ import type {
 } from "./types.js"
 
 /**
- * Calls Valhalla's `/route` endpoint. One call returns one leg, even when there
- * are `through` locations in the middle, which is what the loop generator will
- * use to shape a route.
+ * Calls Valhalla's `/route` endpoint. Through locations shape a leg and
+ * intermediate break locations start a new leg.
  */
 export async function route(
   request: ValhallaRouteRequest,

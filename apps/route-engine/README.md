@@ -195,30 +195,29 @@ eligible while it is at most 70% off target and its only rejection is distance.
 The corrected routes compete with the originals.
 
 When clean loops still cannot fill three slots, the engine adds out-and-back
-routes. Each one routes a single one-way line to a turnaround point about half
-the target distance away, then mirrors that shape back, so the return always
-retraces the outbound road. Distance, duration and elevation are doubled, and
-self-intersections are measured on the one-way half so the deliberate overlap
-is not mistaken for a crossing. Line routes are distance-corrected the same way
-and are added only after the loop tiers, so a clean loop always outranks them.
+routes. Valhalla routes both legs in one request, using a stop about half the
+target distance away. The return can take a different road where access is
+directional. Distance and duration come from the full trip, and climbing is
+summed from both legs. Overlap and turns use the full route. Self-intersections
+are measured on the outbound leg to avoid counting the return over shared
+roads. Line routes are distance-corrected the same way and are added only
+after the loop tiers, so a clean loop always outranks them.
 
 Survivors are ranked by a weighted score: 34% distance error, 30% repeated
 road, 14% self-intersections, 12% compactness, 6% U-turns and 4% sharp turns.
-Lower is better. Two routes within 6% of the same length that cover 65% of the
-shorter route's ground are treated as the same route, so the response does not
+Lower is better. Two routes within 6% of the same length that each cover at least 65% of the
+other route's ground are treated as the same route, so the response does not
 contain three copies of one loop. A final fill pass relaxes that similarity
 check rather than returning fewer than three routes.
 
 The request budget is 25 s and 64 Valhalla calls, with a 10 s timeout per call.
 A local instance finishes far inside that. If the budget or the call count runs
-out, the routes found so far are returned with a warning. If Valhalla starts
-failing as a service — a full wave of `429`, `5xx`, timeout or connection
-errors — the batch stops at once and the endpoint returns `502` with the
-Valhalla error, rather than reporting `no_candidate` after spending the whole
-budget. A refinement, alternative-start or out-and-back pass that fails this way
-is ignored so the candidates that already routed are still returned. The
-endpoint returns `422` with `code: "no_candidate"` only when no route could be
-built at all.
+out, the routes found so far are returned with a warning. A full wave of
+`429`, `5xx`, timeout or connection errors stops the search and keeps any
+candidates routed successfully, including during refinement, alternative-start
+and out-and-back passes. With no saved candidate, the endpoint returns
+`502` with the Valhalla error. When the search finds no usable route without
+an upstream failure, it returns `422` with `code: "no_candidate"`.
 
 Candidates are discarded before scoring when they cross a ferry, when a
 through-via snaps further than its allowed radius from where it was requested
