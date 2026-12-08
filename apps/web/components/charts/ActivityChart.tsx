@@ -1,62 +1,50 @@
 "use client"
 
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
-import { metersToDistance, metersToElevation, speedToMps, type DistanceUnit, type ElevationUnit, type SpeedUnit } from "@repo/units"
+import { distanceUnitLabel, metersToDistance, metersToElevation, type DistanceUnit, type ElevationUnit } from "@repo/units"
 import { useTheme } from "@/hooks/useTheme"
 
 type ActivityChartsClientProps = {
   distanceData: number[]
   altitudeData: number[]
-  speedData: number[]
   distanceUnit: DistanceUnit
   elevationUnit: ElevationUnit
-  speedUnit: SpeedUnit
 }
 
 type ChartPoint = {
   distance: number
   altitude: number
-  speed: number
   grade: number
 }
 
 function buildChartData(
   distanceData: number[],
   altitudeData: number[],
-  speedData: number[],
   distanceUnit: DistanceUnit,
   elevationUnit: ElevationUnit,
-  speedUnit: SpeedUnit
 ): ChartPoint[] {
-  const len = Math.min(distanceData.length, altitudeData.length, speedData.length)
+  const len = Math.min(distanceData.length, altitudeData.length)
   // Downsample to ~500 points max for performance
   const step = Math.max(1, Math.floor(len / 500))
   const points: ChartPoint[] = []
 
-  let prevAlt: number | null = null
-  let prevDist: number | null = null
-
   for (let i = 0; i < len; i += step) {
-    const dist = metersToDistance(distanceData[i]!, distanceUnit)
-    const alt = metersToElevation(altitudeData[i]!, elevationUnit)
-    const spd = speedToMps(speedData[i]!, speedUnit)
+    const distance = distanceData[i]
+    const altitude = altitudeData[i]
 
     // Grade: (vertical change / horizontal distance) × 100, from raw metres
     let grade = 0
-    if (prevAlt !== null && prevDist !== null) {
-      const dAlt = altitudeData[i]! - altitudeData[i - step]!   // meters
-      const dDist = distanceData[i]! - distanceData[i - step]!  // meters
+    if (i >= step) {
+      const dAlt = altitude - altitudeData[i - step]   // meters
+      const dDist = distance - distanceData[i - step]  // meters
       if (dDist !== 0) {
         grade = (dAlt / dDist) * 100
       }
     }
-    prevAlt = altitudeData[i]!
-    prevDist = distanceData[i]!
 
     points.push({
-      distance: dist,
-      altitude: alt,
-      speed: spd,
+      distance: metersToDistance(distance, distanceUnit),
+      altitude: metersToElevation(altitude, elevationUnit),
       grade: parseFloat(grade.toFixed(1)),
     })
   }
@@ -65,13 +53,13 @@ function buildChartData(
 
 function ChartTooltip(
   { active, payload, distLabel, elevLabel }: {
-    active?: string,
-    payload?: any,
+    active?: boolean,
+    payload?: readonly { payload?: ChartPoint }[],
     distLabel: string,
     elevLabel: string
   }) {
-  if (!active || !payload?.length) return null
-  const point = payload[0].payload as ChartPoint
+  const point = payload?.[0]?.payload
+  if (!active || !point) return null
   return (
     <div className="bg-surface border-line shadow-md rounded px-3 py-2 text-xs text-ink-secondary space-y-0.5">
       <p>Dist: <span className="font-semibold text-ink">{point.distance}</span> {distLabel}</p>
@@ -82,7 +70,7 @@ function ChartTooltip(
 }
 
 
-export default function ActivityChart({ distanceData, altitudeData, speedData, distanceUnit, elevationUnit, speedUnit }: ActivityChartsClientProps) {
+export default function ActivityChart({ distanceData, altitudeData, distanceUnit, elevationUnit }: ActivityChartsClientProps) {
   // Recharts draws into SVG attributes, not class names, so the axes and grid
   // need resolved values rather than the `chart-*` utilities.
   const { colors } = useTheme()
@@ -90,14 +78,12 @@ export default function ActivityChart({ distanceData, altitudeData, speedData, d
   const data = buildChartData(
     distanceData,
     altitudeData,
-    speedData,
     distanceUnit,
     elevationUnit,
-    speedUnit
   )
 
   if (data.length === 0) return null
-  const distLabel = distanceUnit === "imperial" ? "mi" : "km"
+  const distLabel = distanceUnitLabel(distanceUnit)
   const elevLabel = elevationUnit === "feet" ? "ft" : "m"
   return (
     <div className="flex flex-col gap-8 my-10">

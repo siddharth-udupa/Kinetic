@@ -1,5 +1,9 @@
 import type { DistanceUnit } from "./types"
 
+export function distanceUnitLabel(unit: DistanceUnit | undefined): "km" | "mi" {
+  return unit === "imperial" ? "mi" : "km"
+}
+
 export function distanceToMeters(value: number, unit: DistanceUnit): number {
   switch (unit) {
     case "metric": return Math.round(value * 1000)

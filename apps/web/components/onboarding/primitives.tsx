@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { COLORS, getColors } from "@repo/shared"
 import type { OnboardingPrefs, PrefValue } from "@repo/units"
 import { ICONS, type IconName } from "./icons"
@@ -12,6 +12,8 @@ const ChevronForward = ICONS["chevron-forward"]
 /** Focus ring for every control. Mobile draws its own; a browser needs an explicit one. */
 const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-accent)]"
+const RADIO_FOCUS =
+  "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
 
 // The frame every slide shares: a scrolling body and a pinned footer. Centring
 // uses `my-auto` on the column, because a centred flex child is clipped off the
@@ -212,6 +214,7 @@ export function RadioDot({ selected }: { selected: boolean }) {
 }
 
 export function ChoiceCard({
+  name,
   icon,
   title,
   subtitle,
@@ -219,6 +222,7 @@ export function ChoiceCard({
   selected,
   onPress,
 }: {
+  name: string
   icon: IconName
   title: string
   subtitle: string
@@ -229,19 +233,15 @@ export function ChoiceCard({
   const Icon = ICONS[icon]
 
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      aria-label={title}
-      onClick={onPress}
-      className={`mb-3 w-full cursor-pointer rounded-2xl border-2 p-5 text-start transition active:opacity-80 ${FOCUS} ${
+    <label
+      className={`mb-3 block w-full cursor-pointer rounded-2xl border-2 p-5 text-start transition active:opacity-80 ${RADIO_FOCUS} ${
         selected
           ? "border-accent bg-accent-soft"
           : "border-line bg-surface hover:bg-surface-hover"
       }`}
     >
-      <div className="flex items-start justify-between">
+      <input type="radio" name={name} checked={selected} aria-label={title} onChange={onPress} className="sr-only" />
+      <span className="flex items-start justify-between">
         <span
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
             selected ? "bg-accent text-on-accent" : "bg-surface-muted text-ink-secondary"
@@ -250,7 +250,7 @@ export function ChoiceCard({
           <Icon size={20} strokeWidth={2} aria-hidden />
         </span>
         <RadioDot selected={selected} />
-      </div>
+      </span>
 
       <span className="mt-4 block text-[17px] font-semibold text-ink">{title}</span>
       <span className="mt-1 block text-[14px] leading-5 text-ink-secondary">{subtitle}</span>
@@ -262,7 +262,7 @@ export function ChoiceCard({
           ))}
         </span>
       ) : null}
-    </button>
+    </label>
   )
 }
 
@@ -276,27 +276,31 @@ export function Segmented<T extends string>({
   value: T
   onChange: (value: T) => void
 }) {
+  const name = useId()
+
   return (
     <div role="radiogroup" className="flex gap-1 rounded-xl bg-surface-muted p-1">
       {options.map((option) => {
         const selected = option.value === value
 
         return (
-          <button
+          <label
             key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            aria-label={option.label}
-            onClick={() => onChange(option.value)}
-            className={`flex h-10 flex-1 cursor-pointer items-center justify-center rounded-lg border px-1 transition active:opacity-70 ${FOCUS} ${
+            className={`flex h-10 flex-1 cursor-pointer items-center justify-center rounded-lg border px-1 transition active:opacity-70 ${RADIO_FOCUS} ${
               selected
                 ? "border-raised-border bg-raised text-accent-text"
                 : "text-ink-secondary hover:bg-track-hover"
             }`}
           >
+            <input
+              type="radio"
+              name={name}
+              checked={selected}
+              onChange={() => onChange(option.value)}
+              className="sr-only"
+            />
             <span className="truncate text-[13px] font-semibold">{option.label}</span>
-          </button>
+          </label>
         )
       })}
     </div>
@@ -422,11 +426,11 @@ function PreviewHalf({ tone }: { tone: "light" | "dark" }) {
   const p = getColors(tone)
 
   return (
-    <div className="h-full flex-1 px-1.5 py-2" style={{ backgroundColor: p.surface }}>
-      <div className="mb-1 h-1 w-4 rounded-full" style={{ backgroundColor: p.lineStrong }} />
-      <div className="mb-1 h-1 w-6 rounded-full" style={{ backgroundColor: p.line }} />
-      <div className="h-1 w-5 rounded-full" style={{ backgroundColor: p.accent }} />
-    </div>
+    <span className="block h-full flex-1 px-1.5 py-2" style={{ backgroundColor: p.surface }}>
+      <span className="mb-1 block h-1 w-4 rounded-full" style={{ backgroundColor: p.lineStrong }} />
+      <span className="mb-1 block h-1 w-6 rounded-full" style={{ backgroundColor: p.line }} />
+      <span className="block h-1 w-5 rounded-full" style={{ backgroundColor: p.accent }} />
+    </span>
   )
 }
 
@@ -435,21 +439,21 @@ export function ThemePreview({ scheme }: { scheme: "light" | "dark" | "system" }
   const dominant = scheme === "system" ? "light" : scheme
 
   return (
-    <div
-      className="h-16 w-full overflow-hidden rounded-xl border"
+    <span
+      className="block h-16 w-full overflow-hidden rounded-xl border"
       style={{ borderColor: getColors(dominant).lineStrong }}
     >
-      <div className="flex h-full flex-1">
+      <span className="flex h-full flex-1">
         {scheme === "system" ? (
           <>
             <PreviewHalf tone="light" />
-            <div className="w-px" style={{ backgroundColor: COLORS.light.inkDisabled }} />
+            <span className="w-px" style={{ backgroundColor: COLORS.light.inkDisabled }} />
             <PreviewHalf tone="dark" />
           </>
         ) : (
           <PreviewHalf tone={scheme} />
         )}
-      </div>
-    </div>
+      </span>
+    </span>
   )
 }

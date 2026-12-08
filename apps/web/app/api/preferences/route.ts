@@ -1,9 +1,31 @@
-import { NextRequest, NextResponse } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
-import { createUserPreferences, getUserPreferences, updateUserPreference } from "@repo/db"
+import {
+  createUserPreferences,
+  distanceUnit,
+  elevationUnit,
+  paceUnit,
+  speedUnit,
+  theme,
+  timeFormat,
+  updateUserPreference,
+  weightUnit,
+} from "@repo/db"
+import { z } from "@repo/validation"
 
-export async function GET(_req: NextRequest) {
+const preferencesPatchSchema = z.strictObject({
+  theme: z.enum(theme.enumValues),
+  distanceUnit: z.enum(distanceUnit.enumValues),
+  elevationUnit: z.enum(elevationUnit.enumValues),
+  paceUnit: z.enum(paceUnit.enumValues),
+  speedUnit: z.enum(speedUnit.enumValues),
+  weightUnit: z.enum(weightUnit.enumValues),
+  timeFormat: z.enum(timeFormat.enumValues),
+  onBoarded: z.boolean(),
+}).partial()
+
+export async function GET() {
   try {
     const session = await auth.api.getSession({ headers: await headers() })
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -22,22 +44,28 @@ export async function PATCH(req: NextRequest) {
     const session = await auth.api.getSession({ headers: await headers() })
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
-    const body = await req.json()
+    let body: unknown
+    try {
+      body = await req.json()
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err
+      return NextResponse.json({ error: "Request body must be valid JSON" }, { status: 400 })
+    }
 
-    // Merge so only the provided fields change.
-    const current = await getUserPreferences(session.user.id)
-    if (!current) {
+    const patch = preferencesPatchSchema.safeParse(body)
+    if (!patch.success) {
+      return NextResponse.json(
+        { error: "Invalid preferences", detailedError: patch.error.issues },
+        { status: 400 }
+      )
+    }
+
+    const updated = await updateUserPreference(session.user.id, patch.data)
+    if (!updated) {
       return NextResponse.json({ error: "Preferences not found" }, { status: 404 })
     }
 
-    const updated = await updateUserPreference(session.user.id, {
-      ...current,
-      ...body,
-      userId: session.user.id,   // the client cannot change the owner
-      updatedAt: new Date(),
-    })
-
-    return NextResponse.json(updated[0] ?? updated)
+    return NextResponse.json(updated)
   } catch (err) {
     console.error("[PATCH /api/preferences]", err)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

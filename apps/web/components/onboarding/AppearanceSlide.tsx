@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useId, useMemo } from "react"
 import { ICONS, type IconName } from "./icons"
 import {
   PrimaryButton,
@@ -27,6 +27,7 @@ const THEMES: { value: OnboardingPrefs["theme"]; icon: IconName }[] = [
 // card repaints this flow through the same scheme context, so there is no
 // separate preview mode to fall out of sync.
 export default function AppearanceSlide({ prefs, onChange, onNext }: Props) {
+  const themeGroup = useId()
   const Clock = ICONS["time-outline"]
 
   // Captured once so the sample clock does not re-render on every tick.
@@ -63,19 +64,22 @@ export default function AppearanceSlide({ prefs, onChange, onNext }: Props) {
           const Icon = ICONS[option.icon]
 
           return (
-            <button
+            <label
               key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              aria-label={THEME_LABELS[option.value]}
-              onClick={() => onChange("theme", option.value)}
-              className={`min-w-0 flex-1 cursor-pointer rounded-2xl border-2 p-2.5 transition active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              className={`min-w-0 flex-1 cursor-pointer rounded-2xl border-2 p-2.5 transition active:opacity-80 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${
                 selected
                   ? "border-accent bg-accent-soft"
                   : "border-line bg-surface hover:bg-surface-hover"
               }`}
             >
+              <input
+                type="radio"
+                name={themeGroup}
+                checked={selected}
+                aria-label={THEME_LABELS[option.value]}
+                onChange={() => onChange("theme", option.value)}
+                className="sr-only"
+              />
               <ThemePreview scheme={option.value} />
 
               <span className="mt-2.5 flex items-center gap-1.5">
@@ -93,7 +97,7 @@ export default function AppearanceSlide({ prefs, onChange, onNext }: Props) {
                   {THEME_LABELS[option.value]}
                 </span>
               </span>
-            </button>
+            </label>
           )
         })}
       </div>

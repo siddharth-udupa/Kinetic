@@ -1,10 +1,11 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useState, type FormEvent, type Ref } from "react"
 import { ICONS } from "./icons"
 import { Banner, PrimaryButton, SlideHeading, SlideShell } from "./primitives"
 
 type Props = {
+  formRef: Ref<HTMLFormElement>
   username: string
   onChange: (value: string) => void
   onSave: (username: string) => Promise<string | null>
@@ -29,7 +30,7 @@ function getValidationMessage(value: string): string | null {
   return null
 }
 
-export default function UsernameSlide({ username, onChange, onSave, onNext, isSaving }: Props) {
+export default function UsernameSlide({ formRef, username, onChange, onSave, onNext, isSaving }: Props) {
   const [apiError, setApiError] = useState<string | null>(null)
   const CheckCircle = ICONS["checkmark-circle"]
   const Lock = ICONS["lock-closed-outline"]
@@ -39,7 +40,7 @@ export default function UsernameSlide({ username, onChange, onSave, onNext, isSa
   const isValid = normalized.length >= MIN_LENGTH && !validationMsg
 
   async function handleContinue() {
-    if (!isValid) return
+    if (!isValid || isSaving) return
     setApiError(null)
     const err = await onSave(normalized)
     if (err) {
@@ -109,6 +110,7 @@ export default function UsernameSlide({ username, onChange, onSave, onNext, isSa
       </div>
 
       <form
+        ref={formRef}
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault()
           void handleContinue()
@@ -127,6 +129,7 @@ export default function UsernameSlide({ username, onChange, onSave, onNext, isSa
             className="min-w-0 flex-1 bg-transparent text-[16px] font-medium text-ink outline-none placeholder-ink-muted"
             placeholder="your_username"
             value={normalized}
+            readOnly={isSaving}
             onChange={(event) => handleChange(event.target.value)}
             autoCapitalize="none"
             autoCorrect="off"

@@ -4,6 +4,7 @@ import type { InputHTMLAttributes, ReactNode } from "react"
 import { useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { signIn, signUp } from "@/lib/auth-client"
+import { getAuthDestination } from "@/lib/auth-destination"
 import { ICONS, type IconName } from "@/components/onboarding/icons"
 import { Banner, IconBadge, PrimaryButton, Segmented } from "@/components/onboarding/primitives"
 import { useTheme } from "@/hooks/useTheme"
@@ -114,6 +115,8 @@ function Field({ id, label, icon, trailing, className, ...inputProps }: FieldPro
 export default function AuthScreen() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const destination = getAuthDestination(searchParams.get("callbackUrl"))
+  const onboardingUrl = `/onboarding?${new URLSearchParams({ callbackUrl: destination })}`
   const { vars } = useTheme()
 
   const [mode, setMode] = useState<Mode>("signin")
@@ -163,7 +166,7 @@ export default function AuthScreen() {
         return
       }
 
-      router.push(searchParams.get("callbackUrl") ?? "/dashboard")
+      router.replace(onboardingUrl)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.")
     } finally {
@@ -180,7 +183,7 @@ export default function AuthScreen() {
     try {
       const { error: oauthError } = await signIn.social({
         provider: "google",
-        callbackURL: searchParams.get("callbackUrl") ?? "/dashboard",
+        callbackURL: onboardingUrl,
       })
       // No error means the browser is already navigating to Google, so the button
       // stays busy instead of flashing back to idle.

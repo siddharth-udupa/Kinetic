@@ -1,5 +1,6 @@
 "use client"
 
+import { useId } from "react"
 import { ICONS } from "./icons"
 import { ChoiceCard, PrimaryButton, SlideHeading, SlideShell } from "./primitives"
 import { SYSTEMS, type OnboardingPrefs, type UnitSystem } from "@repo/units"
@@ -12,6 +13,7 @@ type Props = {
 
 /** One decision, not five: a system choice settles all of them at once. */
 export default function UnitsSystemSlide({ prefs, onChange, onNext }: Props) {
+  const groupName = useId()
   const system: UnitSystem = prefs.distanceUnit === "imperial" ? "imperial" : "metric"
   const Info = ICONS["information-circle-outline"]
 
@@ -30,6 +32,7 @@ export default function UnitsSystemSlide({ prefs, onChange, onNext }: Props) {
         {SYSTEMS.map((option) => (
           <ChoiceCard
             key={option.value}
+            name={groupName}
             icon={option.icon}
             title={option.label}
             subtitle={option.summary}

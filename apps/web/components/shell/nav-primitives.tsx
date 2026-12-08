@@ -3,7 +3,6 @@
 import Link from "next/link"
 import { type ReactNode, useState } from "react"
 import { ChevronRight, UserRound } from "lucide-react"
-import { useTheme } from "@/hooks/useTheme"
 
 /** Keyboard focus ring, shared by every nav control. */
 export const FOCUS =
@@ -87,19 +86,8 @@ export function NavPanel({
   children: ReactNode
   className?: string
 }) {
-  const { isDark } = useTheme()
-
   return (
-    <div
-      className={`overflow-hidden rounded-2xl border border-line bg-surface ${className}`}
-      style={{
-        // Light lifts the panel with a shadow. Dark has no luminance gap for one
-        // to exploit, so it leans on the border and a deeper drop.
-        boxShadow: isDark
-          ? "0 18px 40px -22px rgba(0, 0, 0, 0.85)"
-          : "0 18px 40px -24px rgba(15, 23, 42, 0.28)",
-      }}
-    >
+    <div className={`overflow-hidden rounded-2xl border border-line bg-surface shadow-card ${className}`}>
       {children}
     </div>
   )

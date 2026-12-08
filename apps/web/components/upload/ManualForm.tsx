@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
-import { ActivityTypes } from "@repo/types"
+import type { ActivityTypes } from "@repo/types"
 import { FOCUS } from "@/components/shell/nav-primitives"
+import { formatUploadError } from "./formatUploadError"
 
 const SPORTS: ActivityTypes[] = [
   "run", "ride", "swim", "walk", "hike"
@@ -25,20 +26,20 @@ const LABEL = "text-xs font-medium text-ink"
 export default function ManualForm() {
   const router = useRouter()
 
-  const nowLocal = new Date()
-  nowLocal.setMinutes(nowLocal.getMinutes() - nowLocal.getTimezoneOffset())
-  const defaultDateTime = nowLocal.toISOString().slice(0, 16)
-
-  const [data, setData] = useState({
-    distance: 0,
-    duration: { hr: 0, min: 30, sec: 0 },
-    elevationGain: 0,
-    elevationLoss: 0,
-    type: "run" as ActivityTypes,
-    startTime: defaultDateTime,
-    endTime: "",
-    title: "",
-    description: "",
+  const [data, setData] = useState(() => {
+    const now = new Date()
+    const localTime = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+    return {
+      distance: 0,
+      duration: { hr: 0, min: 30, sec: 0 },
+      elevationGain: 0,
+      elevationLoss: 0,
+      type: "run" as ActivityTypes,
+      startTime: localTime.toISOString().slice(0, 16),
+      endTime: "",
+      title: "",
+      description: "",
+    }
   })
 
   const [metaData, setMetaData] = useState<{
@@ -52,6 +53,7 @@ export default function ManualForm() {
   })
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const saveLocked = useRef(false)
   const [feedback, setFeedback] = useState<{
     type: "success" | "error"
     message: string
@@ -63,6 +65,8 @@ export default function ManualForm() {
     (data.duration.hr || 0) * 3600 + (data.duration.min || 0) * 60 + (data.duration.sec || 0) > 0
 
   const isFormValid = isTitleValid && isDistanceValid && isDurationValid
+  const isSaved = feedback?.type === "success"
+  const canSubmit = isFormValid && !isSubmitting && !isSaved
 
   const updateField = (field: string, value: unknown) =>
     setData(prev => ({ ...prev, [field]: value }))
@@ -73,47 +77,9 @@ export default function ManualForm() {
   const updateDuration = (key: "hr" | "min" | "sec", value: number) =>
     setData(prev => ({ ...prev, duration: { ...prev.duration, [key]: value } }))
 
-  const formatErrorMessage = (resData: any): string => {
-    if (!resData) return "An unexpected error occurred while saving."
-
-    if (resData.detailedError) {
-      const errs = resData.detailedError
-      if (typeof errs === "string") return errs
-
-      if (Array.isArray(errs)) {
-        const messages = errs.map((e: any) => {
-          const fieldName =
-            Array.isArray(e.path) && e.path.length > 0
-              ? e.path
-                  .map((p: any) => String(p).charAt(0).toUpperCase() + String(p).slice(1))
-                  .join(" > ")
-              : ""
-
-          let msg = e.message || "Invalid value"
-          if (e.code === "too_small") {
-            msg = e.minimum ? `must be at least ${e.minimum} character(s)` : "is required"
-          } else if (e.code === "too_big") {
-            msg = `must be at most ${e.maximum} character(s)`
-          } else if (e.code === "invalid_type") {
-            msg = "is invalid"
-          }
-
-          return fieldName ? `${fieldName} ${msg}` : msg
-        })
-        return messages.join(". ")
-      }
-    }
-
-    if (resData.error) {
-      if (typeof resData.error === "string") return resData.error
-      return "Validation failed on the server."
-    }
-
-    return "Failed to save activity."
-  }
-
   const submitHandler = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (saveLocked.current) return
 
     if (!isFormValid) {
       setFeedback({
@@ -123,8 +89,20 @@ export default function ManualForm() {
       return
     }
 
+    const startTime = data.startTime ? new Date(data.startTime) : undefined
+    const endTime = data.endTime ? new Date(data.endTime) : undefined
+    if (
+      (startTime && !Number.isFinite(startTime.getTime())) ||
+      (endTime && !Number.isFinite(endTime.getTime()))
+    ) {
+      setFeedback({ type: "error", message: "Enter a valid start and end time." })
+      return
+    }
+
+    saveLocked.current = true
     setIsSubmitting(true)
     setFeedback(null)
+    let saved = false
 
     try {
       const res = await fetch("/api/activities", {
@@ -136,6 +114,8 @@ export default function ManualForm() {
           source: "manual",
           data: {
             ...data,
+            startTime: startTime?.toISOString(),
+            endTime: endTime?.toISOString(),
             metaData,
           },
         })
@@ -144,28 +124,29 @@ export default function ManualForm() {
       const resData = await res.json().catch(() => null)
 
       if (res.ok) {
+        saved = true
         setFeedback({
           type: "success",
           message: "Activity saved successfully! Redirecting to dashboard..."
         })
-        setTimeout(() => {
-          router.push("/dashboard")
-        }, 1200)
       } else {
         setFeedback({
           type: "error",
-          message: formatErrorMessage(resData)
+          message: formatUploadError(resData, "Failed to save activity.")
         })
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error(err)
       setFeedback({
         type: "error",
         message: "Network error occurred. Please check your connection to the server."
       })
     } finally {
+      if (!saved) saveLocked.current = false
       setIsSubmitting(false)
     }
+
+    if (saved) router.replace("/dashboard")
   }
 
   return (
@@ -185,7 +166,7 @@ export default function ManualForm() {
           ) : (
             <AlertCircle className="w-5 h-5 text-danger shrink-0 mt-0.5" />
           )}
-          <span>{feedback.message}</span>
+          <span className="whitespace-pre-line">{feedback.message}</span>
         </div>
       )}
 
@@ -413,9 +394,9 @@ export default function ManualForm() {
         <div className="pt-6 flex flex-wrap items-center gap-4">
           <button
             type="submit"
-            disabled={!isFormValid || isSubmitting}
+            disabled={!canSubmit}
             className={`h-11 px-6 text-sm font-semibold rounded-xl transition-all duration-150 flex items-center gap-2 ${FOCUS} ${
-              isFormValid && !isSubmitting
+              canSubmit
                 ? "bg-accent text-on-accent hover:brightness-90 active:scale-[0.97] cursor-pointer shadow-xs"
                 : "bg-disabled text-ink-disabled cursor-not-allowed select-none opacity-80"
             }`}
@@ -426,7 +407,7 @@ export default function ManualForm() {
                 <span>Saving...</span>
               </>
             ) : (
-              <span>Save Activity</span>
+              <span>{isSaved ? "Saved" : "Save Activity"}</span>
             )}
           </button>
 

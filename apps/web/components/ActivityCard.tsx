@@ -2,6 +2,7 @@
 
 import type { ActivityCardType, PreferencesType } from "@repo/types";
 import {
+	distanceUnitLabel,
 	formatDateAndTime,
 	formatDurationShort,
 	formatPace,
@@ -16,10 +17,8 @@ import {
 	Footprints,
 	Gauge,
 	MapPin,
-	MessageSquare,
 	Mountain,
 	Route,
-	ThumbsUp,
 	Timer,
 	User,
 	Waves,
@@ -106,8 +105,6 @@ export default function ActivityCard({
 		activities.distance,
 		userPreferences?.distanceUnit,
 	);
-	const distanceUnitLabel =
-		userPreferences?.distanceUnit === "imperial" ? "mi" : "km";
 	const durationStr = formatDurationShort(activities.duration);
 
 	let elevation = { label: "Elev gain", value: activities.elevationGain };
@@ -146,7 +143,7 @@ export default function ActivityCard({
 	const stats = [
 		{
 			label: "Distance",
-			value: `${distanceVal} ${distanceUnitLabel}`,
+			value: `${distanceVal} ${distanceUnitLabel(userPreferences?.distanceUnit)}`,
 			icon: Route,
 		},
 		{
@@ -268,7 +265,7 @@ export default function ActivityCard({
 				<Link
 					ref={mapContainerRef}
 					href={`/activities/${activities.activityId}`}
-					className="relative mx-3 block h-56 w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-line bg-surface-muted sm:mx-5 sm:h-64 sm:w-[calc(100%-2.5rem)]"
+					className="relative mx-3 mb-3 block h-56 w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-line bg-surface-muted sm:mx-5 sm:mb-5 sm:h-64 sm:w-[calc(100%-2.5rem)]"
 					aria-label="Open activity map"
 				>
 					{isVisible ? (
@@ -289,28 +286,6 @@ export default function ActivityCard({
 				</Link>
 			) : null}
 
-			<footer className="mt-3.5 flex items-center justify-between gap-3 border-t border-line-muted px-4 py-3 sm:mt-4 sm:px-5">
-				<p className="hidden min-w-0 truncate text-xs font-medium text-ink-muted sm:block">
-					Enjoyed this activity?
-				</p>
-				<div className="ml-auto flex items-center gap-2">
-					<button
-						type="button"
-						className="flex h-10 items-center gap-2 rounded-xl border border-line-strong bg-surface-muted-hover px-3.5 text-sm font-semibold text-ink transition-all hover:border-accent/30 hover:bg-accent-soft hover:text-accent-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98]"
-						aria-label="Give kudos"
-					>
-						<ThumbsUp className="size-4.5" aria-hidden="true" />
-						<span className="hidden sm:inline">Give kudos</span>
-					</button>
-					<button
-						type="button"
-						className="flex size-10 items-center justify-center rounded-xl border border-line-strong bg-surface-muted-hover text-ink-secondary transition-all hover:border-accent/30 hover:bg-accent-soft hover:text-accent-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98]"
-						aria-label="View comments"
-					>
-						<MessageSquare className="size-4.5" aria-hidden="true" />
-					</button>
-				</div>
-			</footer>
 		</article>
 	);
 }

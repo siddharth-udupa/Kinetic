@@ -3,9 +3,9 @@ import {
   getActivitiesByUser,
   type activitiesInsertType,
 } from "@repo/db"
-import { NextRequest, NextResponse } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
-import { ZodError } from "@repo/validation"
+import { z, ZodError } from "@repo/validation"
 import { headers } from "next/headers"
 import {
   normalizeMobileActivity,
@@ -15,6 +15,13 @@ import {
   type NormalizedActivityData,
 } from "@/lib/normalization"
 
+const MAX_PAGE_SIZE = 100
+const integerParam = z.string().regex(/^\d+$/).transform(Number)
+const paginationSchema = z.object({
+  page: integerParam.pipe(z.int().nonnegative()),
+  limit: integerParam.pipe(z.int().min(1).max(MAX_PAGE_SIZE)),
+}).refine(({ page, limit }) => Number.isSafeInteger(page * limit))
+
 export async function GET(req: NextRequest) {
   try {
     const session = await auth.api.getSession({
@@ -23,15 +30,19 @@ export async function GET(req: NextRequest) {
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
     const { searchParams } = req.nextUrl
-    const userId: string | null = searchParams.get("userId")
-    if (!userId) {
-      return NextResponse.json({ error: "Missing userId" }, { status: 400 })
+    const pagination = paginationSchema.safeParse({
+      page: searchParams.get("page") ?? "0",
+      limit: searchParams.get("limit") ?? "5",
+    })
+    if (!pagination.success) {
+      return NextResponse.json(
+        { error: `Expected a nonnegative page and an integer limit from 1 to ${MAX_PAGE_SIZE}` },
+        { status: 400 }
+      )
     }
 
-    const page = Number(searchParams.get("page") ?? 0)
-    const limit = Number(searchParams.get("limit") ?? 5)
-    const offset = page * limit
-    const data = await getActivitiesByUser(userId, limit, offset)
+    const { page, limit } = pagination.data
+    const data = await getActivitiesByUser(session.user.id, limit, page * limit)
     return NextResponse.json(data)
   } catch (err) {
     console.error(err)
@@ -42,6 +53,34 @@ export async function GET(req: NextRequest) {
 /** Sources the client may post an activity from. */
 const ACTIVITY_SOURCES = ["mobile", "gpx", "manual"] as const
 type ActivitySource = (typeof ACTIVITY_SOURCES)[number]
+const MAX_ACTIVITY_BODY_BYTES = 12_000_000
+
+/** Returns null if the body exceeds the limit, including streamed uploads. */
+async function readActivityBody(req: NextRequest): Promise<string | null> {
+  if (Number(req.headers.get("content-length")) > MAX_ACTIVITY_BODY_BYTES) return null
+  if (!req.body) return ""
+
+  const reader = req.body.getReader()
+  const decoder = new TextDecoder()
+  let bytesRead = 0
+  let text = ""
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) return text + decoder.decode()
+
+      bytesRead += value.byteLength
+      if (bytesRead > MAX_ACTIVITY_BODY_BYTES) {
+        void reader.cancel().catch(() => {})
+        return null
+      }
+      text += decoder.decode(value, { stream: true })
+    }
+  } finally {
+    reader.releaseLock()
+  }
+}
 
 function isActivitySource(value: unknown): value is ActivitySource {
   return (
@@ -83,9 +122,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    // GPX posts carry a 10 MB XML string, so cap the body before reading it.
-    const contentLength = Number(req.headers.get("content-length") ?? 0)
-    if (Number.isFinite(contentLength) && contentLength > 12_000_000) {
+    const rawBody = await readActivityBody(req)
+    if (rawBody === null) {
       return NextResponse.json(
         { error: "Request body is too large (max 12 MB)" },
         { status: 413 }
@@ -96,8 +134,9 @@ export async function POST(req: NextRequest) {
 
     let body: unknown
     try {
-      body = await req.json()
-    } catch {
+      body = JSON.parse(rawBody)
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err
       return NextResponse.json(
         { error: "Request body must be valid JSON" },
         { status: 400 }

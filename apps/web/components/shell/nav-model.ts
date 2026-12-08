@@ -1,6 +1,5 @@
 import {
   Activity,
-  Compass,
   FileUp,
   MapPin,
   PenSquare,
@@ -32,16 +31,10 @@ export const NAV_GROUPS: NavGroup[] = [
     matches: ["/dashboard", "/activities"],
     children: [
       {
-        label: "Activity feed",
-        href: "/dashboard",
-        detail: "Latest from your athletes",
-        icon: Activity,
-      },
-      {
         label: "My activities",
-        href: "/activities",
+        href: "/dashboard",
         detail: "Everything you have logged",
-        icon: Compass,
+        icon: Activity,
       },
       {
         label: "Routes & segments",

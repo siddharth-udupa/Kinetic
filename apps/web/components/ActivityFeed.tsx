@@ -12,10 +12,9 @@ const PAGE_SIZE = 5
 /** Below this scroll offset the back-to-top control is noise. */
 const BACK_TO_TOP_AFTER = 480
 
-export default function ActivityFeed({ initialActivities, userPreferences, userId, userName, userImage }: {
+export default function ActivityFeed({ initialActivities, userPreferences, userName, userImage }: {
   initialActivities: ActivityCardType[],
   userPreferences: PreferencesType,
-  userId: string,
   userName: string,
   userImage?: string | null
 }) {
@@ -41,7 +40,7 @@ export default function ActivityFeed({ initialActivities, userPreferences, userI
     setFailed(false)
 
     try {
-      const res = await fetch(`/api/activities?userId=${userId}&page=${page}&limit=${PAGE_SIZE}`)
+      const res = await fetch(`/api/activities?page=${page}&limit=${PAGE_SIZE}`)
       if (!res.ok) throw new Error(`Activities request failed (${res.status})`)
 
       const data: ActivityCardType[] = await res.json()
@@ -61,21 +60,17 @@ export default function ActivityFeed({ initialActivities, userPreferences, userI
       loadingRef.current = false
       setLoading(false)
     }
-  }, [userId, page])
+  }, [page])
 
 
   useEffect(() => {
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting && hasMore && !loading && !failed) {
-        fetchMore()
-      }
-    },
-      { threshold: 0.1 }  // trigger when div is 10% visible
-    )
+    const sentinel = sentinelRef.current
+    if (!sentinel || !hasMore || loading || failed) return
 
-    if (sentinelRef.current) {
-      observer.observe(sentinelRef.current)
-    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) void fetchMore()
+    }, { threshold: 0.1 })
+    observer.observe(sentinel)
 
     return () => observer.disconnect()
   }, [fetchMore, hasMore, loading, failed])
@@ -97,34 +92,6 @@ export default function ActivityFeed({ initialActivities, userPreferences, userI
 
 
   if (activities.length === 0) {
-    if (hasMore) {
-      return (
-        <div className="mx-auto my-4 w-[calc(100%-1.5rem)] max-w-xl sm:my-5 sm:w-[calc(100%-2.5rem)]">
-          <div className="flex h-80 items-center justify-center rounded-2xl border border-line bg-surface-muted/70">
-            <div className="flex flex-col items-center gap-3" role="status" aria-live="polite">
-              <div className="size-7 animate-spin rounded-full border-2 border-line border-t-accent" />
-              <span className="text-xs font-semibold text-ink-muted">Loading activities</span>
-            </div>
-          </div>
-        </div>
-      )
-    }
-
-    if (failed) {
-      return (
-        <div className="mx-auto my-4 w-[calc(100%-1.5rem)] max-w-xl rounded-2xl border border-line bg-surface px-6 py-12 text-center sm:my-5 sm:w-[calc(100%-2.5rem)]">
-          <p className="text-sm font-semibold text-ink">Couldn&apos;t load activities</p>
-          <button
-            type="button"
-            onClick={fetchMore}
-            className="mt-4 rounded-xl border border-line-strong bg-surface-muted px-4 py-2 text-sm font-semibold text-ink transition hover:bg-surface-muted-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Try again
-          </button>
-        </div>
-      )
-    }
-
     return (
       <div className="mx-auto my-4 w-[calc(100%-1.5rem)] max-w-xl rounded-2xl border border-line bg-surface px-6 py-12 text-center sm:my-5 sm:w-[calc(100%-2.5rem)]">
         <p className="text-base font-bold text-ink">No activities yet</p>

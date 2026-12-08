@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useMemo } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
@@ -253,8 +253,7 @@ export default function MapClient({
   onPickLocation,
 }: MapClientProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<maplibregl.Map | null>(null)
-  /* Effects must key off the live map instance, not just `mapRef`: React can
+  /* Effects must key off the live map instance: React can
      mount, discard and re-create the map (Strict Mode does exactly this), and a
      camera or layer applied to the discarded instance would never be repeated. */
   const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null)
@@ -381,14 +380,39 @@ export default function MapClient({
     providerMaxZoom,
   )
 
-  useEffect(() => {
-    if (!mapContainerRef.current) return
+  const drawRoutes = useCallback((map: maplibregl.Map) => {
+    syncRouteLayer(map, routeGeoJSON, colors.accent, colors.onAccent, showRouteArrows)
 
+    if (!hasRoutes) {
+      fittedRoutesRef.current = null
+      return
+    }
+    if (!cameraBounds || fittedRoutesRef.current === routesKey) return
+
+    map.fitBounds(cameraBounds, {
+      padding: 40,
+      maxZoom: Math.min(16, providerMaxZoom),
+      animate: false,
+    })
+    fittedRoutesRef.current = routesKey
+  }, [routeGeoJSON, cameraBounds, routesKey, hasRoutes, colors.accent,
+    colors.onAccent, showRouteArrows, providerMaxZoom])
+
+  const drawUserLocation = useCallback((map: maplibregl.Map) => {
+    syncUserLocationLayer(map, userLocation ?? null, colors.accent, colors.onAccent)
+  }, [userLocation, colors.accent, colors.onAccent])
+
+  const restoreOverlays = useEffectEvent((map: maplibregl.Map) => {
+    drawRoutes(map)
+    drawUserLocation(map)
+  })
+
+  const mountMap = useEffectEvent((container: HTMLDivElement, staticMap: boolean) => {
     const initialStyle = getMapLibreStyle(currentProviderId) as maplibregl.StyleSpecification
     const { minZoom, maxZoom } = getTileProviderZoomLimits(currentProviderId)
 
     const map = new maplibregl.Map({
-      container: mapContainerRef.current,
+      container,
       style: initialStyle,
       center: defaultCenter,
       zoom: defaultZoom,
@@ -396,16 +420,18 @@ export default function MapClient({
       // overzooming past the last tile the provider can serve.
       minZoom,
       maxZoom,
-      interactive: !isStatic,
-      attributionControl: !isStatic ? undefined : false,
+      interactive: !staticMap,
+      attributionControl: !staticMap ? undefined : false,
     })
 
+    // Register once, before any provider swaps. A style diff can emit
+    // 'style.load' synchronously inside setStyle.
     const handleStyleLoad = () => {
       styleReadyRef.current = map
+      restoreOverlays(map)
     }
     map.on('style.load', handleStyleLoad)
 
-    mapRef.current = map
     appliedProviderRef.current = currentProviderId
     fittedRoutesRef.current = null
     setMapInstance(map)
@@ -414,83 +440,20 @@ export default function MapClient({
       map.off('style.load', handleStyleLoad)
       if (styleReadyRef.current === map) styleReadyRef.current = null
       map.remove()
-      mapRef.current = null
     }
+  })
+
+  useEffect(() => {
+    if (mapContainerRef.current) return mountMap(mapContainerRef.current, isStatic)
   }, [isStatic])
 
-  /* Draws the loops once the map is ready, and again whenever a new response
-     replaces the old one or the visitor highlights another option. Kept out of
-     the map-building effect so a new route does not recreate the map and reset
-     the camera. */
   useEffect(() => {
-    const map = mapInstance
-    if (!map) return
+    if (mapInstance && styleReadyRef.current === mapInstance) drawRoutes(mapInstance)
+  }, [mapInstance, drawRoutes])
 
-    const drawRoutes = () => {
-      syncRouteLayer(
-        map,
-        routeGeoJSON,
-        colors.accent,
-        colors.onAccent,
-        showRouteArrows,
-      )
-
-      if (!hasRoutes) {
-        fittedRoutesRef.current = null
-        return
-      }
-
-      if (!cameraBounds || fittedRoutesRef.current === routesKey) return
-
-      map.fitBounds(cameraBounds, {
-        padding: 40,
-        maxZoom: Math.min(16, providerMaxZoom),
-        animate: false,
-      })
-      fittedRoutesRef.current = routesKey
-    }
-
-    if (styleReadyRef.current === map || map.isStyleLoaded()) {
-      drawRoutes()
-    } else {
-      map.once('style.load', drawRoutes)
-    }
-
-    return () => {
-      map.off('style.load', drawRoutes)
-    }
-  }, [
-    mapInstance,
-    routeGeoJSON,
-    cameraBounds,
-    routesKey,
-    hasRoutes,
-    colors.accent,
-    colors.onAccent,
-    showRouteArrows,
-    providerMaxZoom,
-  ])
-
-  /* The fix arrives after the permission prompt, so the dot is painted on a
-     later render too and re-applied after a tile-provider style swap. */
   useEffect(() => {
-    const map = mapInstance
-    if (!map) return
-
-    const drawUserLocation = () => {
-      syncUserLocationLayer(map, userLocation ?? null, colors.accent, colors.onAccent)
-    }
-
-    if (styleReadyRef.current === map || map.isStyleLoaded()) {
-      drawUserLocation()
-    } else {
-      map.once('style.load', drawUserLocation)
-    }
-
-    return () => {
-      map.off('style.load', drawUserLocation)
-    }
-  }, [mapInstance, userLocation, colors.accent, colors.onAccent])
+    if (mapInstance && styleReadyRef.current === mapInstance) drawUserLocation(mapInstance)
+  }, [mapInstance, drawUserLocation])
 
   /* Picking a start point: while the crosshair is armed, the next click on the
      map is the visitor's correction. The handler is only attached in that mode,
@@ -561,15 +524,6 @@ export default function MapClient({
     }
   }, [mapInstance, userLocation, hasRoutes, providerMaxZoom])
 
-  /* Repaints the routes on a theme switch. Not a dep of the map-building effect
-     above: that would tear down and re-create the map, losing the camera. */
-  useEffect(() => {
-    const map = mapInstance
-    if (!map?.getLayer('routesLine')) return
-
-    map.setPaintProperty('routesLine', 'line-color', colors.accent)
-  }, [mapInstance, colors.accent])
-
   /* Applies provider/theme changes to the live map without recreating it. A
      light <-> dark swap shares the same tiles and layer ids, so it only updates
      paint properties and the style's colour transitions fade between them. */
@@ -594,7 +548,7 @@ export default function MapClient({
       getTileProviderScheme(previous) !== undefined &&
       getTileProviderScheme(currentProviderId) !== undefined
 
-    if (isPaletteSwap) {
+    if (isPaletteSwap && styleReadyRef.current === map) {
       applyMapLibrePaint(map, currentProviderId)
       return
     }
@@ -602,19 +556,7 @@ export default function MapClient({
     const newStyle = getMapLibreStyle(currentProviderId) as maplibregl.StyleSpecification
     styleReadyRef.current = null
     map.setStyle(newStyle)
-
-    map.once('style.load', () => {
-      styleReadyRef.current = map
-      syncRouteLayer(
-        map,
-        routeGeoJSON,
-        colors.accent,
-        colors.onAccent,
-        showRouteArrows,
-      )
-      syncUserLocationLayer(map, userLocation ?? null, colors.accent, colors.onAccent)
-    })
-  }, [currentProviderId, mapInstance, routeGeoJSON, colors, showRouteArrows, userLocation])
+  }, [currentProviderId, mapInstance])
 
   return (
     <div className={`relative w-full h-full min-h-full ${isStatic ? 'static-map-container' : ''}`}>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link"
 import {
   AlertCircle,
@@ -153,6 +153,7 @@ export default function RoutePlanner({
 
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const hasFocusedRef = useRef(false)
+  const pendingRequest = useRef<AbortController | null>(null)
 
   const [status, setStatus] = useState<
     "idle" | "locating" | "loading" | "success" | "error"
@@ -183,13 +184,15 @@ export default function RoutePlanner({
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [onClose])
 
+  useLayoutEffect(() => () => pendingRequest.current?.abort(), [])
+
   function randomizeSeed() {
     setSeed(String(Math.floor(Math.random() * (MAX_SEED + 1))))
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (status === "loading" || status === "locating") return
+    if (pendingRequest.current) return
 
     const trimmedSeed = seed.trim()
     const seedValue =
@@ -211,49 +214,55 @@ export default function RoutePlanner({
       return
     }
 
-    /* The loop is anchored to the athlete, so a request without a fix waits
-       for the permission prompt instead of falling back to a fixed city. */
-    let origin = userLocation
-
-    if (!origin) {
-      setStatus("locating")
-      setError(null)
-      origin = await onRequestLocation()
-
-      if (!origin) {
-        setStatus("error")
-        setResult(null)
-        onRouteChange?.(null)
-        setError({
-          message:
-            "Location access is required to build a loop. Allow this site to use your precise location, then try again.",
-          needsSignIn: false,
-          needsLocation: true,
-        })
-        return
-      }
-    }
-
-    const payload: LoopRequest = {
-      origin: { lat: origin.lat, lon: origin.lng },
-      distanceMeters: distanceKm * 1_000,
-      profile,
-      ...(seedValue === undefined ? {} : { seed: seedValue }),
-    }
-
-    setStatus("loading")
-    setResult(null)
-    setError(null)
-    onRouteChange?.(null)
+    const request = new AbortController()
+    pendingRequest.current = request
 
     try {
+      /* The loop is anchored to the athlete, so a request without a fix waits
+         for the permission prompt instead of falling back to a fixed city. */
+      let origin = userLocation
+
+      if (!origin) {
+        setStatus("locating")
+        setError(null)
+        origin = await onRequestLocation()
+        if (request.signal.aborted) return
+
+        if (!origin) {
+          setStatus("error")
+          setResult(null)
+          onRouteChange?.(null)
+          setError({
+            message:
+              "Location access is required to build a loop. Allow this site to use your precise location, then try again.",
+            needsSignIn: false,
+            needsLocation: true,
+          })
+          return
+        }
+      }
+
+      const payload: LoopRequest = {
+        origin: { lat: origin.lat, lon: origin.lng },
+        distanceMeters: distanceKm * 1_000,
+        profile,
+        ...(seedValue === undefined ? {} : { seed: seedValue }),
+      }
+
+      setStatus("loading")
+      setResult(null)
+      setError(null)
+      onRouteChange?.(null)
+
       const response = await fetch("/api/routes/loop", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
+        signal: request.signal,
       })
 
       const body: unknown = await response.json().catch(() => null)
+      if (request.signal.aborted) return
 
       if (!response.ok) {
         setStatus("error")
@@ -270,12 +279,15 @@ export default function RoutePlanner({
       setStatus("success")
       onRouteChange?.(route)
     } catch {
+      if (request.signal.aborted) return
       setStatus("error")
       setError({
         message:
           "Could not reach the route engine. Check that it is running, then try again.",
         needsSignIn: false,
       })
+    } finally {
+      pendingRequest.current = null
     }
   }
 

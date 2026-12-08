@@ -23,9 +23,9 @@ pnpm --filter web exec tsc --noEmit       # typecheck web
 pnpm --filter mobile exec tsc --noEmit    # typecheck mobile
 ```
 
-- `pnpm lint` runs biome **lint only** (no format pass; 2-space, no trailing
-  semicolons, double quotes). There is also an unused `eslint.config.mjs` in
-  `apps/web` — biome is the gate, not eslint.
+- `pnpm lint` runs Biome **lint only** (no format pass, 2-space indentation,
+  no trailing semicolons, double quotes). `pnpm --filter web lint` runs the same
+  linter for the web app.
 - There is no test suite (`pnpm test` exits 1). Do not demand new tests for a
   review, but flag any changed logic that clearly warrants one.
 

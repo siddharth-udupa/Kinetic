@@ -10,7 +10,6 @@ import {
   LogOut,
   Menu,
   Plus,
-  Search,
   Settings,
   User,
   X,
@@ -30,7 +29,7 @@ import {
 import { CREATE_ACTIONS, NAV_GROUPS, NAV_LINKS, isCurrent, type NavChild } from "./nav-model"
 
 /** Which panel is open. One at a time — they would otherwise overlap. */
-type OpenPanel = "feed" | "training" | "create" | "account" | "search" | null
+type OpenPanel = "feed" | "training" | "create" | "account" | null
 
 /** App header. Draws from the `--color-*` tokens `AppShell` publishes. */
 export default function Navbar() {
@@ -40,13 +39,11 @@ export default function Navbar() {
 
   const [openPanel, setOpenPanel] = useState<OpenPanel>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState("")
   // `document` portals the mobile sheet out of the header, and does not exist
   // while server-rendering.
   const [mounted, setMounted] = useState(false)
 
   const headerRef = useRef<HTMLElement>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
 
   const user = session?.user
 
@@ -100,10 +97,6 @@ export default function Navbar() {
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [mobileOpen])
 
-  useEffect(() => {
-    if (openPanel === "search") searchRef.current?.focus()
-  }, [openPanel])
-
   /* Scrolling behind the sheet keeps it from being dragged along by the page. */
   useEffect(() => {
     if (!mobileOpen) return
@@ -121,49 +114,12 @@ export default function Navbar() {
     setOpenPanel((current) => (current === next ? null : (next as OpenPanel)))
   }
 
-  function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    const query = searchQuery.trim()
-    if (!query) return
-
-    router.push(`/dashboard?search=${encodeURIComponent(query)}`)
-    setOpenPanel(null)
-    setMobileOpen(false)
-    setSearchQuery("")
-  }
-
   async function handleSignOut() {
     setOpenPanel(null)
     setMobileOpen(false)
     await signOut()
     router.push("/auth")
   }
-
-  // One definition, rendered inline on wide viewports and in the mobile sheet,
-  // with `id` suffixed per instance so each label points at its own input.
-  // `focusRef` is typed by inference: the workspace resolves two copies of `@types/react`.
-  const searchField = (idSuffix: string, focusRef?: { current: HTMLInputElement | null }) => (
-    // A plain <form>: it is not a landmark here, and `role="search"` would put
-    // one on every instance of this field.
-    <form onSubmit={handleSearchSubmit}>
-      <label htmlFor={`nav-search-${idSuffix}`} className="sr-only">
-        Search activities and athletes
-      </label>
-      <div className="flex h-11 items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 transition-colors focus-within:border-accent">
-        <Search size={17} strokeWidth={2} className="text-ink-muted" aria-hidden />
-        <input
-          ref={focusRef}
-          id={`nav-search-${idSuffix}`}
-          type="search"
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-          placeholder="Search activities, athletes"
-          className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-muted"
-        />
-      </div>
-    </form>
-  )
 
   return (
     // The blur is doing the separating, so the surface only needs to be
@@ -172,8 +128,6 @@ export default function Navbar() {
       ref={headerRef}
       className="sticky top-0 z-50 border-b border-line bg-surface/90 backdrop-blur-md"
     >
-      {/* `xl` rather than `max-w-7xl`: from 1280px up the bar has room for the
-          sections, the search field and the account cluster. */}
       <div className="mx-auto w-full max-w-400 px-4 sm:px-6 lg:px-8">
         <div className="flex h-14 items-center gap-3 lg:h-16 lg:gap-5">
           <Link
@@ -248,19 +202,7 @@ export default function Navbar() {
             })}
           </nav>
 
-          {/* Inline field at `xl` and up, a panel below that. */}
-          <div className="ml-auto hidden w-64 xl:block">{searchField("inline")}</div>
-
-          <div className="ml-auto flex items-center gap-1.5 xl:ml-0">
-            <button
-              type="button"
-              aria-label="Search"
-              onClick={() => togglePanel("search")}
-              className={`flex size-10 cursor-pointer items-center justify-center rounded-xl text-ink-secondary transition ${FOCUS} hover:bg-surface-muted xl:hidden`}
-            >
-              <Search size={19} strokeWidth={2} aria-hidden />
-            </button>
-
+          <div className="ml-auto flex items-center gap-1.5">
             <button
               type="button"
               aria-label="Notifications"
@@ -377,12 +319,6 @@ export default function Navbar() {
         </div>
       </div>
 
-      {openPanel === "search" ? (
-        <div className="border-t border-line px-4 py-3 sm:px-6 lg:px-8 xl:hidden">
-          <div className="mx-auto w-full max-w-400">{searchField("panel", searchRef)}</div>
-        </div>
-      ) : null}
-
       {/* Portalled: a backdrop filter makes the header the containing block for
           `position: fixed` descendants, so a sheet rendered in place would
           resolve `inset-0` against the header instead of the viewport.
@@ -390,7 +326,6 @@ export default function Navbar() {
       {mounted && mobileOpen
         ? createPortal(
             <MobileSheet
-              searchField={searchField("sheet")}
               user={user}
               onClose={() => setMobileOpen(false)}
               onSignOut={handleSignOut}
@@ -404,12 +339,10 @@ export default function Navbar() {
 
 /** The full-height mobile menu. Sections are listed flat, not accordions. */
 function MobileSheet({
-  searchField,
   user,
   onClose,
   onSignOut,
 }: {
-  searchField: React.ReactNode
   /** `NonNullable<typeof user>` from the session, so this stays in step with it. */
   user: { name?: string | null; email?: string | null; image?: string | null } | null | undefined
   onClose: () => void
@@ -447,7 +380,6 @@ function MobileSheet({
 
       <div className="h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain px-4 pt-2 pb-8 sm:px-6">
         <div className="mx-auto w-full max-w-lg">
-          {searchField}
 
           {NAV_GROUPS.map((group) => (
             <section key={group.id} className="mt-6">

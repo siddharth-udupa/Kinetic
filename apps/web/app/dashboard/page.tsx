@@ -16,18 +16,18 @@ export default async function Dashboard() {
     redirect("/auth")
   }
 
-  const { id: userId , name: userName, image: userImage } = session.user
+  const { id: userId, name: userName, image: userImage } = session.user
 
-  const initialActivities = await getActivitiesByUser(session?.user.id, 5, 0)
-  let userPreferences = await getUserPreferences(session?.user.id)
+  const initialActivities = await getActivitiesByUser(userId, 5, 0)
+  let userPreferences = await getUserPreferences(userId)
 
   if (!userPreferences) {
-    userPreferences = await createUserPreferences(session.user.id)
+    userPreferences = await createUserPreferences(userId)
   }
 
   return (
     <div className="bg-page">
-      {initialActivities ? <ActivityFeed initialActivities={initialActivities} userPreferences={userPreferences} userId={userId} userName={userName} userImage={userImage} /> : <div className="p-4 text-center text-sm font-medium text-ink-muted">Something went wrong. Try again later</div>}
+      {initialActivities ? <ActivityFeed initialActivities={initialActivities} userPreferences={userPreferences} userName={userName} userImage={userImage} /> : <div className="p-4 text-center text-sm font-medium text-ink-muted">Something went wrong. Try again later</div>}
     </div>
   )
 }

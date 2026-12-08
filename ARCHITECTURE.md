@@ -73,7 +73,7 @@ Strava-clone/
 ├── apps/
 │   ├── web/                  Next.js 16 — web UI + ALL backend (API + auth)
 │   │   ├── app/              App Router: pages, layouts, API route handlers
-│   │   ├── components/       Navbar, ActivityFeed/Card, map/, charts/, onBoardingUI/
+│   │   ├── components/       Navbar, ActivityFeed/Card, map/, charts/, onboarding/
 │   │   ├── lib/              auth.ts, auth-client.ts, normalization/
 │   │   ├── proxy.ts          Next 16 middleware (route gating)
 │   │   └── next.config.ts    output: standalone, transpilePackages
@@ -124,7 +124,7 @@ Strava-clone/
 | `transpilePackages` | `apps/web/next.config.ts` lists `@repo/db`, `@repo/gpx`, `@repo/types`, `@repo/validation`, `@repo/units`. **`@repo/maps` is missing** and only works because `pnpm web` runs `next dev --webpack`. |
 | Path aliases | `apps/web/tsconfig.json` aliases only `@repo/db` and `@repo/validation`. Everything else resolves through pnpm's `node_modules` symlinks. |
 | `tsconfig` inheritance | `tsconfig.base.json` (strict) → `tsconfig.package.json` (Bundler) for packages, → `tsconfig.node.json` (NodeNext) for the Node services, → `tsconfig.react.json` (Bundler, ES2017) for web. Packages use Bundler because they ship raw TS into Next and Metro, where extensionless relative imports are the norm. |
-| Linting | **Biome is the real linter** (`pnpm lint` → `biome lint`, tab indent). `apps/web` additionally has an unused `eslint.config.mjs` + `eslint` script. Two formatters, hence mixed indentation on disk. |
+| Linting | Root and web package lint commands both run `biome lint`. |
 | Tests | **There are none.** `pnpm test` deliberately exits 1. |
 | Build/Docker | `apps/web` is built (`next build` → `.next/standalone`) for the `web` target. The `tiles` target ships a `pnpm deploy` of the tile-provider and runs it through `tsx`. The `mobile` target runs Metro (`expo start --web`). `compose.yaml` starts all three. |
 
@@ -319,7 +319,7 @@ erDiagram
 **`queries/preferences.ts`**
 - `createUserPreferences(userId)` — `INSERT ... ON CONFLICT DO NOTHING RETURNING *`; if zero rows came back (conflict), fall through to a `SELECT`. **Idempotent**, so it is safe to call on every dashboard load. Returns `preferences | undefined`.
 - `getUserPreferences(userId)` — `preferences | undefined`.
-- `updateUserPreference(userId, data)` — ⚠️ `data` is typed as the **full** `preferencesType`, not `Partial<>`; callers must merge. Returns the **array** from `.returning()` (routes do `updated[0] ?? updated`).
+- `updateUserPreference(userId, patch)` updates the supplied fields and sets `updatedAt` in a single statement. It returns the updated preferences row or `undefined`.
 
 **`queries/users.ts`**
 - `getUserByUsername(username)` — `user | null`.
@@ -365,9 +365,9 @@ export type NormalizedActivityData = {
 flowchart TD
   A["HTTP POST /api/activities"] --> B{"session?"}
   B -- no --> B1["401 Unauthorized"]
-  B -- yes --> C{"content-length > 12 MB?"}
+  B -- yes --> C{"Content-Length or streamed bytes exceed 12 MB?"}
   C -- yes --> C1["413"]
-  C -- no --> D["req.json — 400 on malformed"]
+  C -- no --> D["Parse JSON — 400 on malformed"]
   D --> E{"source is mobile, gpx, or manual?"}
   E -- no --> E1["400"]
   E -- yes --> F{"data present?"}
@@ -387,14 +387,12 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 
 | Error class | Meaning | Response |
 |---|---|---|
-| `ZodError` | The client sent bad data | `400 { error, detailedError: err.issues }` — field-level, consumed by the forms' `formatErrorMessage` |
+| `ZodError` | The client sent bad data | `400 { error, detailedError: err.issues }` — field-level, consumed by the web forms' `formatUploadError` |
 | `NormalizationError` | Well-formed but semantically unusable (e.g. GPX with no points) | `400 { error: err.message }` |
 | Anything else | **Our bug** | Rethrown → outer catch → generic `500` |
 
-> [!important] The one place ownership is enforced correctly
-> `const userId = session.user.id` — the POST handler takes `userId` **from the session, never from
-> the body**. A client cannot create an activity for another user. (Contrast with `GET`, which does
-> not do this — see [[#21. Known gaps, bugs & sharp edges]].)
+> [!important] Activity ownership
+> The list, detail, create and delete endpoints scope activity access to the signed-in user.
 
 ### Where each field comes from, per source
 
@@ -433,8 +431,8 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 
 > [!important] The file is read **in the browser** and sent as a JSON string
 > `const xmlContent = await file.text()` — it is **not** `multipart/form-data`.
-> That is why the 10 MB Zod limit is measured in *JS string length*, and why the route has a
-> 12 MB `content-length` cap.
+> The GPX schema caps the XML string at 10 million JavaScript code units. The route also caps the
+> full JSON body at 12 MB and counts the bytes as it reads them.
 
 **Wire format:**
 ```json
@@ -453,7 +451,9 @@ flowchart TD
   D --> E["usablePoints — drop NaN / out-of-range"]
   E --> F{"0 points?"} -- yes --> F1["NormalizationError → 400"]
   F -- no --> G{"more than 100 000?"} -- yes --> G1["NormalizationError → 400"]
-  G -- no --> H["computeStats(rawPoints)<br/>distance, duration, elev±2m, maxSpeed, times"]
+  G -- no --> T{"Invalid track point timestamp?"}
+  T -- yes --> T1["NormalizationError → 400"]
+  T -- no --> H["computeStats(rawPoints)<br/>distance, duration, elev±2m, maxSpeed, times"]
   H --> I{"duration < 0?"} -- yes --> I1["'not in chronological order' → 400"]
   I -- no --> J["douglasPeucker(rawPoints, 0.0001)"]
   J --> K["encodePolyline(simplified) → encoded_polyline"]
@@ -515,11 +515,13 @@ new XMLParser({
     "title": "…", "description": "…", "type": "run",
     "distance": 5.2, "duration": { "hr": 0, "min": 30, "sec": 0 },
     "elevationGain": 40, "elevationLoss": 20,
-    "startTime": "2026-09-25T07:30", "endTime": null,
+    "startTime": "2026-09-25T02:00:00.000Z",
     "metaData": { "distanceUnit": "metric", "elevUnitGain": "meters", "elevUnitLoss": "meters" }
   }
 }
 ```
+
+The web form converts local start and end times to ISO instants before submission and omits blank dates.
 
 ### `normalizeManualActivity` — conversion only
 
@@ -816,7 +818,7 @@ Zero dependencies, zero IO. The single place unit knowledge lives.
 | `speedToMps(v, unit)` | `km/h` → `v / 3.6` · `mph` → `v × 0.44704` (exact) · `m/s` → `v` (lossless) |
 | `mpsToSpeed(mps, unit)` | `km/h` → `(mps × 3.6).toFixed(2)` · `mph` → `(mps / 0.44704).toFixed(2)` · `m/s` → `toFixed(2)` |
 | `computePace(sec, m, unit)` | `if (m <= 0) return 0`; else `Number(((sec/60) / (m/metresPerUnit)).toFixed(2))` — a **decimal number of minutes** |
-| `formatPace(sec, m, unit)` | `5.42` → `"5:25 /km"` (or `/mi`) |
+| `formatPace(sec, m, unit)` | Rounds seconds per kilometre or mile before formatting `M:SS /km` or `M:SS /mi`. |
 | `durationToSeconds({hr,min,sec})` | `hr×3600 + min×60 + sec` — no clamping |
 | `formatDuration(sec)` | `"1h 5m 3s"` / `"5m 3s"` / `"3s"` — **not** zero-padded |
 | `formatDurationShort(sec)` | `"1:05:03"` / `"1:05"` — zero-padded `M:SS` / `H:MM:SS` |
@@ -824,9 +826,7 @@ Zero dependencies, zero IO. The single place unit knowledge lives.
 | `toDateAndTime(ts)` | `toISOString().split('T')` → **`YYYY-MM-DD HH:MM` in UTC** |
 | `formatDateAndTime(ts, timeFormat)` | `{ date: "DD-MM-YYYY", time }` via **local** time methods + `toLocaleTimeString('en-US')` |
 
-> [!warning] Two gotchas worth memorising
-> 1. **`formatPace` can print `"5:60"`.** `computePace` rounds to 2 dp, then `secs = Math.round((pace - mins) * 60)`. When `pace = 5.995`, `secs` rounds to exactly `60` and is never wrapped.
-> 2. **`toDateAndTime` uses UTC; `formatDateAndTime` uses local time.** They disagree. The UI uses `formatDateAndTime`.
+> [!note] `toDateAndTime` uses UTC and `formatDateAndTime` uses local time. The feed uses `formatDateAndTime`.
 
 > [!note] The unit string unions are **hand-declared**, not derived from the DB enums
 > `packages/units/src/types.ts` re-declares `"km/h" | "mph" | "m/s"` etc. independently. Only
@@ -883,10 +883,8 @@ export const ActivityTypeSchema = z.string().trim()
 
 ### Client-side error rendering
 
-Both upload forms and the mobile manual form ship a `formatErrorMessage` that flattens Zod's
-`detailedError` array into prose (`too_small` → "must be at least N", `too_big` → "must be at most N",
-`invalid_type` → "is invalid", with the `path` joined by `" > "`). The web version is **duplicated
-verbatim** in `file/page.tsx` and `manual/page.tsx`.
+Both web upload forms use `formatUploadError` to display the server's validation messages with their
+field paths. It also displays top-level errors, including the upload size limit.
 
 ---
 
@@ -913,35 +911,38 @@ betterAuth({
 sequenceDiagram
   participant B as Browser (app/auth/page.tsx)
   participant BA as /api/auth/* (Better Auth)
+  participant W as /onboarding (server page)
   participant DB as Postgres
   B->>BA: POST /api/auth/sign-up/email {name,email,password}
   BA->>DB: hash → account.password; insert user + session
   BA-->>B: Set-Cookie: better-auth.session_token
-  B->>B: router.push(callbackUrl ?? "/dashboard")   ← CLIENT-side nav
-  B->>BA: GET /dashboard
-  BA->>DB: lookup session, check expiresAt
-  BA-->>B: page
+  B->>W: GET /onboarding with validated destination
+  W->>DB: Read or initialize onboarding preferences
+  W-->>B: Show onboarding or redirect to the destination
 ```
 
-### Four layers of route protection
+Google sign-in uses the same onboarding URL as its OAuth callback. The destination must be an
+app-relative path. The fallback is `/dashboard`.
+
+### Route protection
 
 > [!important] Only layer 1 is not a real security boundary
 >
 > | Layer | Mechanism | Coverage | Strength |
 > |---|---|---|---|
-> | 1. `apps/web/proxy.ts` | **cookie presence only** — no signature, no expiry, no DB | `/dashboard`, `/maps`, `/upload` | ⚠️ UX affordance |
+> | 1. `apps/web/proxy.ts` | **cookie presence only** | `/dashboard`, `/maps`, `/upload`, `/settings` | ⚠️ UX affordance |
 > | 2. Server pages | `auth.api.getSession({ headers: await headers() })` → `redirect("/auth")` | `/dashboard`, `/activities/[id]`, `/onboarding` | ✅ real |
-> | 3. API routes | same call → `401` | all 5 route files | ✅ real |
-> | 4. Server Actions | inherits the calling page's `session` closure | onboarding `submitPreferences` | ✅ real by construction |
+> | 3. API routes | same call → `401` | Protected activity, preference, user and route endpoints | ✅ real |
 
 `proxy.ts` is the **Next 16 successor to `middleware.ts`** (same file, function renamed to `proxy`):
 ```ts
 const sessionCookie = req.cookies.get("better-auth.session_token")
   ?? req.cookies.get("__Secure-better-auth.session_token")   // the HTTPS variant
-const protectedRoutes = ["/dashboard", "/upload", "/maps"]
-if (protected && !sessionCookie?.value)
-  return NextResponse.redirect(new URL(`/auth?callbackUrl=${pathname}`, req.url))
-export const config = { matcher: ["/dashboard/:path*", "/maps/:path*", "/upload/:path*"] }
+if (isProtectedRoute && !sessionCookie?.value) {
+  const loginUrl = new URL("/auth", req.url)
+  loginUrl.searchParams.set("callbackUrl", req.nextUrl.pathname + req.nextUrl.search)
+  return NextResponse.redirect(loginUrl)
+}
 ```
 Note `/activities/[id]` and `/onboarding` are **not** in the matcher — they do their own `redirect`.
 
@@ -974,54 +975,53 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/` | `app/page.tsx` | Server | none — **placeholder text** |
 | `/auth` | `app/auth/page.tsx` | Client | Better Auth client |
 | `/dashboard` | `app/dashboard/page.tsx` | **Server RSC** | ⭐ **direct DB** |
-| `/onboarding` | `app/onboarding/page.tsx` | **Server RSC** | ⭐ direct DB + **the only Server Action** |
+| `/onboarding` | `app/onboarding/page.tsx` | **Server RSC** | Reads preferences in Drizzle. The client saves through API handlers. |
 | `/maps` | `app/maps/page.tsx` | Server | none — full-bleed map |
 | `/upload` | `app/upload/page.tsx` | Client | one screen, two tabs in state: `POST /api/activities` from either |
-| `/activities` | `app/activities/page.tsx` | Server | **dead-end placeholder**, even though the Navbar links to it |
+| `/activities` | `app/activities/page.tsx` | Server | Placeholder. The Navbar links My activities to `/dashboard`. |
 | `/activities/[id]` | `app/activities/[id]/page.tsx` | **Server RSC** | ⭐ direct DB |
 | `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | `"Comming soon"` ×3 |
 
-### Exactly three data-fetching strategies
+### Data fetching
 
 1. **RSC → Drizzle directly.** `dashboard`, `activities/[id]`, `onboarding` call `getActivitiesByUser` / `getActivityDetails` in-process. No HTTP hop. **Also no cache layer** — no `revalidate`, `unstable_cache`, or `cache()`. Every render is a fresh DB round-trip.
-2. **Client component → route handler `fetch`.** Both upload forms + the infinite-scroll feed.
-3. **One inline Server Action.** Onboarding only. It closes over `session`, so it is authenticated **by construction** — it can only ever write for the signed-in user.
+2. **Client component → route handler `fetch`.** Uploads, feed pagination, onboarding, settings and route planning.
 
 > [!warning] There are **no** `loading.tsx`, `error.tsx`, `not-found.tsx`, or `template.tsx` anywhere
 > Every navigation to `/dashboard` or `/activities/[id]` blocks on a full round-trip with no
 > streaming shell. The `Suspense` boundaries that do exist are **client-side code splitting**,
 > not route-level loading UI.
 
-### API surface — 5 files, 7 handlers
+### API surface
 
 | Method · Path | Auth | Validation | Notes |
 |---|---|---|---|
-| `GET /api/activities` | ✅ 401 | ❌ **none** | `?userId=&page=0&limit=5`. Returns the **bare array**. 🔴 IDOR — see [[#21. Known gaps, bugs & sharp edges]] |
-| `POST /api/activities` | ✅ 401 | ✅ Zod ×3 sources | 12 MB cap. ⭐ `userId` from session. `201 {success, data}` |
-| `GET /api/activities/[id]` | ✅ 401 | — | `{ data: activity }`. 🔴 IDOR |
-| `DELETE /api/activities/[id]` | ✅ 401 | — | ✅ **correctly** `DeleteActivity(id, session.user.id)`. `404` on no match |
+| `GET /api/activities` | ✅ 401 | Integer page and limit | Returns the signed-in user’s activities as a bare array. Defaults to page 0 and limit 5. Limit is 1–100. Legacy clients can still send `userId`. |
+| `POST /api/activities` | ✅ 401 | ✅ Zod ×3 sources | 12 MB streamed body cap. Owner comes from the session. `201 {success, data}` |
+| `GET /api/activities/[activityId]` | ✅ 401 | — | Looks up the activity by ID and session owner. Returns `{ data: activity }` or 404. |
+| `DELETE /api/activities/[activityId]` | ✅ 401 | — | Deletes the activity by ID and session owner. Returns 404 on no match. |
 | `GET /api/preferences` | ✅ 401 | — | calls `createUserPreferences` → always returns a row |
-| `PATCH /api/preferences` | ✅ 401 | ❌ **none** | merge `{...current, ...body, userId: session.user.id}`. 🟠 mass assignment |
+| `PATCH /api/preferences` | ✅ 401 | Strict partial Zod schema for display preferences and `onBoarded` | Updates only supplied fields for the session user, with a server-generated timestamp. Returns the updated row or 404. |
 | `PATCH /api/user` | ✅ 401 | hand-rolled regex | `/^[a-z0-9_]{3,20}$/`, `409` if taken, `422` if malformed |
+| `POST /api/routes/loop` | ✅ 401 | Loop request Zod schema | Sends the loop request to the route engine. |
 | `* /api/auth/[...all]` | — | library | Better Auth owns it |
 
 ### Component map
 
 ```text
 components/
-├── Navbar.tsx              586 lines — largest file. useSession, search, 3 dropdowns, mobile menu.
-│                                     ⚠️ search pushes ?search= that dashboard never reads
+├── shell/Navbar.tsx        Session-aware header with dropdowns and mobile menu
 ├── ActivityFeed.tsx        infinite scroll via IntersectionObserver on a 1-px sentinel
 ├── ActivityCard.tsx        308 lines, tab-indented. Lazy map + lazy card. Sport-adaptive stats
 ├── UploadBtns.tsx          sidebar nav for /upload/*
 ├── map/
 │   ├── Map.tsx             SSR boundary — dynamic(() => import, { ssr: false })
-│   ├── MapClient.tsx       148 lines — the actual maplibregl.Map
+│   ├── MapClient.tsx       MapLibre instance and route/location overlays
 │   └── TileLayers.tsx      layer switcher (returns null when isChangeable is false)
 ├── charts/
 │   ├── ActivityChartWrapper.tsx   dynamic(..., { ssr: false }) so Recharts never runs on the server
-│   └── ActivityChart.tsx          AreaChart of altitude vs distance, ≤500 points, grade in tooltip
-└── onBoardingUI/           OnboardingWizard (4 steps) + Username / UnitsStep / DisplayStep / ConfirmStep
+│   └── ActivityChart.tsx          Altitude vs distance with grade in the tooltip
+└── onboarding/             OnboardingFlow and its six slides
 ```
 
 **The lazy-loading pattern** is load-bearing: a 20-card feed would otherwise mount 20 WebGL contexts.
@@ -1030,20 +1030,11 @@ when it scrolls into view; `ActivityFeed` wraps each card in `<Suspense>` with a
 
 ### Onboarding (web)
 
-`app/onboarding/page.tsx` renders `OnboardingWizard` with an inline Server Action:
-```ts
-async function submitPreferences(data: PreferencesType) {
-  "use server"
-  await updateUserPreference(session!.user.id, data)
-  redirect("/dashboard")
-}
-```
-4 steps: **Username → Units → Display → Confirm**. If `preferences.onBoarded` is already true, the page redirects to `/dashboard` immediately.
-
-> [!note] The action trusts its `data` argument completely
-> It writes straight through `updateUserPreference` (which does `db.update(...).set(data)`), and the
-> wizard is the only caller — so **unit values are not server-validated on this path.** The mobile
-> path (which goes through `PATCH /api/preferences`) is likewise unvalidated.
+`app/onboarding/page.tsx` requires a session and ensures the account has a preferences row. Accounts
+that have completed onboarding go directly to the validated destination. Other accounts see the
+Welcome, Username, Units System, Unit Details, Appearance and Review slides. The wizard saves the
+username through `PATCH /api/user` before advancing past that step. Finish and Skip both require the
+saved username and set `onBoarded` through `PATCH /api/preferences` before navigating to the destination.
 
 ### Styling
 
@@ -1351,9 +1342,8 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 ### Linting
 
 ```bash
-pnpm lint                                  # biome (tabs, double quotes, recommended rules)
-cd apps/web && pnpm lint                   # eslint (eslint-config-next) — declared but not the gate
-npx biome check --write .                  # format + autofix
+pnpm lint                                  # Biome lint for the workspace
+pnpm --filter web lint                     # Biome lint for the web app
 ```
 
 ---
@@ -1445,23 +1435,15 @@ inlines them.
 
 | Issue | Where | Detail |
 |---|---|---|
-| **IDOR on activity list** | `api/activities/route.ts` GET | `userId` comes from the **query string**; the session is checked for *existence* but never compared. `GET /api/activities?userId=<anyone>&limit=1000` returns another user's full activities including GPS traces. The mobile client uses this exact call shape, so the fix must keep it working. **Derive from `session.user.id`.** |
-| **IDOR on activity read** | `api/activities/[id]/route.ts` GET | `activityId` from the URL; `activity.userId` never compared. `DELETE` does this correctly. |
-| **Mass assignment** | `api/preferences/route.ts` PATCH | No Zod; `{...body}` is spread into the DB update. Only `userId` is pinned back to the session. |
 | **Error leakage** | `api/activities/route.ts` GET | `NextResponse.json({ error: err }, …)` serialises the **raw thrown error**, including stack/DB detail. |
-| **12 MB cap is bypassable** | `api/activities/route.ts` POST | A `Content-Length`-less (chunked) request yields `0`, which is finite and under the cap. |
-| **Open redirect** | `app/auth/page.tsx` | OAuth `callbackURL` from the query is not sanitised. |
 | **`DeleteActivity`'s optional `userId`** | `packages/db` | Omit the argument and any caller can delete any activity. There is no RLS behind it. |
 
 ### 🟠 Correctness
 
 | Issue | Where | Detail |
 |---|---|---|
-| **Crash on missing preferences** | `activities/[id]/page.tsx` | `data.user.preferences.distanceUnit` throws if the user has no `user_preferences` row. `/dashboard` self-heals via `createUserPreferences`, but a user following a shared link straight to `/activities/[id]` gets a 500. |
-| **Hardcoded pace unit** | `activities/[id]/page.tsx` | `computePace(duration, distance, "min/km")` is combined with the user's `paceUnit` label — an imperial user sees a kilometre-derived number labelled `min/mi`. It should be `formatPace(..., data.user.preferences.paceUnit)`. **The card component gets this right; the detail page does not.** |
 | **Broken mobile redirects** | `app/index.tsx`, `dashboard.tsx`, `[id].tsx` | `/(auth)/sign-in` does not exist (it's `/(auth)/auth`). `as any` casts hide it from `typedRoutes`. |
 | **Silent sync failure** | `useActivityRecorder.saveRecordedActivity` | Server POST failure is `console.warn`-ed and forgotten. No retry queue, no outbox. |
-| **`formatPace` can print `"5:60"`** | `@repo/units/pace` | Rounding to 2 dp then `Math.round((pace - mins) * 60)` can yield 60; seconds are never wrapped. |
 | **UTC vs local formatter disagreement** | `@repo/units/timestamp` | `toDateAndTime` uses `toISOString()` (UTC); `formatDateAndTime` uses local methods. |
 | **`altitudeData` plots missing elevation at 0** | `packages/gpx/src/streams.ts` | `p.ele ?? 0`, while `computeElevation` correctly *skips* nulls. Inconsistent. |
 | **Un-timestamped GPX produces a nonsense time axis** | `packages/gpx/src/streams.ts` | `timeData[i] = i` (the index) when a point has no timestamp, mixed into an array otherwise measured in seconds. |
@@ -1477,19 +1459,15 @@ inlines them.
 | `MetaDataSchema` exported, zero call sites | `packages/validation` |
 | `getSavedActivitiesLocally` — write-only archive | `apps/mobile/src/lib/activityStorage.ts` |
 | `preferences.theme` collected, stored, never applied | see [[#14. `apps/web` — routes, data fetching, components]] |
-| Navbar search → `?search=` that `dashboard/page.tsx` never reads | `components/Navbar.tsx:103` |
 | `selectedRoute` state in the recorder is never used | `recorder/recorder.tsx` |
 | The recorder's `3D` toggle only changes a button colour | `is3dMode` is never passed to `MapView` |
 | `segments` / `best_efforts` tabs are hardcoded static cards | mobile `TabViews.tsx` |
-| `formatErrorMessage` duplicated verbatim (~35 lines) | `upload/{file,manual}/page.tsx` |
 | Three different `SPORTS` lists (recorder: 3, save: 4, manual: 5) | mobile |
 | Two different "default" preference objects | `useOnboarding.DEFAULT_PREFS` (`system`/`24h`) vs `ActivityFeed.DEFAULT_PREFERENCES` (`light`/`12h`) |
-| `proxy.ts`'s `callbackUrl` drops the query string | deep-linked searches silently lose `?search=` |
 | `ActivityPoint.speed`/`accuracy` are validated then discarded | mobile normalizer drops them |
 | `movingTimeSeconds` / `avgSpeedMps` accepted and never persisted | `MobileActivitySchema` |
 | Unit string unions declared 2–3 times independently | `@repo/units/types.ts` vs DB enums vs `MetaDataSchema` |
 | `UnitPreferences`, `MetaDataType`, `tilesType`, `metadataType` exported, never used | various |
-| `/activities` is a dead-end placeholder the Navbar links to | `app/activities/page.tsx` |
 | Typos: "Upload Activitiy", `CLEINT_ID`, `ActivtyCard.tsx` | various |
 
 ### 🟠 Performance
@@ -1579,7 +1557,7 @@ inlines them.
 | Server config | `apps/web/lib/auth.ts` |
 | Better Auth mount | `apps/web/app/api/auth/[...all]/route.ts` |
 | Web client | `apps/web/lib/auth-client.ts` |
-| Web sign-in UI | `apps/web/app/auth/page.tsx` |
+| Web sign-in UI and callback validation | `apps/web/app/auth/page.tsx` and `apps/web/lib/auth-destination.ts` |
 | Route gating | `apps/web/proxy.ts` |
 | Mobile client + SecureStore + staleness logic | `apps/mobile/src/lib/auth-client.ts` |
 | Mobile auth UI | `apps/mobile/src/app/(auth)/auth.tsx` |
@@ -1593,7 +1571,7 @@ inlines them.
 | Storage + schema | `packages/db/src/schema.ts` → `user_preferences` |
 | Queries | `packages/db/src/queries/preferences.ts` |
 | API | `apps/web/app/api/preferences/route.ts` |
-| Onboarding (web) | `apps/web/app/onboarding/page.tsx` + `components/onBoardingUI/` |
+| Onboarding (web) | `apps/web/app/onboarding/page.tsx` + `components/onboarding/` |
 | Onboarding (mobile) | `apps/mobile/src/app/(onboarding)/index.tsx` + `hooks/useOnboarding.ts` |
 | **All conversions & formatting** | `packages/units/src/*` — the single place to look |
 | Username API | `apps/web/app/api/user/route.ts` |

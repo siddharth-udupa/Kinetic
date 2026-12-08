@@ -17,7 +17,7 @@ import {
   Info,
   Lock,
   Mail,
-  Map,
+  Map as MapIcon,
   Moon,
   Palette,
   RotateCcw,
@@ -36,7 +36,7 @@ import {
 /** Ionicons name to lucide equivalent, so the port keeps mobile's names in one file. */
 export const ICONS = {
   "flash-outline": Zap,
-  "map-outline": Map,
+  "map-outline": MapIcon,
   "people-outline": Users,
   "stats-chart-outline": BarChart3,
   "time-outline": Clock,

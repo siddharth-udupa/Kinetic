@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { UploadCloud, FileUp, CheckCircle2, AlertCircle, Loader2, X } from "lucide-react"
 import { FOCUS } from "@/components/shell/nav-primitives"
+import { formatUploadError } from "./formatUploadError"
 
 /* The server does not report progress, so these are illustrative. They cycle
    rather than step, because a large GPX can outlast any fixed stage list. */
@@ -62,45 +63,6 @@ export default function GpxFileForm() {
   const updateField = (field: string, value: unknown) =>
     setData(prev => ({ ...prev, [field]: value }))
 
-  const formatErrorMessage = (resData: any): string => {
-    if (!resData) return "An unexpected error occurred during upload."
-
-    if (resData.detailedError) {
-      const errs = resData.detailedError
-      if (typeof errs === "string") return errs
-
-      if (Array.isArray(errs)) {
-        const messages = errs.map((e: any) => {
-          const fieldName =
-            Array.isArray(e.path) && e.path.length > 0
-              ? e.path
-                  .map((p: any) => String(p).charAt(0).toUpperCase() + String(p).slice(1))
-                  .join(" > ")
-              : ""
-
-          let msg = e.message || "Invalid value"
-          if (e.code === "too_small") {
-            msg = e.minimum ? `must be at least ${e.minimum} character(s)` : "is required"
-          } else if (e.code === "too_big") {
-            msg = `must be at most ${e.maximum} character(s)`
-          } else if (e.code === "invalid_type") {
-            msg = "is invalid"
-          }
-
-          return fieldName ? `${fieldName} ${msg}` : msg
-        })
-        return messages.join(". ")
-      }
-    }
-
-    if (resData.error) {
-      if (typeof resData.error === "string") return resData.error
-      return "Validation failed on the server."
-    }
-
-    return "Failed to upload GPX activity."
-  }
-
   const handleUpload = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
 
@@ -147,7 +109,7 @@ export default function GpxFileForm() {
       } else {
         setFeedback({
           type: "error",
-          message: formatErrorMessage(resData)
+          message: formatUploadError(resData, "Failed to upload GPX activity.")
         })
       }
     } catch (error) {
@@ -184,7 +146,7 @@ export default function GpxFileForm() {
           ) : (
             <AlertCircle className="w-5 h-5 text-danger shrink-0 mt-0.5" />
           )}
-          <span>{feedback.message}</span>
+          <span className="whitespace-pre-line">{feedback.message}</span>
         </div>
       )}
 

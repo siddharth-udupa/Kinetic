@@ -32,21 +32,24 @@ function clamp(index: number) {
 }
 
 type Props = {
+  destination: string
   userName: string
   initialPrefs: OnboardingPrefs
 }
 
-export default function OnboardingFlow({ userName, initialPrefs }: Props) {
+export default function OnboardingFlow({ destination, userName, initialPrefs }: Props) {
   const router = useRouter()
   const { vars, scheme, setScheme } = useTheme()
 
   const [currentSlide, setCurrentSlide] = useState<number>(SLIDE.welcome)
   const [username, setUsername] = useState("")
-  const [hasUsername, setHasUsername] = useState(false)
+  const [savedUsername, setSavedUsername] = useState("")
   const [prefs, setPrefs] = useState<OnboardingPrefs>(initialPrefs)
   const [isSavingUsername, setIsSavingUsername] = useState(false)
   const [isFinishing, setIsFinishing] = useState(false)
   const [finishError, setFinishError] = useState<string | null>(null)
+  const usernameFormRef = useRef<HTMLFormElement>(null)
+  const hasUsername = savedUsername !== "" && username === savedUsername
 
   // The saved theme is what this page edits, so the app is put on it before the
   // picker is drawn. Refs, not state: both are read in the unmount cleanup, where
@@ -85,27 +88,33 @@ export default function OnboardingFlow({ userName, initialPrefs }: Props) {
   // are ignored while a field is being typed into.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+      if (isSavingUsername || isFinishing) return
 
       const target = event.target as HTMLElement | null
       const isTyping =
         !!target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
           target.isContentEditable)
 
       if (isTyping) return
 
       if (event.key === "ArrowRight") {
-        setCurrentSlide((prev) => clamp(prev + 1))
+        if (currentSlide === SLIDE.username) {
+          usernameFormRef.current?.requestSubmit()
+        } else {
+          goTo(currentSlide + 1)
+        }
       } else if (event.key === "ArrowLeft") {
-        setCurrentSlide((prev) => clamp(prev - 1))
+        goTo(currentSlide - 1)
       }
     }
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [])
+  }, [currentSlide, goTo, isFinishing, isSavingUsername])
 
   async function patch(url: string, body: unknown, fallback: string): Promise<string | null> {
     try {
@@ -130,51 +139,29 @@ export default function OnboardingFlow({ userName, initialPrefs }: Props) {
     setIsSavingUsername(true)
     const err = await patch("/api/user", { username: next }, "Failed to update username.")
     setIsSavingUsername(false)
-    if (!err) setHasUsername(true)
+    if (!err) setSavedUsername(next)
     return err
-  }
-
-  async function savePreferences(
-    data: Partial<OnboardingPrefs> & { onBoarded?: boolean },
-  ): Promise<string | null> {
-    setFinishError(null)
-    setIsFinishing(true)
-    const err = await patch("/api/preferences", data, "Failed to save preferences.")
-    setIsFinishing(false)
-
-    if (err) setFinishError(err)
-    return err
-  }
-
-  function leave() {
-    didCommit.current = true
-    router.replace("/dashboard")
   }
 
   async function handleFinish() {
-    // The review screen is reachable by skipping past an unfilled username, so
-    // send them back rather than finishing with a blank profile.
+    if (isFinishing || isSavingUsername) return
     if (!hasUsername) {
       goTo(SLIDE.username)
       return
     }
 
-    const err = await savePreferences({ ...prefs, onBoarded: true })
-    if (err) return
-
-    leave()
-  }
-
-  async function handleSkip() {
-    // Whatever the earlier slides already collected is kept: skipping the rest is
-    // not undoing them. Dropping the theme here is how a chosen look was lost.
-    const err = await savePreferences({ ...prefs, onBoarded: true })
+    setFinishError(null)
+    setIsFinishing(true)
+    const err = await patch("/api/preferences", { ...prefs, onBoarded: true }, "Failed to save preferences.")
     if (err) {
+      setIsFinishing(false)
+      setFinishError(err)
       goTo(SLIDE.review)
       return
     }
 
-    leave()
+    didCommit.current = true
+    router.replace(destination)
   }
 
   const canSkip = !SKIP_DISABLED_ON.includes(currentSlide)
@@ -192,7 +179,7 @@ export default function OnboardingFlow({ userName, initialPrefs }: Props) {
       <ProgressHeader
         step={currentSlide + 1}
         total={TOTAL_SLIDES}
-        onSkip={canSkip ? handleSkip : undefined}
+        onSkip={canSkip && !isFinishing ? handleFinish : undefined}
       />
 
       {/* Keyed on the slide index so each step replays the fade the mobile stack
@@ -204,6 +191,7 @@ export default function OnboardingFlow({ userName, initialPrefs }: Props) {
 
         {currentSlide === SLIDE.username ? (
           <UsernameSlide
+            formRef={usernameFormRef}
             username={username}
             onChange={setUsername}
             onSave={handleSaveUsername}

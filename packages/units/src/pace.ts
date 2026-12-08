@@ -15,9 +15,10 @@ export function formatPace(durationSec: number, distanceMeters: number, unit: Pa
   const label = unit === "min/km" ? "/km" : "/mi"
   if (distanceMeters <= 0) return `0:00 ${label}`
 
-  const pace = computePace(durationSec, distanceMeters, unit)
-  const mins = Math.floor(pace)
-  const secs = Math.round((pace - mins) * 60)
+  const metersPerUnit = unit === "min/km" ? 1000 : 1609.344
+  const paceSeconds = Math.round(durationSec * metersPerUnit / distanceMeters)
+  const mins = Math.floor(paceSeconds / 60)
+  const secs = paceSeconds % 60
 
   return `${mins}:${secs.toString().padStart(2, "0")} ${label}`
 }

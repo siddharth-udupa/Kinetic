@@ -15,6 +15,7 @@ import {
   toNonNegativeInt,
   toNullableNumber,
   toNullableText,
+  toValidDate,
   type NormalizedActivityData,
 } from "./shared"
 
@@ -56,6 +57,10 @@ export function normalizeGpxActivity(data: unknown): NormalizedActivityData {
     throw new NormalizationError(
       `GPX file contains too many track points (max ${MAX_TRACK_POINTS})`
     )
+  }
+
+  if (rawPoints.some((point) => point.time !== null && !toValidDate(point.time))) {
+    throw new NormalizationError("GPX track contains an invalid timestamp")
   }
 
   const stats = computeStats(rawPoints)

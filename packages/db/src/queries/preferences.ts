@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm"
 import { db } from "../db"
-import { type preferencesType, userPreferences } from "../schema"
+import { type preferencesInsertType, userPreferences } from "../schema"
 
 
 export async function createUserPreferences(userId: string) {
@@ -33,10 +33,13 @@ export async function getUserPreferences(userId: string) {
 }
 
 
-export async function updateUserPreference(userId: string, data: preferencesType) {
-  const preferences = await db
+export async function updateUserPreference(
+  userId: string,
+  data: Omit<preferencesInsertType, "userId" | "updatedAt">
+) {
+  const [preferences] = await db
     .update(userPreferences)
-    .set(data)
+    .set({ ...data, updatedAt: new Date() })
     .where(eq(userPreferences.userId,userId))
     .returning()
 
