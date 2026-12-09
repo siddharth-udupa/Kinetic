@@ -1,10 +1,10 @@
 import { View, Text } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
-import type { LocationStatus } from "@/hooks/useActivityRecorder"
+import type { LocationStatus, RecorderState } from "@/hooks/useActivityRecorder"
 import { useTheme } from "@/hooks/useTheme"
 
 export type GpsHeaderBannerProps = {
-  status: "idle" | "recording" | "paused" | "finished"
+  status: RecorderState
   locationStatus?: LocationStatus
   isBackgroundActive: boolean
   canExpand?: boolean
@@ -60,8 +60,6 @@ export default function GpsHeaderBanner({
     textColor = "text-success-text"
     iconName = "radio-button-on"
     iconColor = colors.success
-  } else if (status === "finished") {
-    statusText = "Session finished"
   }
 
   return (

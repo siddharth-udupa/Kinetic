@@ -35,7 +35,7 @@ export async function getActivitiesByUser(userId: string, limit = 5, offset = 0)
     .where(eq(activities.userId, userId))
     .limit(limit)
     .offset(offset)
-    .orderBy(desc(activities.createdAt))
+    .orderBy(desc(activities.createdAt), desc(activities.activityId))
 
   return UserActivities
 }
@@ -72,12 +72,26 @@ export async function CreateActivity(
   data: activitiesInsertType,
   streams?: ActivityStreamsInput
 ) {
-  const [created] = await db.transaction(async (tx) => {
-    const inserted = await tx.insert(activities).values(data).returning()
+  return db.transaction(async (tx) => {
+    const insert = tx.insert(activities).values(data)
+    const [activity] = data.activityId
+      ? await insert.onConflictDoNothing({ target: activities.activityId }).returning()
+      : await insert.returning()
+
+    if (!activity) {
+      // A retry can arrive after the original transaction committed.
+      if (!data.activityId) throw new Error("Activity insert returned no row.")
+      const [existing] = await tx.select().from(activities).where(and(
+        eq(activities.activityId, data.activityId),
+        eq(activities.userId, data.userId),
+      ))
+      if (!existing) throw new Error("Could not resolve recorded activity after a conflict.")
+      return existing
+    }
 
     if (streams) {
       await tx.insert(activityStreams).values({
-        activityId: inserted[0].activityId,
+        activityId: activity.activityId,
         timeData: streams.timeData,
         distanceData: streams.distanceData,
         altitudeData: streams.altitudeData,
@@ -85,10 +99,8 @@ export async function CreateActivity(
       })
     }
 
-    return inserted
+    return activity
   })
-
-  return created
 }
 
 export async function DeleteActivity(activityId: string, userId?: string) {

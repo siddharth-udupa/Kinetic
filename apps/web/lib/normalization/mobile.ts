@@ -36,12 +36,20 @@ export function normalizeMobileActivity(data: unknown): NormalizedActivityData {
   let maxSpeedMps = toNullableNumber(parsed.maxSpeedMps)
 
   if (parsed.points.length > 0) {
-    const rawPoints: RawTrackpoint[] = parsed.points.map((point) => ({
-      lat: point.latitude,
-      lng: point.longitude,
-      ele: point.altitude ?? null,
-      time: new Date(point.timestamp),
-    }))
+    let pausedMs = 0
+    let lastActiveTime = 0
+    const rawPoints: RawTrackpoint[] = parsed.points.map((point) => {
+      const segmentStart = point.pausedDurationMs !== undefined
+      pausedMs = point.pausedDurationMs ?? pausedMs
+      lastActiveTime = Math.max(lastActiveTime, point.timestamp - pausedMs)
+      return {
+        lat: point.latitude,
+        lng: point.longitude,
+        ele: point.altitude ?? null,
+        time: toValidDate(new Date(lastActiveTime)),
+        segmentStart,
+      }
+    })
 
     const stats = computeStats(rawPoints)
     const simplified = douglasPeucker(rawPoints, SIMPLIFY_TOLERANCE)

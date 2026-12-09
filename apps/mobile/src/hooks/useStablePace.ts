@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { computePace, type PaceUnit } from "@repo/units"
+import { type PaceUnit } from "@repo/units"
 
 /**
  * Average pace is volatile while recording: the clock ticks every second and
@@ -28,18 +28,13 @@ export function paceForDisplay(
 ): string {
   if (distanceMeters <= 0) return PACE_PLACEHOLDER
 
-  const pace = computePace(elapsedSeconds, distanceMeters, unit)
-  if (!Number.isFinite(pace) || pace <= 0) return PACE_PLACEHOLDER
+  const secondsPerKm = elapsedSeconds * 1000 / distanceMeters
+  if (!Number.isFinite(secondsPerKm) || secondsPerKm <= 0 ||
+      secondsPerKm > SLOWEST_DISPLAYED_PACE_MIN_PER_KM * 60) return PACE_PLACEHOLDER
 
-  // Compare in the display unit so the mile threshold matches its km equivalent.
-  const slowest =
-    unit === "min/mi"
-      ? SLOWEST_DISPLAYED_PACE_MIN_PER_KM * KM_PER_MILE
-      : SLOWEST_DISPLAYED_PACE_MIN_PER_KM
-  if (pace > slowest) return PACE_PLACEHOLDER
-
-  const mins = Math.floor(pace)
-  const secs = Math.round((pace - mins) * 60)
+  const totalSeconds = Math.round(secondsPerKm * (unit === "min/mi" ? KM_PER_MILE : 1))
+  const mins = Math.floor(totalSeconds / 60)
+  const secs = totalSeconds % 60
   return `${mins}:${secs.toString().padStart(2, "0")}`
 }
 

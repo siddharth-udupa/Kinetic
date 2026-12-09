@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useRef, useState } from "react"
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
@@ -14,7 +13,8 @@ import { Ionicons } from "@expo/vector-icons"
 import type { DistanceUnit, ElevationUnit } from "@repo/units"
 import { durationToSeconds } from "@repo/units"
 import type { ManualActivityInput } from "@repo/validation"
-import { authClient } from "@/lib/auth-client"
+import ActionModal from "@/components/ui/ActionModal"
+import { authClient, useSession } from "@/lib/auth-client"
 import { invalidateActivitiesCache } from "@/hooks/useActivities"
 import { useTheme } from "@/hooks/useTheme"
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
@@ -47,9 +47,24 @@ interface FormState {
 
 /** Local "YYYY-MM-DDTHH:mm" string for the default start time. */
 function getLocalDateTimeString(): string {
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, "0")
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
+  return formatLocalDateTime(new Date())
+}
+
+function formatLocalDateTime(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0")
+  return `${String(date.getFullYear()).padStart(4, "0")}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function parseLocalDateTime(value: string, label: string): string | undefined {
+  const local = value.trim()
+  if (!local) return undefined
+
+  const date = new Date(local)
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) ||
+      !Number.isFinite(date.getTime()) || formatLocalDateTime(date) !== local) {
+    throw new Error(`${label} must be a valid local date and time in YYYY-MM-DDTHH:mm format.`)
+  }
+  return date.toISOString()
 }
 
 /** Formats a server error response into a readable string. */
@@ -281,6 +296,7 @@ function DateTimeInput({
 // A manual entry carries no polyline, so the distance is typed in by hand.
 export default function ManualUploadScreen() {
   const router = useRouter()
+  const { data: session } = useSession()
   const insets = useSafeAreaInsets()
   const { colors } = useTheme()
 
@@ -304,6 +320,9 @@ export default function ManualUploadScreen() {
   })
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const submitLock = useRef(false)
 
   // Use durationToSeconds from @repo/units to validate duration > 0
   const isTitleValid = (formState.title || "").trim().length > 0
@@ -321,16 +340,25 @@ export default function ManualUploadScreen() {
     setFormState((prev) => ({ ...prev, duration: { ...prev.duration, [key]: value } }))
 
   const handleSubmit = async () => {
-    if (!isFormValid) {
-      Alert.alert(
-        "Missing Fields",
-        "Please fill in the required fields: Title, Distance, and Duration."
-      )
+    const userId = session?.user.id
+    if (!isFormValid || !userId || submitLock.current) return
+
+    setSubmitError(null)
+    let startTime: string | undefined
+    let endTime: string | undefined
+    try {
+      startTime = parseLocalDateTime(formState.startTime, "Start time")
+      endTime = parseLocalDateTime(formState.endTime, "End time")
+      if (startTime && endTime && Date.parse(endTime) < Date.parse(startTime)) {
+        throw new Error("End time must be at or after start time.")
+      }
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "Check your activity dates.")
       return
     }
 
+    submitLock.current = true
     setIsSubmitting(true)
-
     try {
       // The same envelope the web page posts: { source: "manual", data }.
       const payload: { source: "manual"; data: ManualActivityInput } = {
@@ -343,37 +371,30 @@ export default function ManualUploadScreen() {
           duration: formState.duration,           // { hr, min, sec } — accepted as-is
           elevationGain: parseFloat(formState.elevationGain) || 0,
           elevationLoss: parseFloat(formState.elevationLoss) || 0,
-          startTime: formState.startTime || undefined,
-          endTime: formState.endTime || undefined,
+          startTime,
+          endTime,
           metaData,
         },
       }
 
-      const res = await authClient.$fetch(`${API_URL}/api/activities`, {
+      const res = await authClient.$fetch<{ success: boolean }>(`${API_URL}/api/activities`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       })
 
-      if (res.error) {
-        Alert.alert("Error", formatErrorMessage(res.error))
+      if (res.error || !res.data?.success) {
+        setSubmitError(formatErrorMessage(res.error))
+        submitLock.current = false
         return
       }
 
-      invalidateActivitiesCache()
-
-      Alert.alert("Activity Saved!", "Your activity has been logged successfully.", [
-        {
-          text: "Go to Dashboard",
-          onPress: () => router.replace("/(app)/dashboard" as any),
-        },
-      ])
-    } catch (err: any) {
-      console.error("Submit error:", err)
-      Alert.alert(
-        "Network Error",
-        "Could not connect to the server. Please check your connection and try again."
-      )
+      invalidateActivitiesCache(userId)
+      setSubmitted(true)
+    } catch (error) {
+      console.warn("Could not submit manual activity:", error)
+      setSubmitError("Could not connect to the server. Please check your connection and try again.")
+      submitLock.current = false
     } finally {
       setIsSubmitting(false)
     }
@@ -398,6 +419,7 @@ export default function ManualUploadScreen() {
         <View className="flex-row items-center justify-between">
           <TouchableOpacity
             onPress={handleGoBack}
+            disabled={isSubmitting}
             className="w-9 h-9 rounded-full bg-surface-muted items-center justify-center"
             activeOpacity={0.7}
           >
@@ -567,6 +589,9 @@ export default function ManualUploadScreen() {
         style={{ paddingBottom: Math.max(insets.bottom, 16) }}
         className="absolute bottom-0 left-0 right-0 bg-surface border-t border-line px-4 pt-3"
       >
+        {submitError && (
+          <Text accessibilityRole="alert" className="mb-2 text-center text-sm text-danger-text">{submitError}</Text>
+        )}
         {!isFormValid && (
           <Text className="text-xs text-ink-disabled text-center mb-2 italic">
             Title, distance, and duration are required.
@@ -574,7 +599,7 @@ export default function ManualUploadScreen() {
         )}
         <TouchableOpacity
           onPress={handleSubmit}
-          disabled={!isFormValid || isSubmitting}
+          disabled={!isFormValid || isSubmitting || submitted}
           activeOpacity={0.85}
           style={
             isFormValid && !isSubmitting
@@ -616,6 +641,16 @@ export default function ManualUploadScreen() {
           )}
         </TouchableOpacity>
       </View>
+      <ActionModal
+        visible={submitted}
+        title="Activity saved"
+        description="Your activity has been published to your feed."
+        icon="checkmark-circle"
+        iconVariant="success"
+        primaryText="Go to Dashboard"
+        onPrimaryPress={() => router.replace("/(app)/dashboard")}
+        closeOnBackdropPress={false}
+      />
     </View>
   )
 }

@@ -1,7 +1,8 @@
 import { type ColorScheme, getColors, type ColorTokens, type ThemeScheme } from "@repo/shared"
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react"
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react"
 import { Appearance, Platform, useColorScheme } from "react-native"
 import { VariableContextProvider } from "nativewind"
+import { usePreferences } from "@/lib/preferencesStore"
 
 /**
  * The app-wide theme, as runtime CSS variables. Native runs Nativewind v5 (Tailwind v4),
@@ -46,19 +47,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const scheme: ColorScheme = override ?? (systemScheme === "dark" ? "dark" : "light")
 
-  const value = useMemo<ThemeContextValue>(
-    () => ({
-      scheme,
-      setScheme: (next) => {
-        // No setter on React Native Web, where the scheme is only ever `matchMedia`.
-        if (Platform.OS !== "web") {
-          Appearance.setColorScheme(next === "system" ? "unspecified" : next)
-        }
-        setOverride(next === "system" ? null : next)
-      },
-    }),
-    [scheme],
-  )
+  const setScheme = useCallback((next: ThemeScheme) => {
+    if (Platform.OS !== "web") {
+      Appearance.setColorScheme(next === "system" ? "unspecified" : next)
+    }
+    setOverride(next === "system" ? null : next)
+  }, [])
+
+  const { preferences } = usePreferences()
+  const savedScheme = preferences?.onBoarded ? preferences.theme : "system"
+  useLayoutEffect(() => {
+    setScheme(savedScheme)
+  }, [savedScheme, setScheme])
+
+  const value = useMemo<ThemeContextValue>(() => ({ scheme, setScheme }), [scheme, setScheme])
 
   const variables = useMemo(() => {
     // Nothing until mounted on web, so hydration matches the server. Native has no

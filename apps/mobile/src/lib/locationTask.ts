@@ -1,21 +1,15 @@
 import { Platform } from "react-native"
-import { appendPointsToActiveSession, isValidLocationPoint } from "./activeSessionStorage"
-import { type LocationTaskOptions } from "expo-location"
+import {
+  appendPointsToActiveSession,
+  getBackgroundRecording,
+  setBackgroundRecording,
+  type RecordingRef,
+} from "./activeSessionStorage"
+import type { LocationObject, LocationTaskOptions } from "expo-location"
 import type { ActivityPoint } from "@repo/types"
 import { COLORS } from "@repo/shared"
 
 export const LOCATION_TASK_NAME = "activity-location-task"
-
-type LocationListener = (point: ActivityPoint) => void
-const listeners = new Set<LocationListener>()
-
-/** Subscribe to live GPS updates received by the background location task. */
-export function subscribeToLocationUpdates(listener: LocationListener) {
-  listeners.add(listener)
-  return () => { listeners.delete(listener) }
-}
-
-export { isValidLocationPoint }
 
 let TaskManager: typeof import("expo-task-manager") | null = null
 let Location: typeof import("expo-location") | null = null
@@ -29,14 +23,17 @@ try {
 }
 
 /** Convert raw location coords into an ActivityPoint. */
-function coordsToPoint(coords: any, timestamp: number): ActivityPoint {
+export function coordsToPoint(
+  coords: Pick<LocationObject["coords"], "latitude" | "longitude" | "altitude" | "speed" | "accuracy">,
+  timestamp: number,
+): ActivityPoint {
   return {
     latitude: coords.latitude,
     longitude: coords.longitude,
-    altitude: coords.altitude ?? null,
-    speed: coords.speed ?? null,
-    accuracy: coords.accuracy ?? null,
-    timestamp,
+    altitude: coords.altitude !== null && Number.isFinite(coords.altitude) ? coords.altitude : null,
+    speed: coords.speed !== null && coords.speed >= 0 && Number.isFinite(coords.speed) ? coords.speed : null,
+    accuracy: coords.accuracy !== null && coords.accuracy >= 0 && Number.isFinite(coords.accuracy) ? coords.accuracy : null,
+    timestamp: Math.round(timestamp),
   }
 }
 
@@ -94,35 +91,63 @@ export async function getCurrentPositionIfPermitted(): Promise<ActivityPoint | n
   })
 }
 
-/** Stop any stale/orphaned background location task on startup. */
-export async function cleanupStaleLocationTasks(): Promise<void> {
-  if (!Location?.hasStartedLocationUpdatesAsync) return
-  try {
-    const isRunning = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME)
-    if (isRunning && Location.stopLocationUpdatesAsync) {
-      await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME)
-    }
-  } catch {
-    // Silently ignored: a stale task is not worth failing startup over.
+let taskOperation: Promise<unknown> = Promise.resolve()
+
+function serializeTask<T>(operation: () => Promise<T>): Promise<T> {
+  const result = taskOperation.then(operation)
+  taskOperation = result.catch(() => {})
+  return result
+}
+
+async function stopNativeLocationTask() {
+  if (Platform.OS !== "web" && Location && await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME)) {
+    await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME)
   }
 }
 
-/** Start background location tracking. Needs a registered foreground task: Android runs it in the
- *  foreground service configured below, iOS in the background location mode. */
-export async function startBackgroundLocationTask(): Promise<boolean> {
-  if (!Location?.requestBackgroundPermissionsAsync) return false
+let startupCleanup: Promise<void> | undefined
 
-  try {
-    const isTaskAvailable = typeof (Location as any)?.isTaskManagerAvailableAsync === "function"
-      ? await (Location as any).isTaskManagerAvailableAsync()
-      : true
-    if (!isTaskAvailable) return false
+/** Complete startup cleanup before a recorder chooses or starts a watcher. */
+export function cleanupStaleLocationTasks() {
+  startupCleanup ??= serializeTask(async () => {
+    await setBackgroundRecording(null)
+    await stopNativeLocationTask()
+  }).catch((error) => {
+    console.warn("[LOCATION_TASK] Startup cleanup failed:", error)
+  })
+  return startupCleanup
+}
 
-    const bgPerm = await Location.requestBackgroundPermissionsAsync()
-    if (bgPerm.status !== "granted") return false
+export async function hasBackgroundLocationTask({ userId, id }: RecordingRef) {
+  await cleanupStaleLocationTasks()
+  return serializeTask(async () => {
+    const binding = await getBackgroundRecording()
+    return binding?.userId === userId && binding.id === id &&
+      (await Location?.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME)) === true
+  })
+}
 
-    const isRunning = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME)
-    if (!isRunning) {
+/** Prefer the native task when allowed, otherwise fall back to foreground GPS. */
+export async function startBackgroundLocationTask(recording: RecordingRef, requestPermission: boolean) {
+  await cleanupStaleLocationTasks()
+  return serializeTask(async () => {
+    if (Platform.OS === "web" || !Location) return false
+
+    try {
+      if (!await TaskManager?.isAvailableAsync()) return false
+      const permission = requestPermission
+        ? await Location.requestBackgroundPermissionsAsync()
+        : await Location.getBackgroundPermissionsAsync()
+      if (permission.status !== "granted") return false
+
+      const binding = await getBackgroundRecording()
+      if (binding?.userId === recording.userId && binding.id === recording.id &&
+          await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME)) return true
+
+      await setBackgroundRecording(null)
+      await stopNativeLocationTask()
+      if (!await setBackgroundRecording(recording)) return false
+
       const taskOptions: LocationTaskOptions = {
         accuracy: Location.Accuracy.BestForNavigation,
         timeInterval: 2000,
@@ -142,26 +167,28 @@ export async function startBackgroundLocationTask(): Promise<boolean> {
       }
 
       await Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, taskOptions)
+      if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME)) return true
+    } catch (error) {
+      console.warn("[LOCATION_TASK] Unable to start background tracking:", error)
     }
 
-    return await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME)
-  } catch (err) {
-    console.error("[LOCATION_TASK] Error starting background task:", err)
+    await setBackgroundRecording(null)
+    await stopNativeLocationTask().catch(() => {})
     return false
-  }
+  })
 }
 
-/** Stop background location tracking if active. */
-export async function stopBackgroundLocationTask(): Promise<void> {
-  if (!Location?.hasStartedLocationUpdatesAsync) return
-  try {
-    const isRunning = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME)
-    if (isRunning && Location.stopLocationUpdatesAsync) {
-      await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME)
-    }
-  } catch (err) {
-    console.error("[LOCATION_TASK] Error stopping background task:", err)
-  }
+export async function stopBackgroundLocationTask(userId: string, id?: string) {
+  await cleanupStaleLocationTasks()
+  return serializeTask(async () => {
+    const binding = await getBackgroundRecording()
+    if (binding?.userId !== userId || (id && binding.id !== id)) return
+
+    await setBackgroundRecording(null)
+    await stopNativeLocationTask().catch((error) => {
+      console.warn("[LOCATION_TASK] Unable to stop native task:", error)
+    })
+  })
 }
 
 if (TaskManager?.defineTask) {
@@ -174,24 +201,16 @@ if (TaskManager?.defineTask) {
       if (!data) return
 
       try {
-        const { locations } = data as { locations: any[] }
+        const { locations } = data as { locations: LocationObject[] }
         if (!Array.isArray(locations)) return
 
-        const validPoints: ActivityPoint[] = []
-        for (const loc of locations) {
-          if (!loc?.coords) continue
-          const point = coordsToPoint(loc.coords, loc.timestamp)
-          if (isValidLocationPoint(point)) {
-            validPoints.push(point)
-            listeners.forEach((fn) => {
-              fn(point)
-            })
-          }
-        }
+        const points = locations
+          .filter((location) => location?.coords)
+          .map(({ coords, timestamp }) => coordsToPoint(coords, timestamp))
+          .sort((a, b) => a.timestamp - b.timestamp)
 
-        if (validPoints.length > 0) {
-          await appendPointsToActiveSession(validPoints)
-        }
+        // Commit before notifying the recorder via the storage subscription.
+        if (points.length > 0) await appendPointsToActiveSession(points)
       } catch (err) {
         console.error("[LOCATION_TASK] Error processing location payload:", err)
       }

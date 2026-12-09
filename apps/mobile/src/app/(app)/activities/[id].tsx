@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react"
-import { View, Dimensions, ActivityIndicator, Alert } from "react-native"
+import { useState, useEffect, useRef } from "react"
+import { View, useWindowDimensions, ActivityIndicator } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
@@ -9,6 +9,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated"
 import MapView from "@/components/map/Map"
+import ActionModal from "@/components/ui/ActionModal"
 import TileProviderPicker from "@/components/map/TileProviderPicker"
 import { metersToDistance, metersToElevation, formatDurationShort, formatPace } from "@repo/units"
 import type { ActivityDetailsType } from "@repo/types"
@@ -28,7 +29,9 @@ import {
 } from "@/components/ui/activity"
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 
-const { height: SCREEN_HEIGHT } = Dimensions.get("window")
+const EXPANDED_Y = 0.08
+const HALF_Y = 0.5
+const COLLAPSED_Y = 0.78
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL!
 
@@ -49,36 +52,37 @@ export default function ActivityDetailScreen() {
 
   const [data, setdata] = useState<ActivityDetailsType | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
-  const [isDeleting, setIsDeleting] = useState<boolean>(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const deleting = useRef(false)
+  const { height: windowHeight } = useWindowDimensions()
+  const [measuredHeight, setMeasuredHeight] = useState(0)
+  const sheetHeight = measuredHeight || windowHeight
   const [activeTab, setActiveTab] = useState<TabType>("overview")
   const { providerId: currentProviderId, selectProvider } = useMapProvider()
 
-  // 3 snap positions (Y coordinate offset from top of screen)
-  const EXPANDED_Y = SCREEN_HEIGHT * 0.08
-  const HALF_Y = SCREEN_HEIGHT * 0.50
-  const COLLAPSED_Y = SCREEN_HEIGHT * 0.78
-
-  const translateY = useSharedValue(HALF_Y)
-  const contextY = useSharedValue(HALF_Y)
+  const sheetOffset = useSharedValue(HALF_Y)
+  const dragStartOffset = useSharedValue(HALF_Y)
 
   const handlePanGesture = Gesture.Pan()
     .activeOffsetY([-8, 8])
     .failOffsetX([-16, 16])
     .onStart(() => {
-      contextY.value = translateY.value
+      dragStartOffset.value = sheetOffset.value
     })
     .onUpdate((event) => {
-      let nextY = contextY.value + event.translationY
+      let nextY = dragStartOffset.value + event.translationY / sheetHeight
       if (nextY < EXPANDED_Y) {
         nextY = EXPANDED_Y + (nextY - EXPANDED_Y) * 0.2
       } else if (nextY > COLLAPSED_Y) {
         nextY = COLLAPSED_Y + (nextY - COLLAPSED_Y) * 0.2
       }
-      translateY.value = nextY
+      sheetOffset.value = nextY
     })
     .onEnd((event) => {
       const velocityY = event.velocityY
-      const currentY = translateY.value
+      const currentY = sheetOffset.value
 
       let targetY = HALF_Y
 
@@ -100,7 +104,7 @@ export default function ActivityDetailScreen() {
         }
       }
 
-      translateY.value = withSpring(targetY, {
+      sheetOffset.value = withSpring(targetY, {
         damping: 25,
         stiffness: 220,
         mass: 0.8,
@@ -109,7 +113,7 @@ export default function ActivityDetailScreen() {
 
   const animatedSheetStyle = useAnimatedStyle(() => {
     return {
-      transform: [{ translateY: translateY.value }],
+      top: sheetOffset.value * sheetHeight,
     }
   })
 
@@ -144,57 +148,29 @@ export default function ActivityDetailScreen() {
     }
   }
 
-  const handleDeleteActivity = () => {
-    if (!id) return
+  const handleDeleteActivity = async () => {
+    if (!id || !session || deleting.current) return
+    deleting.current = true
+    setIsDeleting(true)
+    setDeleteError(null)
 
-    Alert.alert(
-      "Delete Activity",
-      "Are you sure you want to delete this activity? This action cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              setIsDeleting(true)
-              const res: any = await authClient.$fetch(
-                `${API_URL}/api/activities/${id}`,
-                {
-                  method: "DELETE",
-                }
-              )
+    try {
+      const response = await authClient.$fetch(`${API_URL}/api/activities/${id}`, { method: "DELETE" })
+      if (response.error) throw new Error(response.error.message || "Failed to delete activity.")
 
-              if (res?.error) {
-                const errorMsg =
-                  typeof res.error === "string"
-                    ? res.error
-                    : res.error?.message || "Failed to delete activity"
-                Alert.alert("Error", errorMsg)
-              } else {
-                removeActivityFromCache(id)
-                if (router.canGoBack()) {
-                  router.back()
-                } else {
-                  router.replace("/(app)/dashboard" as any)
-                }
-              }
-            } catch (err: any) {
-              console.error("Delete error:", err)
-              const errorMessage =
-                err?.data?.error || err?.message || "Failed to delete activity. Please try again."
-              Alert.alert("Error", errorMessage)
-            } finally {
-              setIsDeleting(false)
-            }
-          },
-        },
-      ]
-    )
+      removeActivityFromCache(session.user.id, id)
+      setShowDeleteConfirmation(false)
+      handleBack()
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Failed to delete activity. Please try again.")
+    } finally {
+      deleting.current = false
+      setIsDeleting(false)
+    }
   }
 
   if (!session) {
-    return <Redirect href={"/(auth)/sign-in" as any} />
+    return <Redirect href="/(auth)/auth" />
   }
 
   if (isLoading) {
@@ -211,10 +187,10 @@ export default function ActivityDetailScreen() {
     return <ActivityNotFound onBack={handleBack} />
   }
 
-  const distanceUnit = data.user?.preferences.distanceUnit ?? "metric"
-  const elevationUnit = data.user?.preferences.elevationUnit ?? "meters"
-  const paceUnit = data.user?.preferences.paceUnit ?? "min/km"
-  const speedUnit = data.user?.preferences.speedUnit ?? "km/h"
+  const distanceUnit = data.user?.preferences?.distanceUnit ?? "metric"
+  const elevationUnit = data.user?.preferences?.elevationUnit ?? "meters"
+  const paceUnit = data.user?.preferences?.paceUnit ?? "min/km"
+  const speedUnit = data.user?.preferences?.speedUnit ?? "km/h"
   const distance = metersToDistance(data.distance, distanceUnit)
   const elevGain = metersToElevation(data.elevationGain, elevationUnit)
   const elevLoss = metersToElevation(data.elevationLoss, elevationUnit)
@@ -223,7 +199,7 @@ export default function ActivityDetailScreen() {
   const averageSpeed = data.duration > 0 ? data.distance / data.duration : null
 
   return (
-    <View className="flex-1 bg-page">
+    <View className="flex-1 bg-page" onLayout={(event) => setMeasuredHeight(event.nativeEvent.layout.height)}>
       <ThemeStatusBar translucent backgroundColor="transparent" />
 
       <View className="flex-1">
@@ -234,7 +210,7 @@ export default function ActivityDetailScreen() {
           style={{ width: "100%", height: "100%" }}
           boundsPadding={{
             top: Math.max(insets.top, 16) + 60,
-            bottom: HALF_Y + 24,
+            bottom: HALF_Y * sheetHeight + 24,
             left: 28,
             right: 28,
           }}
@@ -243,7 +219,10 @@ export default function ActivityDetailScreen() {
         <ActivityHeaderOverlay
           topInset={insets.top}
           onBack={handleBack}
-          onDeleteActivity={handleDeleteActivity}
+          onDeleteActivity={() => {
+            setDeleteError(null)
+            setShowDeleteConfirmation(true)
+          }}
           isDeleting={isDeleting}
         />
 
@@ -261,53 +240,43 @@ export default function ActivityDetailScreen() {
             left: 0,
             right: 0,
             bottom: 0,
-            height: SCREEN_HEIGHT,
           },
           animatedSheetStyle,
         ]}
         className="bg-activity-page border-t border-activity-line rounded-t-[32px] shadow-2xl z-30 overflow-hidden"
       >
         <GestureDetector gesture={handlePanGesture}>
-          <View className="w-full bg-activity-page">
-            <View
-              className="w-full items-center py-3.5 active:opacity-70"
-              hitSlop={{ top: 12, bottom: 12, left: 24, right: 24 }}
-              style={{ cursor: "grab" as any }}
-            >
-              <View className="w-12 h-1.5 rounded-full bg-activity-handle" />
-            </View>
-
-            <View className="px-5 pb-2">
-              <ActivityAthleteHeader
-                userName={data.user.name}
-                createdAt={data.createdAt}
-                activityType={data.type}
-                title={data.title}
-                description={data.description}
-                avatarUrl={data.user.image ?? undefined}
-                location={data.location}
-                startTime={data.startTime}
-                endTime={data.endTime}
-              />
-            </View>
+          <View
+            className="w-full items-center bg-activity-page py-3.5 active:opacity-70 web:cursor-grab"
+            hitSlop={{ top: 12, bottom: 12, left: 24, right: 24 }}
+          >
+            <View className="w-12 h-1.5 rounded-full bg-activity-handle" />
           </View>
         </GestureDetector>
 
-        {/* Keep scrolling inside the sheet without forwarding it to a parent scroll view.
-            The background is the class, not an inline color: the sticky tab bar below
-            needs an opaque fill, and two sources for one token is how a screen ends up
-            on the wrong scheme. */}
         <Animated.ScrollView
           showsVerticalScrollIndicator={false}
           bounces={false}
           overScrollMode="never"
           stickyHeaderHiddenOnScroll={false}
-          stickyHeaderIndices={[1]}
+          stickyHeaderIndices={[2]}
           className="flex-1 bg-activity-page"
-          contentContainerStyle={{
-            paddingBottom: Math.max(insets.bottom + 80, 100),
-          }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         >
+          <View className="px-5 pb-2">
+            <ActivityAthleteHeader
+              userName={data.user.name}
+              createdAt={data.createdAt}
+              activityType={data.type}
+              title={data.title}
+              description={data.description}
+              avatarUrl={data.user.image ?? undefined}
+              location={data.location}
+              startTime={data.startTime}
+              endTime={data.endTime}
+            />
+          </View>
+
           <ActivitySocialBar />
 
           <View className="z-10 bg-activity-page">
@@ -341,6 +310,24 @@ export default function ActivityDetailScreen() {
           </View>
         </Animated.ScrollView>
       </Animated.View>
+      <ActionModal
+        visible={showDeleteConfirmation}
+        title="Delete activity?"
+        description={deleteError ?? "This will permanently delete the activity."}
+        icon="trash-outline"
+        iconVariant="danger"
+        primaryText="Delete"
+        primaryVariant="destructive"
+        isPrimaryLoading={isDeleting}
+        onPrimaryPress={handleDeleteActivity}
+        secondaryButton={{
+          label: "Cancel",
+          onPress: () => setShowDeleteConfirmation(false),
+          disabled: isDeleting,
+          variant: "outline",
+        }}
+        onClose={isDeleting ? undefined : () => setShowDeleteConfirmation(false)}
+      />
     </View>
   )
 }

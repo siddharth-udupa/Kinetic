@@ -2,7 +2,7 @@ import { useRef } from "react"
 import { Pressable, View, Text } from "react-native"
 import GpsHeaderBanner from "./GpsHeaderBanner"
 import type { MetricsBarRect } from "./FullScreenMetrics"
-import type { LocationStatus } from "@/hooks/useActivityRecorder"
+import type { LocationStatus, RecorderState } from "@/hooks/useActivityRecorder"
 
 export type LiveMetricsCardProps = {
   timeValue: string
@@ -10,7 +10,7 @@ export type LiveMetricsCardProps = {
   secondaryLabel: string
   distanceValue: string
   distanceUnit: string
-  status: "idle" | "recording" | "paused" | "finished"
+  status: RecorderState
   locationStatus?: LocationStatus
   isBackgroundActive: boolean
   onExpand?: (rect: MetricsBarRect | null) => void

@@ -1,7 +1,7 @@
 import { Redirect } from "expo-router"
-import { View, ActivityIndicator } from "react-native"
+import { ActivityIndicator, Pressable, Text, View } from "react-native"
 import { useSession } from "@/lib/auth-client"
-import { usePreferences } from "@/lib/preferencesStore"
+import { hydratePreferences, usePreferences } from "@/lib/preferencesStore"
 import { useTheme } from "@/hooks/useTheme"
 
 export default function Index() {
@@ -9,33 +9,32 @@ export default function Index() {
   const { status, preferences } = usePreferences()
   const { colors } = useTheme()
 
-  if (isPending) {
+  if (isPending || (session && (status === "idle" || status === "loading"))) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+      <View className="flex-1 items-center justify-center bg-page">
         <ActivityIndicator size="large" color={colors.accent} />
       </View>
     )
   }
 
-  if (!session) {
-    return <Redirect href={"/(auth)/auth" as any} />
-  }
+  if (!session) return <Redirect href="/(auth)/auth" />
 
-  // "ready" means the answer came from the device copy, or from the one request
-  // still owed on a device that has never seen this account.
-  if (status !== "ready") {
+  if (status === "error") {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color={colors.accent} />
+      <View className="flex-1 items-center justify-center gap-4 bg-page p-6">
+        <Text className="text-ink text-center">Could not load your preferences.</Text>
+        <Pressable
+          onPress={() => void hydratePreferences(session.user.id)}
+          className="rounded-xl bg-accent px-5 py-3"
+          accessibilityRole="button"
+        >
+          <Text className="font-semibold text-on-accent">Try again</Text>
+        </Pressable>
       </View>
     )
   }
 
-  // No preferences at all means the server was unreachable on a device with no
-  // local copy. Onboarding can be completed or skipped either way.
-  if (!preferences?.onBoarded) {
-    return <Redirect href={"/(onboarding)" as any} />
-  }
+  if (!preferences?.onBoarded) return <Redirect href="/(onboarding)" />
 
-  return <Redirect href={"/(app)/dashboard" as any} />
+  return <Redirect href="/(app)/dashboard" />
 }

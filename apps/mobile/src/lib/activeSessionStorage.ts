@@ -2,192 +2,218 @@ import AsyncStorage from "@react-native-async-storage/async-storage"
 import { haversineDistance } from "@repo/gpx"
 import type { ActivityPoint, ActivityTypes } from "@repo/types"
 
-export function isValidLocationPoint(point: ActivityPoint): boolean {
-  if (point.accuracy !== null && point.accuracy > 100) return false
-  if (point.latitude === 0 && point.longitude === 0) return false
-  return true
-}
+export type RecordingRef = { userId: string; id: string }
 
-export type ActiveSessionStatus = "recording" | "paused"
-
-export type ActiveSession = {
-  id: string
+export type ActiveSession = RecordingRef & {
   type: ActivityTypes
-  status: ActiveSessionStatus
+  status: "recording" | "paused"
   startedAt: number
+  trackingStartedAt: number
   pausedAt: number | null
   totalPausedMs: number
+  segmentPending: boolean
   distanceMeters: number
   currentSpeedMps: number
   maxSpeedMps: number
   points: ActivityPoint[]
-  isBackgroundActive: boolean
 }
 
-const ACTIVE_SESSION_KEY = "@strava_clone_active_session_v1"
+const SESSION_PREFIX = "@strava_clone_active_session_v2:"
+const BACKGROUND_KEY = "@strava_clone_background_recording_v1"
+const listeners = new Set<(userId: string, session: ActiveSession | null) => void>()
 
-export async function createActiveSession(
-  type: ActivityTypes = "run",
-  isBackgroundActive: boolean = false
-): Promise<ActiveSession> {
-  const session: ActiveSession = {
-    id: `act_${Date.now()}`,
-    type,
-    status: "recording",
-    startedAt: Date.now(),
-    pausedAt: null,
-    totalPausedMs: 0,
-    distanceMeters: 0,
-    currentSpeedMps: 0,
-    maxSpeedMps: 0,
-    points: [],
-    isBackgroundActive,
+const publishing = new Set<string>()
+let pending: Promise<unknown> = Promise.resolve()
+
+function serialize<T>(operation: () => Promise<T>): Promise<T> {
+  const result = pending.then(operation)
+  pending = result.catch(() => {})
+  return result
+}
+
+export function subscribeToActiveSession(
+  userId: string,
+  listener: (session: ActiveSession | null) => void,
+) {
+  const receive = (ownerId: string, session: ActiveSession | null) => {
+    if (ownerId === userId) listener(session)
   }
+  listeners.add(receive)
+  return () => { listeners.delete(receive) }
+}
 
-  try {
-    await AsyncStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session))
-  } catch (err) {
-    console.error("[activeSessionStorage] Failed to save initial active session:", err)
-  }
+async function readSession(userId: string): Promise<ActiveSession | null> {
+  const raw = await AsyncStorage.getItem(SESSION_PREFIX + userId)
+  const session = raw ? JSON.parse(raw) as ActiveSession : null
+  return session?.userId === userId ? session : null
+}
 
+async function commitSession(session: ActiveSession) {
+  await AsyncStorage.setItem(SESSION_PREFIX + session.userId, JSON.stringify(session))
+  for (const listener of listeners) listener(session.userId, session)
   return session
 }
 
-export async function getActiveSession(): Promise<ActiveSession | null> {
-  try {
-    const raw = await AsyncStorage.getItem(ACTIVE_SESSION_KEY)
-    if (!raw) return null
-    return JSON.parse(raw) as ActiveSession
-  } catch (err) {
-    console.error("[activeSessionStorage] Failed to load active session:", err)
-    return null
-  }
+export function getActiveSession(userId: string) {
+  return serialize(() => readSession(userId))
 }
 
-export async function appendPointsToActiveSession(
-  newPoints: ActivityPoint[]
-): Promise<ActiveSession | null> {
-  if (!newPoints || newPoints.length === 0) return null
+export function createActiveSession(userId: string, type: ActivityTypes) {
+  return serialize(async () => {
+    const existing = await readSession(userId)
+    if (existing) return existing
 
-  try {
-    const session = await getActiveSession()
-    if (!session || session.status !== "recording") return null
+    const now = Date.now()
+    return commitSession({
+      userId,
+      id: `act_${now}_${Math.random().toString(36).slice(2)}`,
+      type,
+      status: "recording",
+      startedAt: now,
+      trackingStartedAt: now,
+      pausedAt: null,
+      totalPausedMs: 0,
+      segmentPending: false,
+      distanceMeters: 0,
+      currentSpeedMps: 0,
+      maxSpeedMps: 0,
+      points: [],
+    })
+  })
+}
 
-    let updatedPoints = [...session.points]
-    let updatedDistance = session.distanceMeters
-    let updatedCurrentSpeed = session.currentSpeedMps
-    let updatedMaxSpeed = session.maxSpeedMps
-    let modified = false
+async function readBackgroundRecording(): Promise<RecordingRef | null> {
+  const raw = await AsyncStorage.getItem(BACKGROUND_KEY)
+  return raw ? JSON.parse(raw) as RecordingRef : null
+}
 
-    let lastPoint = updatedPoints.length > 0 ? updatedPoints[updatedPoints.length - 1] : null
+export function getBackgroundRecording() {
+  return serialize(readBackgroundRecording)
+}
 
-    for (const point of newPoints) {
-      if (!isValidLocationPoint(point)) continue
+export function setBackgroundRecording(recording: RecordingRef | null) {
+  return serialize(async () => {
+    if (recording) {
+      const { userId, id } = recording
+      const session = await readSession(userId)
+      if (session?.id !== id || session.status !== "recording") return false
+      await AsyncStorage.setItem(BACKGROUND_KEY, JSON.stringify({ userId, id }))
+    } else {
+      await AsyncStorage.removeItem(BACKGROUND_KEY)
+    }
+    return true
+  })
+}
 
-      // Drops repeated points from the same fix.
+export function appendPointsToActiveSession(
+  newPoints: ActivityPoint[],
+  recording?: RecordingRef,
+) {
+  return serialize(async () => {
+    // A headless callback uses the binding established when the task started.
+    const target = recording ?? await readBackgroundRecording()
+    if (!target) return null
+
+    const session = await readSession(target.userId)
+    if (session?.id !== target.id || session.status !== "recording") return null
+
+    const points = [...session.points]
+    let lastPoint = points.at(-1)
+    let { distanceMeters, currentSpeedMps, maxSpeedMps, segmentPending } = session
+
+    for (const fix of newPoints) {
       if (
-        lastPoint &&
-        lastPoint.latitude === point.latitude &&
-        lastPoint.longitude === point.longitude &&
-        lastPoint.timestamp === point.timestamp
-      ) {
-        continue
-      }
+        !Number.isSafeInteger(fix.timestamp) ||
+        !Number.isFinite(fix.latitude) || Math.abs(fix.latitude) > 90 ||
+        !Number.isFinite(fix.longitude) || Math.abs(fix.longitude) > 180 ||
+        fix.timestamp < session.trackingStartedAt ||
+        (lastPoint && fix.timestamp <= lastPoint.timestamp) ||
+        (fix.accuracy !== null && fix.accuracy > 100) ||
+        (fix.latitude === 0 && fix.longitude === 0)
+      ) continue
 
-      updatedPoints.push(point)
-      modified = true
+      const point = segmentPending
+        ? { ...fix, pausedDurationMs: session.totalPausedMs }
+        : fix
 
-      if (point.speed !== null && point.speed >= 0) {
-        updatedCurrentSpeed = point.speed
-        updatedMaxSpeed = Math.max(updatedMaxSpeed, point.speed)
-      }
-
-      if (lastPoint) {
-        const dist = haversineDistance(
-          lastPoint.latitude,
-          lastPoint.longitude,
-          point.latitude,
-          point.longitude
+      if (lastPoint && !segmentPending) {
+        const distance = haversineDistance(
+          lastPoint.latitude, lastPoint.longitude, point.latitude, point.longitude,
         )
-        if (dist > 0.5) {
-          updatedDistance += dist
-        }
+        if (distance > 0.5) distanceMeters += distance
       }
+      segmentPending = false
 
+      if (point.speed !== null) {
+        currentSpeedMps = point.speed
+        maxSpeedMps = Math.max(maxSpeedMps, point.speed)
+      }
+      points.push(point)
       lastPoint = point
     }
 
-    if (!modified) return session
-
-    const updatedSession: ActiveSession = {
-      ...session,
-      points: updatedPoints,
-      distanceMeters: updatedDistance,
-      currentSpeedMps: updatedCurrentSpeed,
-      maxSpeedMps: updatedMaxSpeed,
-    }
-
-    await AsyncStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(updatedSession))
-    return updatedSession
-  } catch (err) {
-    console.error("[activeSessionStorage] Failed to append points to active session:", err)
-    return null
-  }
+    if (points.length === session.points.length) return session
+    return commitSession({
+      ...session, points, distanceMeters, currentSpeedMps, maxSpeedMps, segmentPending,
+    })
+  })
 }
 
-export async function pauseActiveSession(): Promise<ActiveSession | null> {
-  try {
-    const session = await getActiveSession()
-    if (!session || session.status === "paused") return session
-
-    const updatedSession: ActiveSession = {
-      ...session,
-      status: "paused",
-      pausedAt: Date.now(),
-    }
-
-    await AsyncStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(updatedSession))
-    return updatedSession
-  } catch (err) {
-    console.error("[activeSessionStorage] Failed to pause active session:", err)
-    return null
-  }
+export function pauseActiveSession(userId: string, id?: string) {
+  return serialize(async () => {
+    const session = await readSession(userId)
+    if (!session || (id && session.id !== id)) return null
+    if (session.status === "paused") return session
+    return commitSession({ ...session, status: "paused", pausedAt: Date.now(), currentSpeedMps: 0 })
+  })
 }
 
-export async function resumeActiveSession(): Promise<ActiveSession | null> {
-  try {
-    const session = await getActiveSession()
-    if (!session || session.status === "recording") return session
-
+export function resumeActiveSession({ userId, id }: RecordingRef) {
+  return serialize(async () => {
+    const session = await readSession(userId)
+    if (session?.id !== id || session.status !== "paused") return null
+    if (publishing.has(id)) throw new Error("An activity is being published.")
     const now = Date.now()
-    const additionalPauseMs = session.pausedAt ? now - session.pausedAt : 0
-
-    const updatedSession: ActiveSession = {
+    return commitSession({
       ...session,
       status: "recording",
+      trackingStartedAt: now,
       pausedAt: null,
-      totalPausedMs: session.totalPausedMs + additionalPauseMs,
-    }
-
-    await AsyncStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(updatedSession))
-    return updatedSession
-  } catch (err) {
-    console.error("[activeSessionStorage] Failed to resume active session:", err)
-    return null
-  }
+      totalPausedMs: session.totalPausedMs + Math.max(0, now - (session.pausedAt ?? now)),
+      segmentPending: true,
+    })
+  })
 }
 
-export async function clearActiveSession(): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(ACTIVE_SESSION_KEY)
-  } catch (err) {
-    console.error("[activeSessionStorage] Failed to clear active session:", err)
-  }
+export function beginPublishing({ userId, id }: RecordingRef) {
+  return serialize(async () => {
+    const session = await readSession(userId)
+    if (session?.id !== id || session.status !== "paused") {
+      throw new Error("This recording is unavailable for publishing.")
+    }
+    if (publishing.has(id)) throw new Error("This recording is already being published.")
+    publishing.add(id)
+    return session
+  })
+}
+
+export function endPublishing({ id }: RecordingRef) {
+  publishing.delete(id)
+}
+
+export function clearActiveSession({ userId, id }: RecordingRef, published = false) {
+  return serialize(async () => {
+    const session = await readSession(userId)
+    if (session?.id !== id) return
+    if (publishing.has(id) && !published) {
+      throw new Error("This recording is being published.")
+    }
+    await AsyncStorage.removeItem(SESSION_PREFIX + userId)
+    for (const listener of listeners) listener(userId, null)
+  })
 }
 
 export function computeElapsedSeconds(session: ActiveSession): number {
-  if (!session.startedAt) return 0
-  const now = session.status === "paused" && session.pausedAt ? session.pausedAt : Date.now()
-  const totalMs = now - session.startedAt - session.totalPausedMs
+  const totalMs = (session.pausedAt ?? Date.now()) - session.startedAt - session.totalPausedMs
   return Math.max(0, Math.floor(totalMs / 1000))
 }

@@ -27,7 +27,7 @@ export function buildStreams(points: RawTrackpoint[]): ActivityStreams {
     const t = firstTime && p.time ? (p.time.getTime() - startTime) / 1000 : i
     time.push(Math.round(t))
 
-    if (i > 0) {
+    if (i > 0 && !p.segmentStart) {
       const prev = points[i - 1]
       cumulativeDistance += haversineDistance(prev.lat, prev.lng, p.lat, p.lng)
     }
@@ -36,7 +36,7 @@ export function buildStreams(points: RawTrackpoint[]): ActivityStreams {
     if (p.ele != null) lastElevation = p.ele
     altitude.push(lastElevation)
 
-    if (i === 0) {
+    if (i === 0 || p.segmentStart) {
       speed.push(0)
     } else {
       const prev = points[i - 1]

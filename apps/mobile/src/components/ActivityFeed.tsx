@@ -13,6 +13,9 @@ interface ActivityFeedProps {
   refreshing?: boolean
   onRefresh?: () => void
   isLoading?: boolean
+  hasMore: boolean
+  loadingMore: boolean
+  onLoadMore: () => void
   error?: string | null
 }
 
@@ -23,6 +26,9 @@ export default function ActivityFeed({
   refreshing = false,
   onRefresh,
   isLoading = false,
+  hasMore,
+  loadingMore,
+  onLoadMore,
   error = null,
 }: ActivityFeedProps) {
   const { preferences } = usePreferences()
@@ -56,6 +62,9 @@ export default function ActivityFeed({
             <Text className="text-danger-text text-sm text-center font-medium">
               {error}
             </Text>
+            <TouchableOpacity onPress={onRefresh} accessibilityRole="button" className="mt-3 px-4 py-2">
+              <Text className="text-accent-text font-semibold">Try again</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <View className="p-8 items-center justify-center">
@@ -65,6 +74,26 @@ export default function ActivityFeed({
             </Text>
           </View>
         )
+      }
+      onEndReached={hasMore && !error ? onLoadMore : undefined}
+      onEndReachedThreshold={0.5}
+      ListFooterComponent={
+        loadingMore ? (
+          <ActivityIndicator className="py-4" color={colors.accent} />
+        ) : activities.length > 0 && (hasMore || error) ? (
+          <View className="items-center gap-2 py-4">
+            {error && <Text className="text-danger-text text-sm">{error}</Text>}
+            <TouchableOpacity
+              onPress={hasMore ? onLoadMore : onRefresh}
+              accessibilityRole="button"
+              className="rounded-xl bg-surface px-4 py-2"
+            >
+              <Text className="text-ink font-semibold">
+                {error ? "Try again" : "Load more"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null
       }
       showsVerticalScrollIndicator={false}
       contentContainerStyle={contentContainerStyle}

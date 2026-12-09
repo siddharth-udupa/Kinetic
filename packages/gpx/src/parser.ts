@@ -5,6 +5,7 @@ export type RawTrackpoint = {
   lng: number,
   ele: number | null,
   time: Date | null,
+  segmentStart?: boolean,
 }
 
 export function parserGPX(xmlString: string): RawTrackpoint[] {

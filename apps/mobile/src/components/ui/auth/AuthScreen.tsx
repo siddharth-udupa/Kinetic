@@ -124,7 +124,7 @@ export default function AuthScreen() {
     setPending("google")
 
     try {
-      const { error: oauthError } = await signIn.social({ provider: "google", callbackURL: "/dashboard" })
+      const { error: oauthError } = await signIn.social({ provider: "google", callbackURL: "/" })
       // No error means the browser is handling the redirect, so the button stays busy.
       if (oauthError) setError(oauthError.message ?? "Google sign-in failed.")
     } catch (err) {

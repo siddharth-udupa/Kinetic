@@ -307,7 +307,7 @@ erDiagram
 ### The query layer — 8 functions
 
 **`queries/activities.ts`**
-- `getActivitiesByUser(userId, limit = 5, offset = 0)` — `user ⋈ activities` join (only to fetch `user.name`), `ORDER BY created_at DESC`. Returns `[]`, never null.
+- `getActivitiesByUser(userId, limit = 5, offset = 0)` — `user ⋈ activities` join (only to fetch `user.name`), `ORDER BY created_at DESC, activity_id DESC`. Returns `[]`, never null.
 - `getActivityDetails(activityId, userId)` — `db.query.activities.findFirst` scoped by owner (`activity_id = $1 AND user_id = $2`), with `with: { streams: true, user: { with: { preferences: true } } }`. Returns `activity | undefined`. **Four separate round-trips, not one JOIN.**
 - `CreateActivity(data, streams?)` — ⭐ **the only transactional function.** Inserts the activity, then the streams row, in one `db.transaction`, linking via the `RETURNING`-generated `activityId`.
 - `DeleteActivity(activityId, userId?)` — ⭐ **`userId` is the entire authorization model.** Pass it → `WHERE activity_id = $1 AND user_id = $2`. Omit it → anyone can delete anything. Returns `{ id } | null`. Stream row is removed by FK cascade.
@@ -549,159 +549,47 @@ Returns `encodedPolyline: null, maxSpeedMps: null, streams: null, location: null
 
 ## 9. Path C — GPS recording (mobile)
 
-This is the most involved flow in the codebase. Four files cooperate:
+`lib/activeSessionStorage.ts` owns the recording, including raw fixes, elapsed time, and
+incremental distance. `hooks/useActivityRecorder.ts` subscribes to committed changes and
+projects that state into the recorder UI. Its timer computes elapsed seconds from the
+last stored session and refreshes once a second.
 
-```text
-lib/locationTask.ts        ← native background task + pub/sub fan-out
-lib/activeSessionStorage.ts ← AsyncStorage buffer + incremental distance math
-hooks/useActivityRecorder.ts ← React state machine projecting the session
-app/(app)/recorder/recorder.tsx ← the screen
-```
+### Session ownership and GPS collection
 
-### The architecture: storage is the source of truth
+- Each account has its own active session key. The native background task uses a separate
+  binding with the account and recording ID so a headless callback can find the right session.
+- Storage serializes appends, pause, resume, and removal. It checks the recording ID and
+  status before accepting a fix and rejects fixes older than the current recording segment.
+- The native task uses BestForNavigation with 2-second and 2-metre intervals and can receive
+  batches from the OS. The foreground watcher is used when background tracking is unavailable.
+  Both share the GPS converter, which represents an unavailable speed as `null`.
+- Startup stops the stale native task. The recorder waits for cleanup before restoring the
+  session, and checks the native task again on foregrounding. A paused session restarts the
+  task or uses the foreground watcher when the athlete resumes.
+- Pause, Finish, and sign-out pause the stored recording and release the native task. The
+  review screen reads the paused snapshot. The athlete can return to resume or review it again.
 
-> [!important] React state is only a **projection** of AsyncStorage
-> This is the design decision that makes background recording, process death, and recovery all work
-> for free. The hook never computes distance — it **reads it back** from storage, so there is exactly
-> one implementation of the distance math.
+### Pauses and derived metrics
 
-### The point shape
+The pause timestamp freezes elapsed time and each resume accumulates the paused duration.
+The first accepted fix after resume carries the cumulative pause duration in
+`pausedDurationMs`. The live distance and server statistics skip the edge into that fix,
+and the stream timeline subtracts the paused duration. Raw coordinates, timestamps, and
+altitudes remain available. The map still uses the existing single encoded polyline format.
 
-```ts
-// @repo/types
-type ActivityPoint = {
-  latitude: number; longitude: number
-  altitude: number | null; speed: number | null; accuracy: number | null
-  timestamp: number          // epoch MILLISECONDS
-}
-```
+### Publishing and the feed
 
-Validation, applied at three separate points (background task, `appendPointsToActiveSession`, `handleLivePoint`):
-```ts
-isValidLocationPoint = (p) => !(p.accuracy !== null && p.accuracy > 100)
-                        && !(p.latitude === 0 && p.longitude === 0)
-```
-Drops GPS fixes worse than 100 m and null-island fixes.
+`lib/activityStorage.ts` posts the paused session and the athlete's review edits. An HTTP
+or network failure leaves the recording available for retry. The POST includes the recording
+ID and its originating account so the server can reject a request after an account switch.
+The server derives ownership from the authenticated session and assigns a stable activity ID
+for the recording. Concurrent or repeated requests return the existing activity if it already
+committed. Activity and streams still commit in one transaction. Mobile clears the session and
+archives it locally after the API confirms the save.
 
-### The session object
-
-```ts
-// AsyncStorage key: "@strava_clone_active_session_v1"
-type ActiveSession = {
-  id: string                    // `act_${Date.now()}`
-  type: ActivityTypes
-  status: "recording" | "paused"
-  startedAt: number             // epoch ms
-  pausedAt: number | null
-  totalPausedMs: number
-  distanceMeters: number
-  currentSpeedMps: number
-  maxSpeedMps: number
-  points: ActivityPoint[]
-  isBackgroundActive: boolean
-}
-```
-
-### The background task
-
-```ts
-// expo-task-manager, accuracy BestForNavigation
-{
-  timeInterval: 2000,  distanceInterval: 2,        // immediate delivery
-  deferredUpdatesInterval: 2000, deferredUpdatesDistance: 2,  // batched delivery
-  showsBackgroundLocationIndicator: true,
-  pausesUpdatesAutomatically: false,
-  foregroundService: { /* Android: "Recording Activity" notification, #FC5200 */ }
-}
-```
-
-`TaskManager.defineTask` **does double duty**: it validates + **persists** each point *and* fans it out to in-app listeners, so the live UI updates even though the task was started by the OS headlessly.
-
-### The buffering + distance math
-
-```ts
-async function appendPointsToActiveSession(newPoints) {
-  const session = await getActiveSession()
-  if (!session || session.status !== "recording") return null   // ← pause is implemented HERE
-
-  for (const point of newPoints) {
-    if (!isValidLocationPoint(point)) continue
-    if (last && last.latitude === point.latitude
-             && last.longitude === point.longitude
-             && last.timestamp === point.timestamp) continue     // exact-triple dedup
-    if (point.speed !== null && point.speed >= 0)
-      updatedMaxSpeed = Math.max(updatedMaxSpeed, point.speed)
-    if (last) {
-      const d = haversineDistance(last.lat, last.lng, point.lat, point.lng)
-      if (d > 0.5) updatedDistance += d        // 0.5 m floor kills stationary jitter
-    }
-    last = point
-  }
-  if (!modified) return session   // skip the AsyncStorage write entirely
-}
-```
-
-> [!tip] Pause is a **storage-layer** concept
-> Pausing does **not** stop the OS task. The task keeps firing; points are silently **discarded** by
-> the `status !== "recording"` guard. That is why pause is implemented here and not in the hook.
-
-### Foreground/background arbitration
-
-```mermaid
-flowchart TD
-  A["status === 'recording'?"] -- no --> Z["unsubscribe; clear foreground watcher"]
-  A -- yes --> B["always subscribe to background-task events (live UI)"]
-  B --> C{"session.isBackgroundActive?"}
-  C -- yes --> D["done — 2 s / 2 m, survives backgrounding"]
-  C -- no --> E["Location.watchPositionAsync<br/>BestForNavigation, 1 s / 1 m<br/>AND appendPointsToActiveSession"]
-```
-
-`isBackgroundActive` is captured **once at `startRecording` and never re-probed**. If the OS task dies
-mid-activity, the UI silently stops updating — a known rough edge.
-
-### Three sync paths (why recovery works)
-
-1. **Hydrate on mount** — `getActiveSession()` → `syncFromSession()`
-2. **Re-sync on foreground** — `AppState` `"active"` → re-read from disk
-3. **1 Hz ticker** — recomputes *only* `elapsedSeconds` from `sessionRef.current`, never re-reads storage
-
-Plus a root-layout `cleanupStaleLocationTasks()` on mount, which kills orphaned background tasks left
-behind by a crash/force-kill.
-
-### Elapsed time excludes pauses
-
-```ts
-computeElapsedSeconds(session) =
-  Math.max(0, Math.floor((now_or_pausedAt - startedAt - totalPausedMs) / 1000))
-```
-
-### Saving
-
-```mermaid
-flowchart TD
-  A["save.tsx: user edits title/description/sport"] --> B["saveRecordedActivity({...})"]
-  B --> C["stopBackgroundLocationTask()"]
-  C --> D["re-read session from disk (authoritative)"]
-  D --> E["build ActivitySummary<br/>movingTimeSeconds = duration (no moving-time detection)<br/>avgSpeedMps = distance / duration"]
-  E --> F["saveActivityLocally → AsyncStorage '@strava_clone_activities_v1'"]
-  F --> G{"POST /api/activities source:mobile"}
-  G -- error --> H["console.warn ONLY — swallowed"]
-  G -- ok --> I
-  F --> I["clearActiveSession + reset hook state"]
-  I --> J["success modal → dashboard"]
-```
-
-> [!danger] The biggest durability gap in the mobile app
-> The server POST failure is caught with a `console.warn` and **forgotten**. The activity is in local
-> AsyncStorage, the user sees success, and there is **no retry queue, no outbox, no reconciliation
-> pass**. Nothing ever calls `getSavedActivitiesLocally()` — it is a **write-only archive**. A failed
-> sync means a permanently un-synced activity.
-
-### Mobile activity list caching
-
-`hooks/useActivities.ts` keeps a **module-level** cache (`cachedUserId` / `cachedActivities`) so tab
-switches don't refetch, plus a `deleteListeners` set so a delete on the detail screen instantly
-updates every mounted feed. `invalidateActivitiesCache()` is called after manual upload.
+The feed cache responds to confirmed manual saves, recording publishes, and deletes.
+It refetches the first page after those mutations and asks for further pages as the athlete
+scrolls. The cache and pending responses are checked against the current account.
 
 ---
 
@@ -1075,7 +963,7 @@ Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `4.2.6`, 
 | `/(app)/activities/[id]` | `…/activities/[id].tsx` | Detail with a gesture-driven bottom sheet |
 
 **Layouts:** `_layout.tsx` (root — `GestureHandlerRootView` + `Slot` + stale-task cleanup),
-`(auth)/_layout.tsx`, `(onboarding)/_layout.tsx`, `(app)/_layout.tsx` (the auth gate), `(app)/upload/_layout.tsx`.
+`(auth)/_layout.tsx`, `(onboarding)/_layout.tsx`, `(app)/_layout.tsx` (the auth and onboarding gate), `(app)/upload/_layout.tsx`.
 There is **no** `recorder/_layout.tsx` — recorder screens inherit the `(app)` Stack.
 
 ### The routing gate
@@ -1088,33 +976,28 @@ flowchart TD
   C -- yes --> D{"GET /api/preferences .onBoarded?"}
   D -- false --> ONB["/(onboarding)"]
   D -- true --> DASH["/(app)/dashboard"]
-  D -- network error --> ONB
+  D -- network error --> RETRY["Retry preferences"]
 ```
 
-> [!warning] Three screens redirect to a route that **does not exist**
-> `app/index.tsx:35`, `(app)/dashboard.tsx:24` and `(app)/activities/[id].tsx:199` all
-> `<Redirect href="/(auth)/sign-in" as any} />` — but the only auth route is `auth.tsx`.
-> The `as any` casts suppress the `typedRoutes` check that would have caught it.
-> In practice the `(app)/_layout` guard redirects to the *correct* `/(auth)/auth` first, so the
-> breakage is mostly unreachable — but the `/` entry point is genuinely broken.
+Email and Google sign-ins both return to this gate. The theme provider applies the
+hydrated preference before the protected stack is displayed. The onboarding screen can
+preview a theme until the athlete leaves or commits it.
 
 ### The activity detail bottom sheet
 
-Not a library — a hand-rolled `Animated.View` translated by `translateY` with a Reanimated pan gesture:
+An animated top inset changes the sheet's layout down to its fixed bottom edge. The scroll
+view therefore measures the visible part of the sheet as it moves between the three snap
+positions. The positions use the measured parent height.
 
-| Snap point | `translateY` |
+| Snap point | Top inset |
 |---|---|
-| Expanded | `SCREEN_HEIGHT × 0.08` |
-| Half | `SCREEN_HEIGHT × 0.50` |
-| Collapsed | `SCREEN_HEIGHT × 0.78` |
+| Expanded | 8% |
+| Half | 50% |
+| Collapsed | 78% |
 
-- `activeOffsetY([-8, 8])` / `failOffsetX([-16, 16])` — vertical drags claimed, horizontal ones left to the map
-- Rubber-band past the extremes: `nextY = EXPANDED_Y + (nextY - EXPANDED_Y) * 0.2`
-- Release: `|velocityY| > 400` steps one position; otherwise nearest snap point
-- `withSpring(target, { damping: 25, stiffness: 220, mass: 0.8 })`
-- Only the handle + athlete header are inside the `GestureDetector`, so the `Animated.ScrollView` below scrolls independently
-
-The map's `boundsPadding` is computed from `HALF_Y` so the route isn't hidden behind the resting sheet.
+The handle receives the pan gesture. The athlete header, Overview, and Analysis share the
+scrolling viewport. The map's bottom bounds padding accounts for the resting sheet
+position.
 
 ### Native configuration (`app.json`)
 
@@ -1130,14 +1013,16 @@ The map's `boundsPadding` is computed from `HALF_Y` so the route isn't hidden be
 > work in Expo Go. `apps/mobile/AGENTS.md` is three lines: *"Expo HAS CHANGED. Read the exact versioned
 > docs at https://docs.expo.dev/versions/v57.0.0/ before writing any code."*
 
-### Local storage — two unrelated AsyncStorage stores
+### Mobile recording storage
 
-| Key | Contents | Read by anything? |
-|---|---|---|
-| `@strava_clone_active_session_v1` | The in-progress recording (full `ActiveSession`) | ✅ yes — `save.tsx` and the hook |
-| `@strava_clone_activities_v1` | Archive of saved `ActivitySummary` objects | ❌ **no — write-only** |
+| AsyncStorage key | Contents |
+|---|---|
+| `@strava_clone_active_session_v2:<userId>` | In-progress or paused recording for one account |
+| `@strava_clone_background_recording_v1` | Account and recording ID bound to the native GPS task |
+| `@strava_clone_activities_v2:<userId>` | Local archive of published activity summaries |
 
-Neither is encrypted. `useActivities` keeps a separate **in-memory** module-level cache for the feed.
+Legacy unowned recordings remain on disk because their originating account cannot be
+verified. The current recorder reads only account-scoped keys.
 
 ### Mobile charts (Skia)
 
@@ -1419,7 +1304,7 @@ inlines them.
 7. **Polyline precision is 1e-5 and the format is Google Encoded Polyline v1.** Anything that changes it invalidates every stored `encoded_polyline`.
 8. **XP/coord conversion at the boundary only.** `ActivityPoint.latitude` → `RawTrackpoint.lat` happens in exactly one place per normalizer.
 9. **The active session in AsyncStorage is the source of truth**; the hook is a projection of it. Never compute distance in the hook.
-10. **The background task both persists AND fans out.** If you split these, live UI updates and crash recovery break in different ways.
+10. **GPS listeners receive committed state.** Both background and foreground fixes flow through the same storage mutation before updating the recorder.
 11. **Packages ship raw TS.** Adding a `build` step to any `packages/*` is a significant architectural change.
 12. **`tileSize` must be absent on vector sources** (not `undefined`).
 13. **MBTiles rows are TMS.** `toStorageRow(y, z)` — argument order is `(y, z)`.
@@ -1442,8 +1327,6 @@ inlines them.
 
 | Issue | Where | Detail |
 |---|---|---|
-| **Broken mobile redirects** | `app/index.tsx`, `dashboard.tsx`, `[id].tsx` | `/(auth)/sign-in` does not exist (it's `/(auth)/auth`). `as any` casts hide it from `typedRoutes`. |
-| **Silent sync failure** | `useActivityRecorder.saveRecordedActivity` | Server POST failure is `console.warn`-ed and forgotten. No retry queue, no outbox. |
 | **UTC vs local formatter disagreement** | `@repo/units/timestamp` | `toDateAndTime` uses `toISOString()` (UTC); `formatDateAndTime` uses local methods. |
 | **`altitudeData` plots missing elevation at 0** | `packages/gpx/src/streams.ts` | `p.ele ?? 0`, while `computeElevation` correctly *skips* nulls. Inconsistent. |
 | **Un-timestamped GPX produces a nonsense time axis** | `packages/gpx/src/streams.ts` | `timeData[i] = i` (the index) when a point has no timestamp, mixed into an array otherwise measured in seconds. |
@@ -1457,9 +1340,7 @@ inlines them.
 | Commented-out speed chart references `LineChart`/`Line` which are **not imported** | `charts/ActivityChart.tsx:154` — un-commenting will not compile. |
 | `lat`/`lng` arrays built then discarded | `packages/gpx/src/streams.ts` — dead work on every call. |
 | `MetaDataSchema` exported, zero call sites | `packages/validation` |
-| `getSavedActivitiesLocally` — write-only archive | `apps/mobile/src/lib/activityStorage.ts` |
 | `preferences.theme` collected, stored, never applied | see [[#14. `apps/web` — routes, data fetching, components]] |
-| `selectedRoute` state in the recorder is never used | `recorder/recorder.tsx` |
 | The recorder's `3D` toggle only changes a button colour | `is3dMode` is never passed to `MapView` |
 | `segments` / `best_efforts` tabs are hardcoded static cards | mobile `TabViews.tsx` |
 | Three different `SPORTS` lists (recorder: 3, save: 4, manual: 5) | mobile |

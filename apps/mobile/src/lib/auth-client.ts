@@ -2,6 +2,8 @@ import { createAuthClient } from "better-auth/react"
 import { expoClient } from "@better-auth/expo/client"
 import * as SecureStore from "expo-secure-store"
 import { AppState } from "react-native"
+import { pauseActiveSession } from "./activeSessionStorage"
+import { stopBackgroundLocationTask } from "./locationTask"
 
 export const authClient = createAuthClient({
   baseURL: process.env.EXPO_PUBLIC_API_URL!,
@@ -23,14 +25,28 @@ export const authClient = createAuthClient({
   ],
 })
 
-export const { signIn, signUp, signOut, useSession } = authClient
+export const { signIn, signUp, useSession } = authClient
+
+export async function signOut() {
+  const userId = sessionAtom.get().data?.user.id
+  if (userId) {
+    // Freeze the recording before releasing the authenticated session.
+    await pauseActiveSession(userId).catch((error) => {
+      console.warn("Could not pause recording on sign-out:", error)
+    })
+    await stopBackgroundLocationTask(userId).catch((error) => {
+      console.warn("Could not stop location tracking on sign-out:", error)
+    })
+  }
+  return authClient.signOut()
+}
 
 /** Revalidate on foreground only if the last successful check is older than this, matching the
  *  server's `session.cookieCache.maxAge` (apps/web/lib/auth.ts). */
 const REVALIDATION_INTERVAL_MS = 5 * 60 * 1000
 
 type SessionAtomValue = {
-  data: unknown
+  data: Session | null
   error: unknown
   isPending: boolean
   isRefetching: boolean

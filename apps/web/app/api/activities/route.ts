@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import {
   CreateActivity,
   getActivitiesByUser,
@@ -54,6 +55,15 @@ export async function GET(req: NextRequest) {
 const ACTIVITY_SOURCES = ["mobile", "gpx", "manual"] as const
 type ActivitySource = (typeof ACTIVITY_SOURCES)[number]
 const MAX_ACTIVITY_BODY_BYTES = 12_000_000
+const recordingSchema = z.object({
+  id: z.string().min(1).max(100),
+  userId: z.string().min(1).max(255),
+})
+
+function recordedActivityId(userId: string, recordingId: string) {
+  const hex = createHash("sha256").update(JSON.stringify([userId, recordingId])).digest("hex")
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
 
 /** Returns null if the body exceeds the limit, including streamed uploads. */
 async function readActivityBody(req: NextRequest): Promise<string | null> {
@@ -150,7 +160,11 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const { source, data } = body as { source?: unknown; data?: unknown }
+    const { source, data, recording } = body as {
+      source?: unknown
+      data?: unknown
+      recording?: unknown
+    }
 
     if (!isActivitySource(source)) {
       return NextResponse.json(
@@ -171,9 +185,20 @@ export async function POST(req: NextRequest) {
     // Both error types are bad client input (400). Anything else is a server
     // bug and falls through to the 500.
     let normalized: NormalizedActivityData
+    let activityId: string | undefined
     try {
       switch (source) {
         case "mobile":
+          if (recording !== undefined) {
+            const origin = recordingSchema.parse(recording)
+            if (origin.userId !== userId) {
+              return NextResponse.json(
+                { error: "Sign back in to the account that started this recording." },
+                { status: 409 },
+              )
+            }
+            activityId = recordedActivityId(userId, origin.id)
+          }
           normalized = normalizeMobileActivity(data)
           break
         case "gpx":
@@ -203,7 +228,7 @@ export async function POST(req: NextRequest) {
 
     // One transaction: a failed streams insert must not leave the activity row.
     const created = await CreateActivity(
-      toInsertPayload(userId, normalized),
+      { ...toInsertPayload(userId, normalized), activityId },
       normalized.streams ?? undefined
     )
 

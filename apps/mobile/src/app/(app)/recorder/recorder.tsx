@@ -27,13 +27,13 @@ import FullScreenMetrics, {
 	type MetricsBarRect,
 } from "@/components/ui/recorder/FullScreenMetrics";
 import LiveMetricsCard from "@/components/ui/recorder/LiveMetricsCard";
-import RouteSelectionModal from "@/components/ui/recorder/RouteSelectionModal";
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar";
 import { useActivityRecorder } from "@/hooks/useActivityRecorder";
 import { useStablePace } from "@/hooks/useStablePace";
 import { useTheme } from "@/hooks/useTheme";
 import { useMapProvider } from "@/hooks/useMapProvider";
 import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore";
+import { useSession } from "@/lib/auth-client";
 import { computeElevationGainMeters } from "@/lib/recorderStats";
 
 export default function RecorderScreen() {
@@ -45,8 +45,6 @@ export default function RecorderScreen() {
 	const { providerId, selectProvider } = useMapProvider();
 	const [isLayerPickerOpen, setIsLayerPickerOpen] = useState(false);
 	const [isActivityTypeModalOpen, setIsActivityTypeModalOpen] = useState(false);
-	const [isAddRouteModalOpen, setIsAddRouteModalOpen] = useState(false);
-	const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
 	const [recenterTrigger, setRecenterTrigger] = useState(0);
 	const [isMetricsExpanded, setIsMetricsExpanded] = useState(false);
 	const [metricsOrigin, setMetricsOrigin] = useState<MetricsBarRect | null>(null);
@@ -57,10 +55,12 @@ export default function RecorderScreen() {
 	const paceUnit = preferences?.paceUnit ?? DEFAULT_PREFERENCES.paceUnit;
 	const speedUnit = preferences?.speedUnit ?? DEFAULT_PREFERENCES.speedUnit;
 
-	const recorderType = activityType === "ride" ? "ride" : "run";
+	const { data: session } = useSession();
 	// A foreground service keeps tracking alive while the app is off-screen.
 	const {
 		status,
+		activityType: recordingType,
+		isReady,
 		locationStatus,
 		currentPoint,
 		points,
@@ -74,7 +74,7 @@ export default function RecorderScreen() {
 		resumeRecording,
 		finishRecordingSession,
 		requestLocationPermissions,
-	} = useActivityRecorder(recorderType);
+	} = useActivityRecorder(session?.user.id, activityType);
 
 	const handleGoBack = () => {
 		if (router.canGoBack()) {
@@ -85,7 +85,8 @@ export default function RecorderScreen() {
 	};
 
 	const handleFinish = async () => {
-		await finishRecordingSession();
+		if (!await finishRecordingSession()) return;
+		setIsMetricsExpanded(false);
 		router.push("/(app)/recorder/save" as any);
 	};
 
@@ -203,15 +204,14 @@ export default function RecorderScreen() {
 
 				<BottomControlPanel
 					status={status}
-					activityType={activityType}
-					selectedRoute={selectedRoute}
+					activityType={recordingType}
+					canStart={isReady}
 					bottomInset={insets.bottom}
 					onOpenActivityModal={() => setIsActivityTypeModalOpen(true)}
 					onStartRecording={startRecording}
 					onPauseRecording={pauseRecording}
 					onResumeRecording={resumeRecording}
 					onFinishRecording={handleFinish}
-					onOpenRouteModal={() => setIsAddRouteModalOpen(true)}
 				/>
 			</View>
 
@@ -304,16 +304,9 @@ export default function RecorderScreen() {
 
 			<ActivityTypeModal
 				visible={isActivityTypeModalOpen}
-				activityType={activityType}
+				activityType={recordingType}
 				onSelectActivity={(type) => setActivityType(type)}
 				onClose={() => setIsActivityTypeModalOpen(false)}
-			/>
-
-			<RouteSelectionModal
-				visible={isAddRouteModalOpen}
-				selectedRoute={selectedRoute}
-				onSelectRoute={(route) => setSelectedRoute(route)}
-				onClose={() => setIsAddRouteModalOpen(false)}
 			/>
 		</View>
 	);

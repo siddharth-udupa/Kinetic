@@ -60,6 +60,10 @@ export const MobileActivityPointSchema = z.object({
   speed: z.number().nonnegative().nullable().optional(),
   accuracy: z.number().nonnegative().nullable().optional(),
   timestamp: z.number().int().nonnegative(),
+  pausedDurationMs: z.number().int().nonnegative().optional(),
+}).refine((point) => (point.pausedDurationMs ?? 0) <= point.timestamp, {
+  message: "Paused duration cannot exceed the point timestamp",
+  path: ["pausedDurationMs"],
 })
 
 export const MobileActivitySchema = z

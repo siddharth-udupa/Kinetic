@@ -6,7 +6,6 @@ import { Redirect, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
 import ActivityFeed from "@/components/ActivityFeed"
 import { useActivities } from "@/hooks/useActivities"
-import { clearPreferences } from "@/lib/preferencesStore"
 import { useTheme } from "@/hooks/useTheme"
 import { TabBar, TopBar, type TabKey } from "@/components/ui/shell/Navigation"
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
@@ -21,11 +20,10 @@ export default function DashboardScreen() {
   const { colors } = useTheme()
   const [activeTab, setActiveTab] = useState<TabKey>("home")
 
-  // The feed refetches whenever this screen regains focus.
-  const { activities, isLoading, refreshing, error, refetch } = useActivities(session?.user.id)
+  const { activities, isLoading, refreshing, error, refetch, hasMore, loadingMore, loadMore } = useActivities(session?.user.id)
 
   if (!session) {
-    return <Redirect href={"/(auth)/sign-in" as any} />
+    return <Redirect href="/(auth)/auth" />
   }
 
   // Bottom bar height: pt-2 (8) + plate (32) + label (13 + 4 margin) + bottom inset
@@ -46,6 +44,9 @@ export default function DashboardScreen() {
           isLoading={isLoading}
           refreshing={refreshing}
           onRefresh={refetch}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          onLoadMore={loadMore}
           error={error}
           contentContainerStyle={{ paddingBottom: bottomBarHeight + 16 }}
         />
@@ -91,9 +92,11 @@ function AccountTab({ user }: { user: { name?: string | null; email?: string | n
 
   async function handleSignOut() {
     setIsSigningOut(true)
-    await signOut()
-    // Drop the in-memory snapshot so the next account never sees this one's units.
-    clearPreferences()
+    try {
+      await signOut()
+    } finally {
+      setIsSigningOut(false)
+    }
   }
 
   return (

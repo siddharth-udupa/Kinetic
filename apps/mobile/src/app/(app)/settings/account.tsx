@@ -3,7 +3,6 @@ import { Pressable, Text, TextInput, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import { authClient, signOut, useSession } from "@/lib/auth-client"
-import { clearPreferences } from "@/lib/preferencesStore"
 import { Banner, PrimaryButton } from "@/components/ui/onboarding/primitives"
 import { SettingsGroup, SettingsLabel, SettingsShell } from "@/components/ui/settings/SettingsUI"
 
@@ -72,8 +71,11 @@ export default function AccountSettingsScreen() {
 
   async function handleSignOut() {
     setSigningOut(true)
-    await signOut()
-    clearPreferences()
+    try {
+      await signOut()
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (

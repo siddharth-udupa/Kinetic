@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react"
+import { type ComponentProps, useState, useEffect, useRef } from "react"
 import {
   View,
   Text,
@@ -6,12 +6,12 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
 import {
+  distanceUnitLabel,
   formatDurationShort,
   formatPace,
   metersToDistance,
@@ -19,17 +19,21 @@ import {
 } from "@repo/units"
 import MapView from "@/components/map/Map"
 import ActionModal from "@/components/ui/ActionModal"
-import { useActivityRecorder } from "@/hooks/useActivityRecorder"
+import { invalidateActivitiesCache } from "@/hooks/useActivities"
+import { publishRecordedActivity } from "@/lib/activityStorage"
+import { useSession } from "@/lib/auth-client"
+import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore"
 import { useTheme } from "@/hooks/useTheme"
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 import {
+  clearActiveSession,
   getActiveSession,
   computeElapsedSeconds,
   type ActiveSession,
 } from "@/lib/activeSessionStorage"
-import { ActivityTypes } from "@repo/types"
+import type { ActivityTypes } from "@repo/types"
 
-const SPORTS: { type: ActivityTypes; label: string; icon: React.ComponentProps<typeof Ionicons>["name"] }[] = [
+const SPORTS: { type: ActivityTypes; label: string; icon: ComponentProps<typeof Ionicons>["name"] }[] = [
   { type: "run", label: "Run", icon: "walk" },
   { type: "ride", label: "Ride", icon: "bicycle" },
   { type: "walk", label: "Walk", icon: "footsteps" },
@@ -57,11 +61,16 @@ export default function SaveActivityScreen() {
   const router = useRouter()
   const insets = useSafeAreaInsets()
 
-  const { saveRecordedActivity, discardRecordingSession } = useActivityRecorder("run")
+  const { data: authSession } = useSession()
+  const userId = authSession?.user.id
+  const { preferences } = usePreferences()
+  const { distanceUnit, paceUnit, speedUnit } = preferences ?? DEFAULT_PREFERENCES
 
   const [session, setSession] = useState<ActiveSession | null>(null)
   const [loadingSession, setLoadingSession] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const busy = useRef(false)
+  const [error, setError] = useState<string | null>(null)
   const { colors } = useTheme()
 
   const [sportType, setSportType] = useState<ActivityTypes>("run")
@@ -72,24 +81,23 @@ export default function SaveActivityScreen() {
   const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false)
 
   useEffect(() => {
-    let isMounted = true
-    getActiveSession().then((sess) => {
-      if (isMounted) {
-        if (sess) {
-          setSession(sess)
-          const initialSport = (sess.type as ActivityTypes) || "run"
-          setSportType(initialSport)
-          setTitle(getDefaultTitle(initialSport, sess.startedAt))
-        } else {
-          setTitle(getDefaultTitle("run"))
-        }
-        setLoadingSession(false)
+    if (!userId) return
+    let active = true
+    getActiveSession(userId).then((stored) => {
+      if (!active) return
+      if (stored?.status === "paused") {
+        setSession(stored)
+        setSportType(stored.type)
+        setTitle(getDefaultTitle(stored.type, stored.startedAt))
       }
+    }).catch((err) => {
+      console.warn("Could not read recording for review:", err)
+      if (active) setError("Could not load the recording. Reopen the recorder to retry.")
+    }).finally(() => {
+      if (active) setLoadingSession(false)
     })
-    return () => {
-      isMounted = false
-    }
-  }, [])
+    return () => { active = false }
+  }, [userId])
 
   const handleSelectSport = (type: ActivityTypes) => {
     setSportType(type)
@@ -101,35 +109,50 @@ export default function SaveActivityScreen() {
   const points = session?.points || []
   const maxSpeedMps = session?.maxSpeedMps || 0
 
-  const formattedDistance = metersToDistance(distanceMeters, "metric").toFixed(2)
+  const formattedDistance = metersToDistance(distanceMeters, distanceUnit).toFixed(2)
   const formattedTime = formatDurationShort(elapsedSeconds)
-  const formattedPace = formatPace(elapsedSeconds, distanceMeters, "min/km")
-  const formattedMaxSpeed = mpsToSpeed(maxSpeedMps, "km/h").toFixed(1)
+  const formattedPace = formatPace(elapsedSeconds, distanceMeters, paceUnit)
+  const formattedMaxSpeed = mpsToSpeed(maxSpeedMps, speedUnit).toFixed(1)
+
+  const handleBack = () => {
+    if (router.canGoBack()) router.back()
+    else router.replace("/(app)/recorder/recorder")
+  }
 
   const handleSave = async () => {
-    if (!title.trim()) {
-      Alert.alert("Title Required", "Please enter a title for your activity.")
-      return
-    }
-
+    if (busy.current || !session || !title.trim()) return
+    busy.current = true
     setIsSaving(true)
+    setError(null)
     try {
-      const result = await saveRecordedActivity({
+      await publishRecordedActivity({ userId: session.userId, id: session.id }, {
         title: title.trim(),
         description: description.trim() || undefined,
-        activityType: sportType,
+        type: sportType,
       })
-
-      if (result) {
-        setIsSuccessModalVisible(true)
-      } else {
-        Alert.alert("Save Failed", "There was an error saving your activity. Please try again.")
-      }
-    } catch (err: any) {
-      console.error("Error saving activity:", err)
-      Alert.alert("Error", "An unexpected error occurred while saving.")
+      invalidateActivitiesCache(session.userId)
+      setIsSuccessModalVisible(true)
+    } catch (err) {
+      busy.current = false
+      console.warn("Could not publish recording:", err)
+      setError("Could not save your activity. The recording is still on this device. Please try again.")
     } finally {
       setIsSaving(false)
+    }
+  }
+
+  const handleDiscard = async () => {
+    if (busy.current || !session) return
+    busy.current = true
+    setIsDiscardModalVisible(false)
+    try {
+      await clearActiveSession(session)
+      router.replace("/(app)/dashboard")
+    } catch (err) {
+      console.warn("Could not discard recording:", err)
+      setError("Could not discard your recording. Please try again.")
+    } finally {
+      busy.current = false
     }
   }
 
@@ -142,6 +165,17 @@ export default function SaveActivityScreen() {
     )
   }
 
+  if (!session) {
+    return (
+      <View className="flex-1 items-center justify-center bg-page p-6">
+        <Text className="text-ink text-center">{error ?? "There is no finished recording to review."}</Text>
+        <TouchableOpacity onPress={handleBack} accessibilityRole="button" className="mt-3 p-3">
+          <Text className="font-semibold text-accent-text">Back to recorder</Text>
+        </TouchableOpacity>
+      </View>
+    )
+  }
+
   return (
     <View className="flex-1 bg-page">
       <ThemeStatusBar />
@@ -150,6 +184,15 @@ export default function SaveActivityScreen() {
         style={{ paddingTop: Math.max(insets.top, 35) }}
         className="bg-surface border-b border-line px-4 pb-3 justify-center items-center"
       >
+        <TouchableOpacity
+          onPress={handleBack}
+          disabled={isSaving}
+          accessibilityRole="button"
+          accessibilityLabel="Back to recorder"
+          className="absolute left-4 bottom-3 h-9 w-9 items-center justify-center rounded-full bg-surface-muted"
+        >
+          <Ionicons name="chevron-back" size={20} color={colors.inkMuted} />
+        </TouchableOpacity>
         <Text className="text-ink font-bold text-lg">Save Activity</Text>
         <Text className="text-ink-muted text-[11px] font-medium">Review & publish</Text>
       </View>
@@ -250,7 +293,7 @@ export default function SaveActivityScreen() {
                   {formattedDistance}
                 </Text>
                 <Text className="text-[11px] font-semibold text-ink-disabled mt-0.5">
-                  Distance (km)
+                  Distance ({distanceUnitLabel(distanceUnit)})
                 </Text>
               </View>
 
@@ -279,7 +322,7 @@ export default function SaveActivityScreen() {
                   Max Speed
                 </Text>
                 <Text className="text-xs font-bold text-ink">
-                  {formattedMaxSpeed} km/h
+                  {formattedMaxSpeed} {speedUnit}
                 </Text>
               </View>
             )}
@@ -298,6 +341,7 @@ export default function SaveActivityScreen() {
           <View className="mx-4 mb-4">
             <TouchableOpacity
               onPress={() => setIsDiscardModalVisible(true)}
+              disabled={isSaving}
               activeOpacity={0.8}
               className="w-full py-3.5 px-4 rounded-2xl bg-danger-soft border border-danger/30 items-center justify-center flex-row gap-2 active:opacity-80"
             >
@@ -315,9 +359,12 @@ export default function SaveActivityScreen() {
         style={{ paddingBottom: Math.max(insets.bottom + 16, 28) }}
         className="absolute bottom-0 left-0 right-0 bg-surface border-t border-line px-4 pt-3 shadow-xl"
       >
+        {error && (
+          <Text accessibilityRole="alert" className="mb-2 text-center text-sm text-danger-text">{error}</Text>
+        )}
         <TouchableOpacity
           onPress={handleSave}
-          disabled={isSaving || !title.trim()}
+          disabled={isSaving || isSuccessModalVisible || !title.trim()}
           activeOpacity={0.85}
           style={
             title.trim() && !isSaving
@@ -367,10 +414,7 @@ export default function SaveActivityScreen() {
         icon="checkmark-circle"
         iconVariant="success"
         primaryText="Go to Dashboard"
-        onPrimaryPress={() => {
-          setIsSuccessModalVisible(false)
-          router.replace("/(app)/dashboard" as any)
-        }}
+        onPrimaryPress={() => router.replace("/(app)/dashboard")}
         closeOnBackdropPress={false}
       />
 
@@ -382,11 +426,7 @@ export default function SaveActivityScreen() {
         iconVariant="danger"
         primaryText="Discard"
         primaryVariant="destructive"
-        onPrimaryPress={async () => {
-          setIsDiscardModalVisible(false)
-          await discardRecordingSession()
-          router.replace("/(app)/dashboard" as any)
-        }}
+        onPrimaryPress={handleDiscard}
         secondaryText="Cancel"
         onSecondaryPress={() => setIsDiscardModalVisible(false)}
         onClose={() => setIsDiscardModalVisible(false)}

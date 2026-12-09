@@ -1,19 +1,19 @@
 import { View, Text, TouchableOpacity } from "react-native"
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons"
 import type { ActivityTypes } from "@repo/types"
+import type { RecorderState } from "@/hooks/useActivityRecorder"
 import { useTheme } from "@/hooks/useTheme"
 
 export type BottomControlPanelProps = {
-  status: "idle" | "recording" | "paused" | "finished"
+  status: RecorderState
   activityType: ActivityTypes
-  selectedRoute: string | null
+  canStart: boolean
   bottomInset: number
   onOpenActivityModal: () => void
   onStartRecording: () => void
   onPauseRecording: () => void
   onResumeRecording: () => void
   onFinishRecording: () => void
-  onOpenRouteModal: () => void
 }
 
 const ACTIVITY_LABELS: Record<string, string> = {
@@ -25,14 +25,13 @@ const ACTIVITY_LABELS: Record<string, string> = {
 export default function BottomControlPanel({
   status,
   activityType,
-  selectedRoute,
+  canStart,
   bottomInset,
   onOpenActivityModal,
   onStartRecording,
   onPauseRecording,
   onResumeRecording,
   onFinishRecording,
-  onOpenRouteModal,
 }: BottomControlPanelProps) {
   const { colors } = useTheme()
 
@@ -94,6 +93,7 @@ export default function BottomControlPanel({
 
           <TouchableOpacity
             onPress={onStartRecording}
+            disabled={!canStart}
             activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel={`Start ${activityLabel.toLowerCase()}`}
@@ -110,24 +110,7 @@ export default function BottomControlPanel({
             <Ionicons name="play" size={40} color={colors.onAccent} style={{ marginLeft: 3 }} />
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={onOpenRouteModal}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel={selectedRoute ? "Change route" : "Add a route"}
-            className="w-20 items-center"
-          >
-            <View className="h-14 w-14 items-center justify-center rounded-2xl bg-surface-muted">
-              <Ionicons
-                name="git-network-outline"
-                size={24}
-                color={selectedRoute ? colors.accent : colors.inkSecondary}
-              />
-            </View>
-            <Text className="mt-1.5 text-[11px] font-semibold text-ink">
-              {selectedRoute ? "Route ready" : "Route"}
-            </Text>
-          </TouchableOpacity>
+          <View className="w-20" />
         </View>
       )}
 
@@ -153,7 +136,7 @@ export default function BottomControlPanel({
         </TouchableOpacity>
       )}
 
-      {(status === "paused" || status === "finished") && (
+      {status === "paused" && (
         <View className="flex-row gap-3">
           <TouchableOpacity
             onPress={onResumeRecording}

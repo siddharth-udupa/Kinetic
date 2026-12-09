@@ -16,6 +16,7 @@ export function computeElevationGainMeters(points: ActivityPoint[]): number {
   let gain = 0
 
   for (const point of points) {
+    if (point.pausedDurationMs !== undefined) reference = null
     const altitude = point.altitude
     if (altitude == null || !Number.isFinite(altitude)) continue
 

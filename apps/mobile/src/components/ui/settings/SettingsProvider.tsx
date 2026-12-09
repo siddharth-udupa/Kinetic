@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useState, type ReactNode } from "react"
 import type { ThemeScheme } from "@repo/shared"
 import type { OnboardingPrefs } from "@repo/units"
 import { useThemeScheme } from "@/components/ThemeProvider"
@@ -31,15 +31,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     weightUnit: preferences?.weightUnit ?? DEFAULT_PREFERENCES.weightUnit,
     timeFormat: preferences?.timeFormat ?? DEFAULT_PREFERENCES.timeFormat,
   }
-
-  // The saved theme is what this screen edits; the provider starts on the
-  // system scheme, so put it on the athlete's choice once preferences arrive.
-  const seeded = useRef(false)
-  useEffect(() => {
-    if (seeded.current || !preferences) return
-    seeded.current = true
-    setScheme(preferences.theme)
-  }, [preferences, setScheme])
 
   async function updatePref<K extends keyof OnboardingPrefs>(
     key: K,

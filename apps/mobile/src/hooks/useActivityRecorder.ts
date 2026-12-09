@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { AppState, type AppStateStatus } from "react-native"
+import { AppState, Platform } from "react-native"
 import {
+  cleanupStaleLocationTasks,
+  coordsToPoint,
   getCurrentPosition,
-  isValidLocationPoint,
-  subscribeToLocationUpdates,
+  hasBackgroundLocationTask,
   startBackgroundLocationTask,
   stopBackgroundLocationTask,
 } from "../lib/locationTask"
-import { saveActivityLocally } from "../lib/activityStorage"
 import {
   type ActiveSession,
   createActiveSession,
@@ -15,11 +15,10 @@ import {
   appendPointsToActiveSession,
   pauseActiveSession,
   resumeActiveSession,
-  clearActiveSession,
+  subscribeToActiveSession,
   computeElapsedSeconds,
 } from "../lib/activeSessionStorage"
-import type { ActivitySummary, ActivityPoint, ActivityTypes } from "@repo/types"
-import { authClient } from "../lib/auth-client"
+import type { ActivityPoint, ActivityTypes } from "@repo/types"
 
 let Location: typeof import("expo-location") | null = null
 try {
@@ -28,59 +27,44 @@ try {
   // expo-location is an optional native module. Without it, web geolocation is used.
 }
 
-export type RecorderState = "idle" | "recording" | "paused" | "finished"
+export type RecorderState = "idle" | ActiveSession["status"]
 export type LocationStatus = "acquiring" | "acquired" | "disabled" | "denied"
 
 type RecorderData = {
   status: RecorderState
+  activityType: ActivityTypes | null
   locationStatus: LocationStatus
   currentPoint: ActivityPoint | null
   points: ActivityPoint[]
   distanceMeters: number
   elapsedSeconds: number
   currentSpeedMps: number
-  maxSpeedMps: number
   isBackgroundActive: boolean
   errorMsg: string | null
 }
 
 const INITIAL_DATA: RecorderData = {
   status: "idle",
+  activityType: null,
   locationStatus: "acquiring",
   currentPoint: null,
   points: [],
   distanceMeters: 0,
   elapsedSeconds: 0,
   currentSpeedMps: 0,
-  maxSpeedMps: 0,
   isBackgroundActive: false,
   errorMsg: null,
 }
 
-/** Convert raw coords (from expo-location or web geolocation) into an ActivityPoint. */
-function coordsToPoint(coords: { latitude: number; longitude: number; altitude?: number | null; speed?: number | null; accuracy?: number | null }, timestamp: number): ActivityPoint {
-  return {
-    latitude: coords.latitude,
-    longitude: coords.longitude,
-    altitude: coords.altitude ?? null,
-    speed: coords.speed ?? null,
-    accuracy: coords.accuracy ?? null,
-    timestamp,
-  }
-}
-
-const hasExpoLocation = Boolean(Location && typeof Location.requestForegroundPermissionsAsync === "function")
+const hasExpoLocation = Platform.OS !== "web" && !!Location
 const hasWebGeolocation = typeof navigator !== "undefined" && !!navigator.geolocation
-const isLocationAvailable = hasExpoLocation || hasWebGeolocation
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL!
-
-export function useActivityRecorder(activityType: ActivityTypes) {
+export function useActivityRecorder(userId: string | undefined, activityType: ActivityTypes) {
   const [data, setData] = useState<RecorderData>(INITIAL_DATA)
+  const [isReady, setIsReady] = useState(false)
   const sessionRef = useRef<ActiveSession | null>(null)
-  const timerRef = useRef<NodeJS.Timeout | null>(null)
-  const fgSubRef = useRef<{ remove: () => void } | null>(null)
-  const webWatchRef = useRef<number | null>(null)
+  const mounted = useRef(false)
+  const transitioning = useRef(false)
 
   const requestLocationPermissions = useCallback(async (): Promise<boolean> => {
     setData((prev) => ({ ...prev, locationStatus: "acquiring", errorMsg: null }))
@@ -110,19 +94,11 @@ export function useActivityRecorder(activityType: ActivityTypes) {
           return false
         }
 
-        if (typeof Location.requestBackgroundPermissionsAsync === "function") {
-          try {
-            await Location.requestBackgroundPermissionsAsync()
-          } catch {
-            // A rejected background prompt is fine: foreground is granted.
-          }
-        }
-
         const initialPos = await getCurrentPosition()
         setData((prev) => ({
           ...prev,
           locationStatus: "acquired",
-          currentPoint: initialPos || prev.currentPoint,
+          currentPoint: prev.status === "recording" ? prev.currentPoint ?? initialPos : initialPos ?? prev.currentPoint,
         }))
         return true
       } catch (err: any) {
@@ -142,7 +118,7 @@ export function useActivityRecorder(activityType: ActivityTypes) {
             setData((prev) => ({
               ...prev,
               locationStatus: "acquired",
-              currentPoint: point,
+              currentPoint: prev.status === "recording" ? prev.currentPoint ?? point : point,
             }))
             resolve(true)
           },
@@ -174,268 +150,175 @@ export function useActivityRecorder(activityType: ActivityTypes) {
     requestLocationPermissions()
   }, [requestLocationPermissions])
 
-  const syncFromSession = useCallback((session: ActiveSession) => {
+  const syncFromSession = useCallback((session: ActiveSession | null) => {
     sessionRef.current = session
+    const lastPoint = session?.points.at(-1)
     setData((prev) => ({
       ...prev,
-      status: session.status,
-      points: session.points,
-      distanceMeters: session.distanceMeters,
-      currentSpeedMps: session.currentSpeedMps,
-      maxSpeedMps: session.maxSpeedMps,
-      isBackgroundActive: session.isBackgroundActive,
-      elapsedSeconds: computeElapsedSeconds(session),
+      status: session?.status ?? "idle",
+      activityType: session?.type ?? null,
+      locationStatus: lastPoint && session?.status === "recording" ? "acquired" : prev.locationStatus,
+      currentPoint: lastPoint ?? prev.currentPoint,
+      points: session?.points ?? INITIAL_DATA.points,
+      distanceMeters: session?.distanceMeters ?? 0,
+      currentSpeedMps: session?.currentSpeedMps ?? 0,
+      isBackgroundActive: session?.status === "recording" && prev.isBackgroundActive,
+      elapsedSeconds: session ? computeElapsedSeconds(session) : 0,
     }))
   }, [])
 
-  // The background task may have appended points while the app was closed.
   useEffect(() => {
-    let mounted = true
-    getActiveSession().then((session) => {
-      if (mounted && session) syncFromSession(session)
-    })
-    return () => { mounted = false }
-  }, [syncFromSession])
+    if (!userId) return
+    mounted.current = true
 
-  useEffect(() => {
-    const onAppState = async (state: AppStateStatus) => {
-      if (state === "active") {
-        const session = await getActiveSession()
-        if (session) syncFromSession(session)
+    const reportReadFailure = (error: unknown) => {
+      console.warn("Unable to restore recording:", error)
+      setData((prev) => ({ ...prev, errorMsg: "Could not restore the recording. Reopen the recorder to retry." }))
+    }
+    const restore = async (sessionBeforeRead: ActiveSession | null) => {
+      await cleanupStaleLocationTasks()
+      if (cancelled) return
+      const session = await getActiveSession(userId)
+      if (cancelled || transitioning.current) return
+      if (sessionRef.current === sessionBeforeRead) syncFromSession(session)
+      const current = sessionRef.current
+      const isBackgroundActive = current?.status === "recording" &&
+        await hasBackgroundLocationTask(current).catch(() => false)
+      if (cancelled || transitioning.current) return
+      if (sessionRef.current?.id === current?.id &&
+          sessionRef.current?.trackingStartedAt === current?.trackingStartedAt &&
+          sessionRef.current?.status === current?.status) {
+        setData((prev) => ({ ...prev, isBackgroundActive }))
       }
+      setIsReady(true)
     }
-    const sub = AppState.addEventListener("change", onAppState)
-    return () => sub.remove()
-  }, [syncFromSession])
+    const refresh = () => {
+      void restore(sessionRef.current).catch((error) => {
+        if (!cancelled) reportReadFailure(error)
+      })
+    }
+    let cancelled = false
+    const unsubscribe = subscribeToActiveSession(userId, syncFromSession)
+    refresh()
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh()
+    })
+    return () => {
+      cancelled = true
+      mounted.current = false
+      unsubscribe()
+      appState.remove()
+    }
+  }, [userId, syncFromSession])
 
   useEffect(() => {
-    if (data.status !== "recording" && data.status !== "paused") {
-      if (timerRef.current) clearInterval(timerRef.current)
-      return
-    }
-
-    timerRef.current = setInterval(() => {
-      const s = sessionRef.current
-      if (s) setData((prev) => ({ ...prev, elapsedSeconds: computeElapsedSeconds(s) }))
+    if (data.status !== "recording") return
+    const timer = setInterval(() => {
+      const session = sessionRef.current
+      if (session) {
+        setData((prev) => ({ ...prev, elapsedSeconds: computeElapsedSeconds(session) }))
+      }
     }, 1000)
-
-    return () => { if (timerRef.current) clearInterval(timerRef.current) }
+    return () => clearInterval(timer)
   }, [data.status])
 
-  const handleLivePoint = useCallback((point: ActivityPoint) => {
-    if (!isValidLocationPoint(point)) return
-
-    setData((prev) => ({
-      ...prev,
-      currentPoint: point,
-      locationStatus: "acquired",
-      points: prev.status === "recording" ? [...prev.points, point] : prev.points,
-      currentSpeedMps: point.speed !== null && point.speed >= 0 ? point.speed : prev.currentSpeedMps,
-      maxSpeedMps: point.speed !== null && point.speed >= 0 ? Math.max(prev.maxSpeedMps, point.speed) : prev.maxSpeedMps,
-    }))
-
-    // The background task may have appended points; the ticker reads this ref.
-    getActiveSession().then((session) => {
-      if (session) {
-        sessionRef.current = session
-        setData((prev) => ({ ...prev, distanceMeters: session.distanceMeters }))
-      }
-    })
-  }, [])
-
   useEffect(() => {
-    if (data.status !== "recording") {
-      if (fgSubRef.current) { fgSubRef.current.remove(); fgSubRef.current = null }
-      if (webWatchRef.current !== null && hasWebGeolocation) {
-        navigator.geolocation.clearWatch(webWatchRef.current)
-        webWatchRef.current = null
-      }
-      return
+    const recording = sessionRef.current
+    if (!isReady || !recording || data.status !== "recording" || data.isBackgroundActive) return
+
+    let cancelled = false
+    let subscription: { remove: () => void } | undefined
+    let webWatch: number | undefined
+
+    const reportLocationError = (error: unknown) => {
+      if (cancelled) return
+      console.warn("Recording GPS error:", error)
+      setData((prev) => ({ ...prev, errorMsg: "GPS tracking failed. Check location access and try pausing and resuming." }))
     }
 
-    // The background task is what keeps the UI live while the app is backgrounded.
-    const unsubBg = subscribeToLocationUpdates(handleLivePoint)
-
-    if (data.isBackgroundActive) {
-      return () => unsubBg()
+    const append = (point: ActivityPoint) => {
+      if (cancelled) return
+      void appendPointsToActiveSession([point], recording).catch(reportLocationError)
     }
 
-    if (Location && typeof Location.watchPositionAsync === "function") {
+    if (hasExpoLocation && Location) {
       Location.watchPositionAsync(
         { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 1 },
-        async (loc) => {
-          if (!loc?.coords) return
-          const point = coordsToPoint(loc.coords, loc.timestamp)
-          handleLivePoint(point)
-          await appendPointsToActiveSession([point])
-        },
-      )
-        .then((sub) => { fgSubRef.current = sub })
-        .catch(() => { })
+        (loc) => append(coordsToPoint(loc.coords, loc.timestamp)),
+        reportLocationError,
+      ).then((sub) => {
+        if (cancelled) sub.remove()
+        else subscription = sub
+      }).catch(reportLocationError)
     } else if (hasWebGeolocation) {
-      webWatchRef.current = navigator.geolocation.watchPosition(
-        async (pos) => {
-          const point = coordsToPoint(pos.coords, pos.timestamp)
-          handleLivePoint(point)
-          await appendPointsToActiveSession([point])
-        },
-        () => { },
+      webWatch = navigator.geolocation.watchPosition(
+        (pos) => append(coordsToPoint(pos.coords, pos.timestamp)),
+        reportLocationError,
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 1000 },
       )
     }
 
     return () => {
-      unsubBg()
-      if (fgSubRef.current) { fgSubRef.current.remove(); fgSubRef.current = null }
-      if (webWatchRef.current !== null && hasWebGeolocation) {
-        navigator.geolocation.clearWatch(webWatchRef.current)
-        webWatchRef.current = null
-      }
+      cancelled = true
+      subscription?.remove()
+      if (webWatch !== undefined) navigator.geolocation.clearWatch(webWatch)
     }
-  }, [data.status, data.isBackgroundActive, handleLivePoint])
+  }, [data.status, data.isBackgroundActive, isReady])
 
-  const startRecording = async () => {
+  async function runTransition<T>(action: () => Promise<T>, message: string) {
+    if (!isReady || transitioning.current) return
+    transitioning.current = true
+    setData((prev) => ({ ...prev, errorMsg: null }))
     try {
-      setData((prev) => ({ ...prev, errorMsg: null }))
-
-      const granted = await requestLocationPermissions()
-      if (!granted) return
-
-      // Background tracking is best-effort: recording proceeds without it.
-      let bgActive = false
-      try { bgActive = await startBackgroundLocationTask() } catch { }
-
-      const session = await createActiveSession(activityType, bgActive)
-      sessionRef.current = session
-      setData((prev) => ({ ...prev, status: "recording", isBackgroundActive: bgActive }))
-
-      const initialPoint = await getCurrentPosition()
-      if (initialPoint) {
-        handleLivePoint(initialPoint)
-        await appendPointsToActiveSession([initialPoint])
-      }
-    } catch (err: any) {
-      console.error("Start activity error:", err)
-      setData((prev) => ({ ...prev, errorMsg: err.message || "Failed to start recording." }))
+      return await action()
+    } catch (error) {
+      console.warn(message, error)
+      setData((prev) => ({ ...prev, errorMsg: message }))
+    } finally {
+      transitioning.current = false
     }
   }
 
-  const pauseRecording = async () => {
-    const session = await pauseActiveSession()
-    if (session) syncFromSession(session)
-    else setData((prev) => ({ ...prev, status: "paused" }))
-  }
-
-  const resumeRecording = async () => {
-    const session = await resumeActiveSession()
-    if (session) syncFromSession(session)
-    else setData((prev) => ({ ...prev, status: "recording" }))
-  }
-
-  const finishRecordingSession = async () => {
-    try {
-      setData((prev) => ({ ...prev, status: "finished" }))
-      await stopBackgroundLocationTask()
-      const session = (await getActiveSession()) || sessionRef.current
-      return session
-    } catch (err: any) {
-      console.error("Finish activity session error:", err)
-      setData((prev) => ({ ...prev, errorMsg: "Error finishing activity recording." }))
-      return null
+  async function startTracking(session: ActiveSession, requestPermission: boolean) {
+    const isBackgroundActive = await startBackgroundLocationTask(session, requestPermission)
+    if (mounted.current && sessionRef.current?.id === session.id &&
+        sessionRef.current?.status === "recording") {
+      setData((prev) => ({ ...prev, isBackgroundActive }))
     }
   }
 
-  const saveRecordedActivity = async (customDetails?: {
-    title?: string
-    description?: string
-    activityType?: ActivityTypes
-  }): Promise<ActivitySummary | null> => {
-    try {
-      await stopBackgroundLocationTask()
+  const startRecording = () => runTransition(async () => {
+    if (!userId || sessionRef.current) return
+    const granted = await requestLocationPermissions()
+    if (!granted || !mounted.current) return
+    const session = await createActiveSession(userId, activityType)
+    if (mounted.current && !sessionRef.current) syncFromSession(session)
+    if (session.status === "recording") await startTracking(session, true)
+  }, "Could not start recording.")
 
-      const session = (await getActiveSession()) || sessionRef.current
-      const finalPoints = session?.points || data.points
-      const finalDistance = session?.distanceMeters || data.distanceMeters
-      const finalDuration = session ? computeElapsedSeconds(session) : data.elapsedSeconds
-      const finalMaxSpeed = session?.maxSpeedMps || data.maxSpeedMps
-      const selectedType = customDetails?.activityType || session?.type || activityType
+  const pauseRecording = () => runTransition(async () => {
+    const recording = sessionRef.current
+    if (!recording) return null
+    const paused = await pauseActiveSession(recording.userId, recording.id)
+    await stopBackgroundLocationTask(recording.userId, recording.id)
+    return paused
+  }, "Could not pause the recording.")
 
-      const defaultTitle = selectedType === "run" ? "Morning Run" : selectedType === "ride" ? "Ride" : "Activity"
-
-      const summary: ActivitySummary = {
-        id: session?.id || `act_${Date.now()}`,
-        type: selectedType as any,
-        title: customDetails?.title?.trim() || defaultTitle,
-        description: customDetails?.description?.trim() || undefined,
-        startedAt: session?.startedAt || Date.now(),
-        endedAt: Date.now(),
-        distanceMeters: finalDistance,
-        durationSeconds: finalDuration,
-        movingTimeSeconds: finalDuration,
-        avgSpeedMps: finalDuration > 0 ? finalDistance / finalDuration : 0,
-        maxSpeedMps: finalMaxSpeed,
-        points: finalPoints,
-      }
-
-      await saveActivityLocally(summary)
-
-      try {
-        await authClient.$fetch(`${API_URL}/api/activities`, {
-          method: "POST",
-          body: { source: "mobile", data: summary },
-        })
-      } catch {
-        console.warn("Failed to post activity to server")
-      }
-
-      await clearActiveSession()
-      sessionRef.current = null
-      setData((prev) => ({ ...INITIAL_DATA, locationStatus: prev.locationStatus, currentPoint: prev.currentPoint }))
-
-      return summary
-    } catch (err: any) {
-      console.error("Save activity error:", err)
-      setData((prev) => ({ ...prev, errorMsg: "Error saving activity recording." }))
-      return null
-    }
-  }
-
-  const discardRecordingSession = async (): Promise<void> => {
-    try {
-      await stopBackgroundLocationTask()
-      await clearActiveSession()
-      sessionRef.current = null
-      setData((prev) => ({ ...INITIAL_DATA, locationStatus: prev.locationStatus, currentPoint: prev.currentPoint }))
-    } catch (err: any) {
-      console.error("Discard activity error:", err)
-    }
-  }
-
-  const stopAndSaveRecording = async (): Promise<ActivitySummary | null> => {
-    await finishRecordingSession()
-    return saveRecordedActivity()
-  }
+  const resumeRecording = () => runTransition(async () => {
+    const recording = sessionRef.current
+    if (!recording) return
+    const resumed = await resumeActiveSession(recording)
+    if (resumed) await startTracking(resumed, false)
+  }, "Could not resume the recording.")
 
   return {
-    status: data.status,
-    locationStatus: data.locationStatus,
-    currentPoint: data.currentPoint,
-    points: data.points,
-    distanceMeters: data.distanceMeters,
-    elapsedSeconds: data.elapsedSeconds,
-    currentSpeedMps: data.currentSpeedMps,
-    maxSpeedMps: data.maxSpeedMps,
-    isBackgroundActive: data.isBackgroundActive,
-    errorMsg: data.errorMsg,
-    isNativeSupported: isLocationAvailable,
+    ...data,
+    activityType: data.activityType ?? activityType,
+    isReady,
     requestLocationPermissions,
     startRecording,
     pauseRecording,
     resumeRecording,
-    finishRecordingSession,
-    saveRecordedActivity,
-    discardRecordingSession,
-    stopAndSaveRecording,
+    finishRecordingSession: pauseRecording,
   }
 }
-

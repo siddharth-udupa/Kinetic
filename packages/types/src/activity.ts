@@ -18,6 +18,8 @@ export type ActivityPoint = {
   speed: number | null
   accuracy: number | null
   timestamp: number
+  /** Cumulative paused time, set only on the first fix of a resumed segment. */
+  pausedDurationMs?: number
 }
 
 export type ActivitySummary = {
