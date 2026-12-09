@@ -19,3 +19,6 @@ PersonalNotes.md
 
 # Valhalla graph, elevation tiles and build logs (see services/valhalla)
 services/valhalla/custom_files/
+
+# Codex agents skill symlink
+.agents/*
