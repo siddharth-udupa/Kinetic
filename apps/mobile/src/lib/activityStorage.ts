@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import type { ActivitySummary, ActivityTypes } from "@repo/types"
 import { authClient } from "./auth-client"
+import { API_URL } from "./env"
 import {
   beginPublishing,
   clearActiveSession,
@@ -9,7 +10,6 @@ import {
   type RecordingRef,
 } from "./activeSessionStorage"
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL!
 const ACTIVITIES_PREFIX = "@strava_clone_activities_v2:"
 
 export async function publishRecordedActivity(

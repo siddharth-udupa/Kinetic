@@ -1,8 +1,8 @@
-import { createAuthClient } from "better-auth/react";
-
+import { createAuthClient } from "better-auth/react"
 
 export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_BETTER_AUTH_URL!
+  // The web app serves /api/auth on its own origin by default.
+  baseURL: process.env.NEXT_PUBLIC_BETTER_AUTH_URL,
 })
 
 export const {

@@ -1,4 +1,4 @@
-import { FlatList, TouchableOpacity, View, Text, ActivityIndicator } from "react-native"
+import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type FlatListProps } from "react-native"
 import ActivtyCard from "./ActivtyCard"
 import { Ionicons } from "@expo/vector-icons"
 import type { ActivityCardType } from "@repo/types"
@@ -9,7 +9,7 @@ import { useTheme } from "@/hooks/useTheme"
 interface ActivityFeedProps {
   user: User
   activities: ActivityCardType[]
-  contentContainerStyle?: any
+  contentContainerStyle?: FlatListProps<ActivityCardType>["contentContainerStyle"]
   refreshing?: boolean
   onRefresh?: () => void
   isLoading?: boolean

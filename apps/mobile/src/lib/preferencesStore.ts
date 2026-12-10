@@ -2,8 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage"
 import { useEffect, useSyncExternalStore } from "react"
 import type { PreferencesType } from "@repo/types"
 import { authClient, useSession } from "@/lib/auth-client"
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL!
+import { API_URL } from "./env"
 
 const STORAGE_KEY_PREFIX = "@strava_clone_preferences_v1:"
 

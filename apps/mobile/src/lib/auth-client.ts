@@ -2,11 +2,12 @@ import { createAuthClient } from "better-auth/react"
 import { expoClient } from "@better-auth/expo/client"
 import * as SecureStore from "expo-secure-store"
 import { AppState } from "react-native"
+import { API_URL } from "./env"
 import { pauseActiveSession } from "./activeSessionStorage"
 import { stopBackgroundLocationTask } from "./locationTask"
 
 export const authClient = createAuthClient({
-  baseURL: process.env.EXPO_PUBLIC_API_URL!,
+  baseURL: API_URL,
   sessionOptions: {
     // Foregrounding is frequent (app switch, screen lock, biometric prompt) and must
     // not send a request every time. Revalidation is driven by the gate below.

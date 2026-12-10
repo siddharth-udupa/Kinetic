@@ -3,10 +3,9 @@ import { Pressable, Text, TextInput, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import { authClient, signOut, useSession } from "@/lib/auth-client"
+import { API_URL } from "@/lib/env"
 import { Banner, PrimaryButton } from "@/components/ui/onboarding/primitives"
 import { SettingsGroup, SettingsLabel, SettingsShell } from "@/components/ui/settings/SettingsUI"
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL!
 
 function usernameError(value: string): string | null {
   if (value.length === 0) return null

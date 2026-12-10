@@ -14,13 +14,12 @@ import { Ionicons } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { LoopRequest, LoopResponse, RouteProfile } from "@repo/validation"
 import { authClient } from "@/lib/auth-client"
+import { API_URL } from "@/lib/env"
 import { useTheme } from "@/hooks/useTheme"
 import type { LocationStatus, UserLocation } from "@/hooks/useUserLocation"
 import { formatDistance, formatDuration } from "./routeFormat"
 
 type IconName = ComponentProps<typeof Ionicons>["name"]
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? ""
 
 const MIN_DISTANCE_KM = 2
 const MAX_DISTANCE_KM = 50

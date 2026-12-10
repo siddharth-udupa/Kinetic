@@ -1,8 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react"
 import type { ActivityCardType } from "@repo/types"
 import { authClient } from "@/lib/auth-client"
+import { API_URL } from "@/lib/env"
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL!
 const PAGE_SIZE = 5
 
 type Feed = {

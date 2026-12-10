@@ -36,10 +36,14 @@ function isValidNumber(n: unknown): n is number {
   return typeof n === "number" && Number.isFinite(n)
 }
 
+function sampleDelta(current: unknown, previous: unknown): number | undefined {
+  if (isValidNumber(current) && isValidNumber(previous)) return current - previous
+}
+
 /**
  * Builds downsampled chart points from raw telemetry streams (meters).
  * Grade % = (Δelev / Δdist) × 100, from the raw arrays so unit conversion cannot
- * skew it. Never throws: a bad sample repeats the last one.
+ * skew it. Missing distance and elevation carry forward, and grade holds across gaps.
  */
 export function buildChartData(
   distanceData: number[],
@@ -65,33 +69,29 @@ export function buildChartData(
   const distances: number[] = new Array(n)
   const altitudes: number[] = new Array(n)
   const speedsOut: number[] = new Array(n)
-  for (let j = 0; j < n; j++) {
-    const i = rawIndex[j]!
+  for (const [j, i] of rawIndex.entries()) {
     const dRaw = distanceData[i]
     const aRaw = altitudeData[i]
     const sRaw = speeds[i] ?? speeds[speeds.length - 1] ?? 0
     distances[j] = isValidNumber(dRaw)
       ? metersToDistance(dRaw, distanceUnit)
-      : (j > 0 ? distances[j - 1]! : 0)
+      : (j > 0 ? distances[j - 1] : 0)
     altitudes[j] = isValidNumber(aRaw)
       ? metersToElevation(aRaw, elevationUnit)
-      : (j > 0 ? altitudes[j - 1]! : 0)
+      : (j > 0 ? altitudes[j - 1] : 0)
     speedsOut[j] = isValidNumber(sRaw) ? speedToMps(sRaw, speedUnit) : 0
   }
 
   // 2. Raw grade, backward difference per downsampled step.
   const rawGrades: number[] = new Array(n)
-  for (let j = 0; j < n; j++) {
-    if (j === 0) {
-      rawGrades[j] = 0 // filled from neighbour after smoothing
-      continue
-    }
-    const i = rawIndex[j]!
-    const p = rawIndex[j - 1]!
-    const dAlt = altitudeData[i]! - altitudeData[p]!
-    const dDist = distanceData[i]! - distanceData[p]!
+  rawGrades[0] = 0
+  for (let j = 1; j < n; j++) {
+    const i = rawIndex[j]
+    const p = rawIndex[j - 1]
+    const dAlt = sampleDelta(altitudeData[i], altitudeData[p])
+    const dDist = sampleDelta(distanceData[i], distanceData[p])
     if (!isValidNumber(dAlt) || !isValidNumber(dDist) || dDist < MIN_DIST_FOR_GRADE_M) {
-      rawGrades[j] = rawGrades[j - 1]! // carry forward across gaps / standstill
+      rawGrades[j] = rawGrades[j - 1] // carry forward across gaps / standstill
     } else {
       rawGrades[j] = clampGrade((dAlt / dDist) * 100)
     }
@@ -107,17 +107,17 @@ export function buildChartData(
       k <= Math.min(n - 1, j + GRADE_SMOOTHING_WINDOW);
       k++
     ) {
-      sum += rawGrades[k]!
+      sum += rawGrades[k]
       count++
     }
     grades[j] = Number((sum / Math.max(1, count)).toFixed(1))
   }
-  if (n > 1) grades[0] = grades[1]! // no artificial 0 % at the start
+  if (n > 1) grades[0] = grades[1] // no artificial 0 % at the start
 
   return rawIndex.map((_, j) => ({
-    distance: distances[j]!,
-    altitude: altitudes[j]!,
-    speed: speedsOut[j]!,
-    grade: grades[j]!,
+    distance: distances[j],
+    altitude: altitudes[j],
+    speed: speedsOut[j],
+    grade: grades[j],
   }))
 }

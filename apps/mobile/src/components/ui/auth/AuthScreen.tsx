@@ -109,7 +109,7 @@ export default function AuthScreen() {
       }
 
       // Through the index gate, not the dashboard, so new accounts hit onboarding.
-      router.replace("/" as any)
+      router.replace("/")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.")
     } finally {

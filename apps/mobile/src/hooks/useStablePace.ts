@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { type PaceUnit } from "@repo/units"
+import type { PaceUnit } from "@repo/units"
 
 /**
  * Average pace is volatile while recording: the clock ticks every second and

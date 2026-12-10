@@ -77,7 +77,7 @@ export default function DashboardScreen() {
       <TabBar
         activeTab={activeTab}
         onSelect={setActiveTab}
-        onRecord={() => router.push("/(app)/recorder/recorder" as any)}
+        onRecord={() => router.push("/(app)/recorder/recorder")}
       />
     </View>
   )
@@ -124,7 +124,7 @@ function AccountTab({ user }: { user: { name?: string | null; email?: string | n
         </View>
 
         <Pressable
-          onPress={() => router.push("/(app)/settings" as any)}
+          onPress={() => router.push("/(app)/settings")}
           accessibilityRole="button"
           accessibilityLabel="Settings"
           className="mt-5 flex-row items-center gap-3 rounded-2xl border px-4 py-3.5 active:opacity-70"

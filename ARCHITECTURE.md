@@ -1184,7 +1184,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 
 | Var | Read by |
 |---|---|
-| `EXPO_PUBLIC_API_URL` | `lib/auth-client.ts`, `app/index.tsx`, `useActivities`, `useOnboarding`, `useActivityRecorder`, `activities/[id]`, `ActivityFeed`, `upload/manual` |
+| `EXPO_PUBLIC_API_URL` | `src/lib/env.ts` requires this backend URL at startup. The auth client and mobile API requests use the validated value. |
 | `EXPO_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` (the web var also works as a fallback) |
 
 ### `apps/tile-provider/.env`

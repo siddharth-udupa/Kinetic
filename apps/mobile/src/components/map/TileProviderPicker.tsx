@@ -1,5 +1,5 @@
-import React, { useState } from "react"
-import { View, Text, TouchableOpacity, Modal, ScrollView, StyleProp, ViewStyle } from "react-native"
+import { useState } from "react"
+import { View, Text, TouchableOpacity, Modal, ScrollView, type StyleProp, type ViewStyle } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { tileProviders, DEFAULT_TILE_PROVIDER, type TileProviderId } from "@repo/maps"
 import { useTheme } from "@/hooks/useTheme"

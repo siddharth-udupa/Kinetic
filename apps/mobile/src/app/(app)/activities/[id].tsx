@@ -14,6 +14,7 @@ import TileProviderPicker from "@/components/map/TileProviderPicker"
 import { metersToDistance, metersToElevation, formatDurationShort, formatPace } from "@repo/units"
 import type { ActivityDetailsType } from "@repo/types"
 import { authClient, useSession } from "@/lib/auth-client"
+import { API_URL } from "@/lib/env"
 import { removeActivityFromCache } from "@/hooks/useActivities"
 import { useTheme } from "@/hooks/useTheme"
 import { useMapProvider } from "@/hooks/useMapProvider"
@@ -32,8 +33,6 @@ import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 const EXPANDED_Y = 0.08
 const HALF_Y = 0.5
 const COLLAPSED_Y = 0.78
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL!
 
 function formatSpeed(metersPerSecond: number | null | undefined, unit: string) {
   if (metersPerSecond == null) return "—"
@@ -144,7 +143,7 @@ export default function ActivityDetailScreen() {
     if (router.canGoBack()) {
       router.back()
     } else {
-      router.replace("/(app)/dashboard" as any)
+      router.replace("/(app)/dashboard")
     }
   }
 

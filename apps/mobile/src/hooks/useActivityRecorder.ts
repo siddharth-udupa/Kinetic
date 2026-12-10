@@ -71,7 +71,8 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
 
     if (hasExpoLocation && Location) {
       try {
-        const checkEnabled = (Location as any).hasServicesEnabledAsync || (Location as any).isLocationEnabledAsync
+        const checkEnabled = Location.hasServicesEnabledAsync ||
+          ("isLocationEnabledAsync" in Location && Location.isLocationEnabledAsync)
         if (typeof checkEnabled === "function") {
           const isEnabled = await checkEnabled.call(Location)
           if (!isEnabled) {
@@ -101,12 +102,14 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
           currentPoint: prev.status === "recording" ? prev.currentPoint ?? initialPos : initialPos ?? prev.currentPoint,
         }))
         return true
-      } catch (err: any) {
+      } catch (err) {
         console.error("Location permission error:", err)
+        const message = err && typeof err === "object" && "message" in err &&
+          typeof err.message === "string" ? err.message : ""
         setData((prev) => ({
           ...prev,
           locationStatus: "disabled",
-          errorMsg: err.message || "Failed to access location services.",
+          errorMsg: message || "Failed to access location services.",
         }))
         return false
       }

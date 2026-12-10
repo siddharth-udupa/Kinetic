@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import {
   View,
   Text,
@@ -15,11 +15,10 @@ import { durationToSeconds } from "@repo/units"
 import type { ManualActivityInput } from "@repo/validation"
 import ActionModal from "@/components/ui/ActionModal"
 import { authClient, useSession } from "@/lib/auth-client"
+import { API_URL } from "@/lib/env"
 import { invalidateActivitiesCache } from "@/hooks/useActivities"
 import { useTheme } from "@/hooks/useTheme"
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL!
 
 // Must match the `activity_type` pgEnum, which has no "other" value.
 const SPORTS: ManualActivityInput["type"][] = ["run", "ride", "swim", "walk", "hike"]
@@ -68,39 +67,55 @@ function parseLocalDateTime(value: string, label: string): string | undefined {
 }
 
 /** Formats a server error response into a readable string. */
-function formatErrorMessage(resData: any): string {
+function formatErrorMessage(resData: unknown): string {
   if (!resData) return "An unexpected error occurred while saving."
+  if (typeof resData !== "object") return "Failed to save activity."
 
-  if (resData.detailedError) {
+  if ("detailedError" in resData) {
     const errs = resData.detailedError
-    if (typeof errs === "string") return errs
+    if (typeof errs === "string" && errs) return errs
     if (Array.isArray(errs)) {
-      return errs
-        .map((e: any) => {
+      const messages = errs
+        .flatMap((issue: unknown) => {
+          if (issue === null || typeof issue !== "object") return []
           const field =
-            Array.isArray(e.path) && e.path.length > 0
-              ? e.path
-                  .map((p: any) => String(p).charAt(0).toUpperCase() + String(p).slice(1))
+            "path" in issue && Array.isArray(issue.path)
+              ? issue.path
+                  .filter((part: unknown) => typeof part === "string" || typeof part === "number")
+                  .map((part) => {
+                    const label = String(part)
+                    return label.charAt(0).toUpperCase() + label.slice(1)
+                  })
                   .join(" > ")
               : ""
-          let msg = e.message || "Invalid value"
-          if (e.code === "too_small") msg = e.minimum ? `must be at least ${e.minimum} character(s)` : "is required"
-          else if (e.code === "too_big") msg = `must be at most ${e.maximum} character(s)`
-          else if (e.code === "invalid_type") msg = "is invalid"
+          let msg = "message" in issue && typeof issue.message === "string" && issue.message
+            ? issue.message
+            : "Invalid value"
+          if ("code" in issue) {
+            if (issue.code === "too_small") {
+              if ("minimum" in issue && typeof issue.minimum === "number") {
+                msg = issue.minimum ? `must be at least ${issue.minimum} character(s)` : "is required"
+              }
+            } else if (issue.code === "too_big" && "maximum" in issue && typeof issue.maximum === "number") {
+              msg = `must be at most ${issue.maximum} character(s)`
+            } else if (issue.code === "invalid_type") {
+              msg = "is invalid"
+            }
+          }
           return field ? `${field} ${msg}` : msg
         })
-        .join(". ")
+      if (messages.length > 0) return messages.join(". ")
     }
   }
 
-  if (resData.error) {
+  if ("error" in resData && resData.error) {
     return typeof resData.error === "string" ? resData.error : "Validation failed on the server."
   }
 
   return "Failed to save activity."
 }
 
-function SectionCard({ children }: { children: React.ReactNode }) {
+function SectionCard({ children }: { children: ReactNode }) {
   return (
     <View
       className="bg-surface shadow-xs rounded-2xl mx-4 mb-3 p-4 border border-line-muted"
@@ -250,7 +265,7 @@ function DurationInput({
               keyboardType="number-pad"
               value={String(value[key])}
               onChangeText={(v) => {
-                const parsed = parseInt(v) || 0
+                const parsed = parseInt(v, 10) || 0
                 onChange(key, max !== undefined ? Math.min(parsed, max) : parsed)
               }}
               maxLength={2}
@@ -404,7 +419,7 @@ export default function ManualUploadScreen() {
     if (router.canGoBack()) {
       router.back()
     } else {
-      router.replace("/(app)/dashboard" as any)
+      router.replace("/(app)/dashboard")
     }
   }
 

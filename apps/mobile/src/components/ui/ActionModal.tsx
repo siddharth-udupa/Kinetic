@@ -1,4 +1,4 @@
-import React from "react"
+import type React from "react"
 import {
   ActivityIndicator,
   Modal,
@@ -11,6 +11,15 @@ import {
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
+
+type IconName = keyof typeof Ionicons.glyphMap
+
+function renderModalIcon(icon: React.ReactNode, size: number, color: string) {
+  if (typeof icon !== "string") return icon
+
+  const name = Object.hasOwn(Ionicons.glyphMap, icon) ? (icon as IconName) : "help"
+  return <Ionicons name={name} size={size} color={color} />
+}
 
 export type ModalButtonVariant =
   | "primary"
@@ -25,7 +34,7 @@ export type ModalButtonConfig = {
   variant?: ModalButtonVariant
   isLoading?: boolean
   disabled?: boolean
-  icon?: keyof typeof Ionicons.glyphMap | React.ReactNode
+  icon?: React.ReactNode
 }
 
 export type ActionModalProps = {
@@ -48,7 +57,7 @@ export type ActionModalProps = {
 
   onClose?: () => void
   closeOnBackdropPress?: boolean
-  icon?: keyof typeof Ionicons.glyphMap | React.ReactNode
+  icon?: React.ReactNode
   iconVariant?: "default" | "warning" | "danger" | "success" | "info"
   className?: string
 }
@@ -126,11 +135,7 @@ export function ActionModal({
     return (
       <View className="items-center mb-4">
         <View className={`w-14 h-14 rounded-full items-center justify-center ${bgClass}`}>
-          {typeof icon === "string" ? (
-            <Ionicons name={icon as any} size={28} color={iconColor} />
-          ) : (
-            icon
-          )}
+          {renderModalIcon(icon, 28, iconColor)}
         </View>
       </View>
     )
@@ -162,7 +167,6 @@ export function ActionModal({
           text: "text-ink-secondary font-semibold",
           spinnerColor: colors.inkMuted,
         }
-      case "primary":
       default:
         return {
           container: "bg-accent border border-transparent active:opacity-90 shadow-xs",
@@ -192,11 +196,7 @@ export function ActionModal({
           <View className="flex-row items-center justify-center">
             {btn.icon && (
               <View className="mr-2">
-                {typeof btn.icon === "string" ? (
-                  <Ionicons name={btn.icon as any} size={18} color={variantStyle.spinnerColor} />
-                ) : (
-                  btn.icon
-                )}
+                {renderModalIcon(btn.icon, 18, variantStyle.spinnerColor)}
               </View>
             )}
             <Text className={`text-center text-base ${variantStyle.text}`}>

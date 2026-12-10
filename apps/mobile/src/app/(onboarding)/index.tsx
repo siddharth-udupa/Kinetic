@@ -120,7 +120,7 @@ export default function OnboardingScreen() {
 
     didCommit.current = true
     applyColorScheme(prefs.theme)
-    router.replace("/(app)/dashboard" as any)
+    router.replace("/(app)/dashboard")
   }
 
   async function handleSkip() {
@@ -136,7 +136,7 @@ export default function OnboardingScreen() {
 
     didCommit.current = true
     applyColorScheme("system")
-    router.replace("/(app)/dashboard" as any)
+    router.replace("/(app)/dashboard")
   }
 
   const canSkip = !SKIP_DISABLED_ON.includes(currentSlide)

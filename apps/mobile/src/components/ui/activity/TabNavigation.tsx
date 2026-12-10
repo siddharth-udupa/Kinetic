@@ -1,4 +1,3 @@
-import React from "react"
 import { View, Text, TouchableOpacity } from "react-native"
 
 export type TabType = "overview" | "analysis" | "segments" | "best_efforts"

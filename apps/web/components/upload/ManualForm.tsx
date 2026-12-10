@@ -270,7 +270,7 @@ export default function ManualForm() {
                   type="number"
                   min={0}
                   value={data.duration.hr}
-                  onChange={e => updateDuration("hr", parseInt(e.target.value) || 0)}
+                  onChange={e => updateDuration("hr", parseInt(e.target.value, 10) || 0)}
                   className="w-9 bg-transparent text-center text-sm font-medium text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
                 <span className="pr-2 text-xs text-ink-muted">hr</span>
@@ -281,7 +281,7 @@ export default function ManualForm() {
                   min={0}
                   max={59}
                   value={data.duration.min}
-                  onChange={e => updateDuration("min", parseInt(e.target.value) || 0)}
+                  onChange={e => updateDuration("min", parseInt(e.target.value, 10) || 0)}
                   className="w-9 bg-transparent text-center text-sm font-medium text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
                 <span className="pr-2 text-xs text-ink-muted">min</span>
@@ -292,7 +292,7 @@ export default function ManualForm() {
                   min={0}
                   max={59}
                   value={data.duration.sec}
-                  onChange={e => updateDuration("sec", parseInt(e.target.value) || 0)}
+                  onChange={e => updateDuration("sec", parseInt(e.target.value, 10) || 0)}
                   className="w-9 bg-transparent text-center text-sm font-medium text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
                 <span className="pr-2 text-xs text-ink-muted">sec</span>

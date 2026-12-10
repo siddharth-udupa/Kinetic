@@ -1,10 +1,10 @@
 import { auth } from "@/lib/auth"
 import { DeleteActivity, getActivityDetails } from "@repo/db"
 import { headers } from "next/headers"
-import { NextRequest, NextResponse } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 
 export async function GET(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ activityId: string }> }
 ) {
   try {
@@ -27,7 +27,7 @@ export async function GET(
 }
 
 export async function DELETE(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ activityId: string }> }
 ) {
   try {

@@ -2,9 +2,8 @@ import { useState } from "react"
 import type { PreferencesType } from "@repo/types"
 import type { OnboardingPrefs } from "@repo/units"
 import { authClient } from "@/lib/auth-client"
+import { API_URL } from "@/lib/env"
 import { DEFAULT_PREFERENCES, applyServerPreferences } from "@/lib/preferencesStore"
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL!
 
 export type { OnboardingPrefs }
 
@@ -36,7 +35,7 @@ export function useOnboarding() {
         headers: { "Content-Type": "application/json" },
       })
       if (res.error) {
-        const msg = (res.error as any)?.message ?? "Failed to update username."
+        const msg = res.error.message ?? "Failed to update username."
         setError(msg)
         return msg
       }
@@ -61,7 +60,7 @@ export function useOnboarding() {
         headers: { "Content-Type": "application/json" },
       })
       if (res.error) {
-        const msg = (res.error as any)?.message ?? "Failed to save preferences."
+        const msg = res.error.message ?? "Failed to save preferences."
         setError(msg)
         return msg
       }

@@ -1,7 +1,6 @@
-import React from "react"
 import { View, Text, TouchableOpacity, Modal } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
-import { ActivityTypes } from "@repo/types"
+import type { ActivityTypes } from "@repo/types"
 import { useTheme } from "@/hooks/useTheme"
 
 export type ActivityTypeModalProps = {

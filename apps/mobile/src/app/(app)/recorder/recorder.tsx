@@ -80,14 +80,14 @@ export default function RecorderScreen() {
 		if (router.canGoBack()) {
 			router.back();
 		} else {
-			router.replace("/(app)/dashboard" as any);
+			router.replace("/(app)/dashboard");
 		}
 	};
 
 	const handleFinish = async () => {
 		if (!await finishRecordingSession()) return;
 		setIsMetricsExpanded(false);
-		router.push("/(app)/recorder/save" as any);
+		router.push("/(app)/recorder/save");
 	};
 
 	const handleRecenterLocation = () => {

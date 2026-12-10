@@ -33,21 +33,21 @@ export default function SettingsScreen() {
             icon="person-outline"
             label="Account"
             value={session?.user.email ?? "Profile details"}
-            onPress={() => router.push("/(app)/settings/account" as any)}
+            onPress={() => router.push("/(app)/settings/account")}
           />
           <SettingsDivider />
           <SettingsMenuRow
             icon="color-palette-outline"
             label="Appearance"
             value={`${THEME_LABELS[prefs.theme]} theme`}
-            onPress={() => router.push("/(app)/settings/appearance" as any)}
+            onPress={() => router.push("/(app)/settings/appearance")}
           />
           <SettingsDivider />
           <SettingsMenuRow
             icon="options-outline"
             label="Units"
             value={`${SYSTEM_LABELS[prefs.distanceUnit]} units`}
-            onPress={() => router.push("/(app)/settings/units" as any)}
+            onPress={() => router.push("/(app)/settings/units")}
           />
         </SettingsGroup>
       </View>

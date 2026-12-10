@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import { useState } from "react"
 import { View, Text, TouchableOpacity, Modal, TouchableWithoutFeedback, ActivityIndicator } from "react-native"
 import { Ionicons, Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
