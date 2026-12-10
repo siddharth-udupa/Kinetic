@@ -25,13 +25,25 @@ async function openTileset(file: string): Promise<{
 
   try {
     const db = openMbtiles(file)
-    // Cached tiles must go stale when the file is replaced. Its size and mtime
-    // are cheap to read at boot and change on any rewrite, unlike the old
-    // coordinate-only ETag which stayed identical across different tilesets.
+    const metadata = getMbtilesMetadata(db)
+    if (metadata.format !== "pbf") {
+      throw new Error(`Expected format pbf, got ${metadata.format ?? "no format"}`)
+    }
+
+    // Check the tile schema and a sample payload before reporting readiness.
+    const sample = await db.query.tiles.findFirst()
+    if (!sample) {
+      throw new Error("The tileset has no tiles")
+    }
+    if (sample.tileData?.[0] !== 0x1f || sample.tileData[1] !== 0x8b) {
+      throw new Error("Expected gzip-compressed vector tiles")
+    }
+
+    // Include the file fingerprint so revalidation detects a tileset swap.
     const { size, mtimeMs } = statSync(file)
     return {
       db,
-      metadata: await getMbtilesMetadata(db),
+      metadata,
       version: `${size}-${mtimeMs}`,
     }
   } catch (error) {
@@ -59,5 +71,7 @@ app.server.on("error", (error) => {
 })
 
 app.listen(env.port, env.host, () => {
-  console.log(`Tile server listening on http://${env.host}:${env.port}`)
+  const address = app.server.address()
+  const port = address && typeof address === "object" ? address.port : env.port
+  console.log(`Tile server listening on http://${env.host}:${port}`)
 })

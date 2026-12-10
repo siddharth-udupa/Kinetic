@@ -9,12 +9,12 @@ import type { Cpeak, CpeakRequest, Handler } from "cpeak"
 
 type TileRoutesOptions = {
   db: MbtilesDb
-  /** Tileset fingerprint, so a replaced file invalidates previously cached tiles. */
+  /** Tileset fingerprint, used when clients revalidate a cached tile. */
   version: string
 }
 
 const MVT_CONTENT_TYPE = "application/vnd.mapbox-vector-tile"
-const CACHE_CONTROL = "public, max-age=86400, immutable"
+const CACHE_CONTROL = "public, max-age=21600"
 
 /**
  * Validates path params as a tile coord and strips an optional `.pbf` suffix.
@@ -23,6 +23,14 @@ const CACHE_CONTROL = "public, max-age=86400, immutable"
 function parseCoord(params: CpeakRequest["params"]): TileCoord {
   const { z, x, y } = params
   return TileCoordSchema.parse({ z, x, y: y.replace(/\.pbf$/i, "") })
+}
+
+function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
+  if (header?.trim() === "*") return true
+
+  // Entity tags are quoted and can themselves contain commas.
+  const tags = header?.match(/(?:W\/)?"[^"]*"/g)
+  return tags?.some((tag) => tag === etag || tag === `W/${etag}`) ?? false
 }
 
 export function tileRoutes(app: Cpeak, { db, version }: TileRoutesOptions) {
@@ -36,14 +44,11 @@ export function tileRoutes(app: Cpeak, { db, version }: TileRoutesOptions) {
         .json({ error: `Tile ${tileKey(coord)} not found` })
     }
 
-    // Coordinate alone used to be the ETag: two different tilesets served the
-    // same bytes for the same coord, so a replaced file kept stale 304s.
     const etag = `"${version}-${tileKey(coord)}"`
     response.setHeader("etag", etag)
     response.setHeader("cache-control", CACHE_CONTROL)
 
-    // A re-validating client only needs the status, and a 304 must carry no body.
-    if (request.headers["if-none-match"] === etag) {
+    if (matchesIfNoneMatch(request.headers["if-none-match"], etag)) {
       response.status(304).end()
       return
     }

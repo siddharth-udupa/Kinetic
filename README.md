@@ -1,5 +1,8 @@
 ## Local development
 
+Set up the local tileset before starting the apps. See the
+[tile-provider README](apps/tile-provider/README.md).
+
 ```bash
 pnpm dev
 ```

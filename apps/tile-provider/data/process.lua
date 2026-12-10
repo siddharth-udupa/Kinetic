@@ -20,11 +20,6 @@ node_keys = {
     "sport"
 }
 
-local roadClasses = Set {
-    "motorway", "trunk", "primary", "secondary", "tertiary",
-    "minor", "service", "path"
-}
-
 local pathValues = Set {
     "path", "footway", "cycleway", "pedestrian", "bridleway",
     "steps", "track"
@@ -183,7 +178,7 @@ function way_function()
             labelZoom = 14
         end
 
-        if class and not (is_closed and class ~= "path") then
+        if class and Find("area") ~= "yes" then
             Layer("transportation", false)
             Attribute("class", class)
             if ramp then AttributeNumeric("ramp", 1) end
@@ -258,7 +253,7 @@ function way_function()
     if is_closed then
         local cover = nil
 
-        if natural == "wood" or natural == "forest" then
+        if natural == "wood" or natural == "forest" or landuse == "forest" then
             cover = "wood"
         elseif natural == "grassland" or natural == "grass" or natural == "heath"
             or natural == "meadow" or natural == "scrub" then

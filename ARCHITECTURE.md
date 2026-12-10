@@ -87,7 +87,7 @@ Strava-clone/
 │   │
 │   └── tile-provider/        Cpeak HTTP server over one .mbtiles file
 │       ├── src/              index (boot), server, env, routes/{tiles,system}
-│       └── data/             south-india.mbtiles (446 MB) + tilemaker config/process.lua
+│       └── data/             Tilemaker config/process.lua + local tileset files
 │
 ├── packages/                 7 shared libraries — raw TypeScript, no build step
 │   ├── db/                   Drizzle schema, pg pool, query functions, migrations
@@ -1051,7 +1051,8 @@ this build. Rebuild the app to enable chart rendering."* — i.e. the Skia chart
 
 > [!important] The default map on **both** platforms is a self-hosted South-India vector tileset
 > Not OpenStreetMap. `DEFAULT_TILE_PROVIDER = "southIndia"`, served from
-> `apps/tile-provider/data/south-india.mbtiles` (446 MB, committed).
+> `apps/tile-provider/data/south-india.mbtiles`. The source extract and generated
+> tileset are local files. See the [tile-provider README](apps/tile-provider/README.md).
 
 ### The data flow
 
@@ -1131,13 +1132,13 @@ flowchart TD
   BOOT["index.ts: top-level await"] --> EX["existsSync(TILES_DB_PATH)?"]
   EX -- no --> EXIT1["process.exit(1) with a helpful message"]
   EX -- yes --> OPEN["openMbtiles() — readonly, fileMustExist"]
-  OPEN --> META["getMbtilesMetadata → log name/format/zoom range"]
-  META --> SERVE["app.listen(PORT=4000, HOST=0.0.0.0)"]
+  OPEN --> CHECK["Read metadata, check pbf format and sample tile gzip header"]
+  CHECK --> SERVE["Log tileset details and listen (default :4000)"]
 ```
 
 | Endpoint | Response |
 |---|---|
-| `GET /tiles/:z/:x/:y[.pbf]` | `application/vnd.mapbox-vector-tile` + `content-encoding: gzip`, **ETag = tileset fingerprint (size + mtime) + tile coordinate**, `cache-control: public, max-age=86400, immutable`, **304** on `if-none-match`, `400` with Zod issues, `404` JSON |
+| `GET /tiles/:z/:x/:y[.pbf]` | `application/vnd.mapbox-vector-tile` + `content-encoding: gzip`, **ETag = tileset fingerprint (size + mtime) + tile coordinate**, `cache-control: public, max-age=21600` (six hours), **304** on matching `If-None-Match`, `400` with Zod issues, `404` JSON |
 | `GET /health` | `{ status, format, minzoom, maxzoom }` |
 | `GET /metadata` | the full MBTiles metadata table incl. `vectorLayers` |
 
@@ -1190,7 +1191,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 
 | Var | Default | Notes |
 |---|---|---|
-| `PORT` | `4000` | A malformed value **silently** falls back to 4000 (no Zod validation) |
+| `PORT` | `4000` | Integer from 0 to 65535. Blank or invalid values fall back to 4000. |
 | `HOST` | `0.0.0.0` | |
 | `TILES_DB_PATH` | `data/south-india.mbtiles` | The `.mbtiles` file served (read-only) |
 

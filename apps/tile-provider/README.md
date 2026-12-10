@@ -13,6 +13,11 @@ can read tiles directly later without going through HTTP.
 
 ## Run
 
+Put a compatible, gzip-compressed vector tileset at
+`apps/tile-provider/data/south-india.mbtiles`, or set `TILES_DB_PATH` to the
+file you want to serve. If you need to generate the South India tileset, follow
+the build steps below. Run the server from the repository root.
+
 ```bash
 pnpm tiles
 ```
@@ -23,15 +28,21 @@ pnpm tiles
 | `HOST`          | `0.0.0.0`             | Address to bind                             |
 | `TILES_DB_PATH` | `./data/south-india.mbtiles` | The `.mbtiles` file to serve (read-only)    |
 
-Boot fails with a plain message if the file is missing, is not an MBTiles file,
-or the port is taken, rather than starting a server that 404s everything.
+Startup checks the MBTiles schema, the `pbf` format, and a sample tile's gzip
+header. A missing or unusable tileset fails startup. Blank or invalid `PORT`
+values fall back to `4000`.
 
 ## Rebuild the tileset
 
-`data/south-india.mbtiles` is generated from the `.osm.pbf` in the same folder.
-`data/config.json` sets layer zoom ranges and line/polygon simplification;
+The source extract and generated tileset are each hundreds of megabytes and
+are Git-ignored. Download `southern-zone-latest.osm.pbf` and save it as
+`apps/tile-provider/data/south-india.osm.pbf`.
+[Geofabrik's Southern Zone downloads](https://download.geofabrik.de/asia/india/southern-zone.html)
+
+Install Tilemaker 3.1 and the `sqlite3` CLI to run the build.
+`data/config.json` sets layer zoom ranges and line/polygon simplification.
 `data/process.lua` turns OSM tags into vector layers and attributes. Build to a
-temporary file, check it, then swap it in so the live tileset is never half-written:
+temporary file so you can check it before replacing the active tileset.
 
 ```bash
 cd apps/tile-provider/data
@@ -40,9 +51,12 @@ tilemaker \
   --output south-india.new.mbtiles \
   --config config.json \
   --process process.lua
-sqlite3 south-india.new.mbtiles "select name, value from metadata where name='json';"
-mv south-india.new.mbtiles south-india.mbtiles
+sqlite3 south-india.new.mbtiles "select name, value from metadata where name in ('format', 'json');"
 ```
+
+After verifying the format is `pbf` and the layer list matches the profile,
+rename `south-india.new.mbtiles` to `south-india.mbtiles` in the same directory
+and restart the tile provider.
 
 The emitted layers are `place`, `transportation`, `transportation_name`, `water`,
 `waterway`, `landcover`, `landuse`, `building` and `poi`. Roads carry a normalized
@@ -65,11 +79,12 @@ curl http://localhost:4000/health
 curl http://localhost:4000/tiles/4/11/7.pbf -o tile.pbf
 ```
 
-Responses carry an ETag (tileset fingerprint plus tile coordinate) and an immutable
-`cache-control`, and a matching `if-none-match` gets a 304. The fingerprint is the
-file's size and mtime at boot, so replacing the `.mbtiles` invalidates cached tiles.
-MBTiles stores rows
-in TMS, so the Y flip is handled in the lookup — what you request is plain XYZ.
+Successful tile responses are publicly cacheable for six hours. After that,
+clients can revalidate with `If-None-Match` and receive a bodyless `304` if the
+tile still matches. The ETag includes the tileset's file size and modification
+time at startup plus the tile coordinate. After a tileset swap and restart,
+fresh cached tiles can still be used until their six-hour freshness expires.
+MBTiles stores rows in TMS, so the lookup flips Y for XYZ requests.
 An invalid coordinate gets a 400 with the validation issues.
 
 A `pbf` tile is served as the stored gzipped bytes with `content-encoding:
