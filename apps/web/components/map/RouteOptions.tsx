@@ -46,7 +46,7 @@ export default function RouteOptions({
                   route.distanceMeters,
                 )}, ${formatDuration(
                   route.durationSeconds,
-                )}, ${route.elevationGainMeters} metres of climbing`}
+                )}, ${route.elevationGainMeters} m climbetres of climbing`}
                 className={`flex w-36 shrink-0 cursor-pointer flex-col gap-1 rounded-xl border px-3 py-2.5 text-left shadow-card backdrop-blur-md transition active:opacity-80 ${FOCUS} ${
                   isActive
                     ? "border-accent bg-surface ring-2 ring-accent/20"
@@ -77,12 +77,10 @@ export default function RouteOptions({
 
                 <span className="text-[11px] text-ink-secondary tabular-nums">
                   {formatDuration(route.durationSeconds)} ·{" "}
-                  {route.elevationGainMeters} m
+                  {route.elevationGainMeters} m climb
                 </span>
 
-                <span className="text-[10px] text-ink-muted tabular-nums">
-                  {(route.accuracy * 100).toFixed(1)}% from target
-                </span>
+
               </button>
             )
           })}

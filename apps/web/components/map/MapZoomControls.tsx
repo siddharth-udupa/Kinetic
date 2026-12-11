@@ -41,7 +41,7 @@ export function MapZoomControls({ map, minZoom, maxZoom }: MapZoomControlsProps)
   const atMax = zoom >= maxZoom - 0.001
 
   return (
-    <div className="absolute top-3 left-3 z-10 flex flex-col overflow-hidden rounded-xl border border-line bg-surface/95 shadow-card backdrop-blur-md">
+    <div className="absolute top-16 right-3 z-10 flex flex-col overflow-hidden rounded-xl border border-line bg-surface/95 shadow-card backdrop-blur-md">
       <button
         type="button"
         aria-label="Zoom in"
