@@ -90,7 +90,6 @@ export function buildCandidateRequest(
 ): ValhallaRouteRequest {
   const radius = throughRadiusFor(seed, relaxed)
   const searchCutoff = searchCutoffFor(seed, relaxed)
-  const viaType = seed.kind === "line" ? "break" : "through"
 
   return {
     locations: [
@@ -98,7 +97,7 @@ export function buildCandidateRequest(
       ...seed.vias.map<ValhallaLocation>((via) => ({
         lat: via.point.lat,
         lon: via.point.lng,
-        type: viaType,
+        type: "through",
         radius,
         search_cutoff: searchCutoff,
       })),

@@ -12,8 +12,6 @@ import {
   INTERSECTION_GRID_METERS,
   INTERSECTION_TOUCH_ANGLE_DEGREES,
   INTERSECTION_TOUCH_METERS,
-  LINE_DETOUR_FACTOR_MAX,
-  LINE_DETOUR_FACTOR_MIN,
   MIN_VIA_RADIUS_METERS,
   SHAPE_STRETCH,
   SHAPE_WOBBLE,
@@ -84,6 +82,7 @@ function seedFromTemplate(
   // any Valhalla calls. The failures are rare and cheap.
   for (let attempt = 0; attempt < 24; attempt++) {
     const bearing = random() * 360
+    const direction = random() < 0.5 ? 1 : -1
     const sweepDegrees = lerp(
       template.sweepMin,
       template.sweepMax,
@@ -103,7 +102,7 @@ function seedFromTemplate(
       const fraction = (index + 1) / (template.vias + 1)
       const angle =
         bearing +
-        sweepDegrees * fraction +
+        direction * sweepDegrees * fraction +
         (random() * 2 - 1) * gap * 0.12
       const radial =
         radiusMeters *
@@ -161,11 +160,7 @@ function seedFromTemplate(
 
     return {
       id: `${template.name}_${sequence}`,
-      kind: "loop",
       origin,
-      template: template.name,
-      bearing: normalizeBearing(bearing),
-      sweepDegrees,
       radiusMeters,
       vias,
       correction: 1,
@@ -179,11 +174,12 @@ export function generateCandidateSeeds(
   origin: GeoPoint,
   targetDistanceMeters: number,
   count: number,
-  random: () => number
+  random: () => number,
+  firstSequence = 0
 ): CandidateSeed[] {
   const seeds: CandidateSeed[] = []
   const counts = templateCounts(count)
-  let sequence = 0
+  let sequence = firstSequence
 
   TEMPLATES.forEach((template, templateIndex) => {
     for (let index = 0; index < counts[templateIndex]; index++) {
@@ -205,52 +201,6 @@ export function generateCandidateSeeds(
     const current = seeds[index]
     seeds[index] = seeds[swap]
     seeds[swap] = current
-  }
-
-  return seeds
-}
-
-/**
- * Seeds an out-and-back. One turnaround point is placed roughly half the
- * target distance from the start, with both legs routed by Valhalla.
- */
-export function generateLineSeeds(
-  origin: GeoPoint,
-  targetDistanceMeters: number,
-  count: number,
-  random: () => number
-): CandidateSeed[] {
-  const seeds: CandidateSeed[] = []
-
-  for (let index = 0; index < count; index++) {
-    // Spread the first directions around the compass, then jitter each one so
-    // a cluster of line routes does not all follow the same road.
-    const spread = (index / Math.max(1, count)) * 360
-    const bearing = normalizeBearing(spread + (random() * 2 - 1) * 20)
-    const detour = lerp(
-      LINE_DETOUR_FACTOR_MIN,
-      LINE_DETOUR_FACTOR_MAX,
-      random()
-    )
-    const radiusMeters = targetDistanceMeters / (2 * detour)
-
-    seeds.push({
-      id: `line_${index}`,
-      kind: "line",
-      origin,
-      template: "line",
-      bearing,
-      sweepDegrees: 0,
-      radiusMeters,
-      vias: [
-        {
-          bearing,
-          radiusMeters,
-          point: destination(origin, bearing, radiusMeters),
-        },
-      ],
-      correction: 1,
-    })
   }
 
   return seeds

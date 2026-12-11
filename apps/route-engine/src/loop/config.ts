@@ -13,20 +13,11 @@ export const CANDIDATE_COUNT = 16
 /** Valhalla requests in flight at once. Keeps a local instance responsive. */
 export const CANDIDATE_CONCURRENCY = 8
 
-/**
- * Out-and-back routes are only requested when clean loops cannot fill the
- * response. Each request routes both legs through a turnaround stop.
- */
-export const LINE_CANDIDATE_COUNT = 8
-export const LINE_DETOUR_FACTOR_MIN = 1.05
-export const LINE_DETOUR_FACTOR_MAX = 1.9
-/** Below this compactness a route is an out-and-back rather than a loop. */
-export const LINE_MAX_LOOPINESS = 0.06
-/** An out-and-back retraces roughly half its length. */
-export const LINE_MIN_REPEATED_ROAD_FRACTION = 0.3
+/** Maximum reroutes using points on the road geometry in each batch. */
+export const MAX_REPAIRS = 8
 
 /**
- * If the requested start routes nowhere, try the same shapes from a handful
+ * If the requested start yields no clean loop, try new shapes from a handful
  * of nearby points. This is what rescues a start inside a building or a gated
  * complex where the nearest usable road is around the corner.
  */
@@ -38,11 +29,7 @@ export const ALTERNATIVE_START_DISTANCE_RATIO = 0.05
 /** Warn when the returned route starts this far from the requested point. */
 export const START_OFFSET_WARNING_METERS = 150
 
-/**
- * Hard ceiling for one `/loop` request, including refinements. The planned
- * worst case is 16 initial + 16 alternative-start + 8 line + 8 refinement
- * seeds, plus a retry for each seed whose via fails to snap.
- */
+/** Hard ceiling across all seed, repair, and distance correction batches. */
 export const LOOP_BUDGET_MS = 25_000
 export const MAX_VALHALLA_CALLS = 64
 export const DEFAULT_ATTEMPT_TIMEOUT_MS = 10_000
@@ -68,7 +55,9 @@ export const ACCURACY_WARNING_THRESHOLD = 0.15
  * loop. The ranking only orders candidates that already cleared the bar.
  */
 export const MAX_DISTANCE_ERROR = 0.2
-export const MAX_REPEATED_ROAD_FRACTION = 0.12
+export const MAX_REPEATED_ROAD_FRACTION = 0.04
+/** One sustained repeat can spoil even an otherwise clean 80 km ride. */
+export const MAX_CONTINUOUS_REPEAT_METERS = 50
 /** A closed loop with any real crossing is two lobes, not one loop. */
 export const MAX_SELF_INTERSECTIONS = 0
 export const MIN_COMPACTNESS = 0.18
@@ -78,19 +67,7 @@ export const MAX_SHARP_TURNS_PER_10KM = 20
 export const MIN_U_TURNS = 2
 export const MIN_SHARP_TURNS = 8
 
-/**
- * Imperfect loops that are still worth showing. They are tried before an
- * out-and-back, which is the last resort before a genuinely odd route.
- */
-export const FALLBACK_MAX_DISTANCE_ERROR = 0.3
-export const FALLBACK_MAX_REPEATED_ROAD_FRACTION = 0.25
-export const FALLBACK_MIN_COMPACTNESS = 0.1
-export const FALLBACK_MAX_SELF_INTERSECTIONS = 3
-export const FALLBACK_MAX_U_TURNS_PER_10KM = 10
-export const FALLBACK_MIN_U_TURNS = 3
-
 /** Warning thresholds for the loop that is actually returned. */
-export const REPEATED_ROAD_WARNING_THRESHOLD = 0.06
 export const COMPACTNESS_WARNING_THRESHOLD = 0.25
 
 /**
@@ -140,6 +117,8 @@ export const ORIGIN_SEARCH_CUTOFF_METERS = 35_000
 /** Geometry analysis for repeated roads, self-crossings and sharp turns. */
 export const OVERLAP_SAMPLE_STEP_METERS = 10
 export const OVERLAP_PROXIMITY_METERS = 14
+export const OVERLAP_MAX_LATERAL_OFFSET_METERS = 4
+export const OVERLAP_MAX_TURNAROUND_DISTANCE_METERS = 500
 export const OVERLAP_MIN_SEPARATION_METERS = 40
 export const OVERLAP_MAX_ANGLE_DEGREES = 35
 

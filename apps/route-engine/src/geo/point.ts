@@ -53,3 +53,14 @@ export function destination(
     lng: normalizeLongitude(toDegrees(lng2)),
   }
 }
+
+/** Initial great-circle bearing, clockwise from north. */
+export function bearingBetween(a: GeoPoint, b: GeoPoint): number {
+  const from = toRadians(a.lat)
+  const to = toRadians(b.lat)
+  const delta = toRadians(b.lng - a.lng)
+  return toDegrees(Math.atan2(
+    Math.sin(delta) * Math.cos(to),
+    Math.cos(from) * Math.sin(to) - Math.sin(from) * Math.cos(to) * Math.cos(delta)
+  ))
+}

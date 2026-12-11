@@ -12,7 +12,6 @@ import { route, ValhallaError } from "../valhalla/index.js"
 import { canCall, remainingBudgetMs } from "./budget.js"
 import {
   DEFAULT_ATTEMPT_TIMEOUT_MS,
-  INTERSECTION_TOUCH_METERS,
   MAX_CLOSURE_METERS,
   MAX_ROUTE_LENGTH_RATIO,
   MIN_ATTEMPT_TIMEOUT_MS,
@@ -99,23 +98,10 @@ export async function routeCandidate(
   }
 
   const { trip, allowedViaDistance } = attempt
-  const [leg, returnLeg] = trip.legs
-  if (!leg || typeof leg.shape !== "string") return null
-
-  const oneWayShape = decodePolyline6(leg.shape)
-  if (oneWayShape.length < 2) return null
-
-  const isLine = seed.kind === "line"
-  let shape = oneWayShape
-  if (isLine) {
-    if (!returnLeg || typeof returnLeg.shape !== "string") return null
-    const returnShape = decodePolyline6(returnLeg.shape)
-    if (returnShape.length < 2) return null
-
-    const gap = distanceBetween(oneWayShape[oneWayShape.length - 1], returnShape[0])
-    if (gap > INTERSECTION_TOUCH_METERS) return null
-    shape = [...oneWayShape, ...returnShape.slice(gap === 0 ? 1 : 0)]
-  }
+  const [leg] = trip.legs
+  if (trip.legs.length !== 1 || typeof leg?.shape !== "string") return null
+  const shape = decodePolyline6(leg.shape)
+  if (shape.length < 2) return null
   const measuredLength = shapeLength(shape)
 
   const summaryLength = trip.summary.length * 1_000
@@ -141,7 +127,7 @@ export async function routeCandidate(
   if (trip.summary.has_ferry) return null
 
   const viaDistances = seed.vias.map((via) =>
-    distanceToShape(via.point, oneWayShape)
+    distanceToShape(via.point, shape)
   )
   if (viaDistances.some((distance) => distance > allowedViaDistance)) {
     return null
@@ -156,21 +142,17 @@ export async function routeCandidate(
 
   const loopiness = shapeLoopiness(shoelaceArea(shape), measuredLength)
   const accuracy = distanceAccuracy(distanceMeters, targetDistanceMeters)
-  const quality = analyseRoute(shape, isLine ? oneWayShape : undefined)
+  const quality = analyseRoute(shape)
 
   const candidate: Candidate = {
     seed,
     shape,
     distanceMeters,
     durationSeconds: trip.summary.time,
-    elevationGainMeters: elevationGain(leg.elevation, returnLeg?.elevation),
+    elevationGainMeters: elevationGain(leg.elevation),
     loopiness,
     accuracy,
-    repeatedRoadMeters: quality.repeatedRoadMeters,
-    repeatedRoadFraction: quality.repeatedRoadFraction,
-    selfIntersections: quality.selfIntersections,
-    sharpTurns: quality.sharpTurns,
-    uTurns: quality.uTurns,
+    ...quality,
     score: 0,
   }
 

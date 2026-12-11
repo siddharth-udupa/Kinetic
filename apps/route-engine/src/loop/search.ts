@@ -11,9 +11,9 @@ import {
   CANDIDATE_CONCURRENCY,
   CORRECTION_RADIUS_MAX,
   CORRECTION_RADIUS_MIN,
-  LINE_CANDIDATE_COUNT,
   MAX_CORRECTIONS,
   MAX_REFINE_DISTANCE_ERROR,
+  MAX_REPAIRS,
   TARGET_TOLERANCE,
 } from "./config.js"
 import {
@@ -21,40 +21,15 @@ import {
   type createRouteMatcher,
   type RejectionCode,
 } from "./quality.js"
+import { repairSeed } from "./repair.js"
 import {
   generateCandidateSeeds,
-  generateLineSeeds,
   scaleSeed,
 } from "./shapes.js"
 import type { Candidate, CandidateSeed } from "./types.js"
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
-}
-
-function isFatal(error: unknown): boolean {
-  return error instanceof ValhallaError && error.code === "unreachable"
-}
-
-/**
- * A failure that says something about Valhalla rather than about this seed.
- * A `400` for a bad via is not one: the server answered and the next seed can
- * still succeed. Repeated transport failures are what a rate-limited or
- * overloaded instance looks like, and continuing merely burns the budget.
- */
-function isTransportFailure(error: unknown): error is ValhallaError {
-  if (!(error instanceof ValhallaError)) return false
-  if (error.code === "http") {
-    // Valhalla returns 400 when it cannot route one seed's via. Anything else
-    // (rate limiting, auth, a wrong URL, a 5xx) says the service itself is in
-    // trouble, and repeating it 30 times only spends the budget.
-    return error.statusCode !== 400
-  }
-  return (
-    error.code === "timeout" ||
-    error.code === "unreachable" ||
-    error.code === "invalid_response"
-  )
 }
 
 function compareCandidates(a: Candidate, b: Candidate): number {
@@ -66,7 +41,7 @@ function compareCandidates(a: Candidate, b: Candidate): number {
   )
 }
 
-/** Nearby points to try when the requested start routes nowhere at all. */
+/** Nearby points to try when the requested start yields no clean loop. */
 function alternativeOrigins(
   origin: GeoPoint,
   targetDistanceMeters: number
@@ -85,6 +60,7 @@ function alternativeOrigins(
 }
 
 type RouteBatch = {
+  upstreamError?: ValhallaError
   candidates: Candidate[]
   stoppedEarly: boolean
 }
@@ -102,7 +78,6 @@ async function routeSeeds(
 ): Promise<RouteBatch> {
   const candidates: Candidate[] = []
   let stoppedEarly = false
-  let fatal: unknown
   let failed: unknown
   let circuitBroken: ValhallaError | undefined
   let lastTransportFailure: ValhallaError | undefined
@@ -112,11 +87,7 @@ async function routeSeeds(
 
   async function worker(): Promise<void> {
     while (true) {
-      if (
-        fatal !== undefined ||
-        failed !== undefined ||
-        circuitBroken !== undefined
-      ) {
+      if (failed !== undefined || circuitBroken !== undefined) {
         return
       }
 
@@ -138,12 +109,6 @@ async function routeSeeds(
           return
         }
       } catch (error) {
-        if (isFatal(error)) {
-          fatal = error
-          stoppedEarly = true
-          stopBudget(context.budget)
-          return
-        }
         // Unexpected errors are bugs, not a bad seed; surface them.
         if (!(error instanceof ValhallaError)) {
           failed = error
@@ -153,14 +118,14 @@ async function routeSeeds(
         }
         // Valhalla answered with a rejection for this seed (a bad via, an
         // unroutable waypoint) rather than failing as a service.
-        if (!isTransportFailure(error)) {
+        if (error.code === "http" && error.statusCode === 400) {
           consecutiveTransportFailures = 0
           continue
         }
 
         lastTransportFailure = error
         consecutiveTransportFailures += 1
-        if (consecutiveTransportFailures >= failureLimit) {
+        if (error.code === "unreachable" || consecutiveTransportFailures >= failureLimit) {
           circuitBroken = error
           stoppedEarly = true
           stopBudget(context.budget)
@@ -176,32 +141,8 @@ async function routeSeeds(
   )
 
   if (failed !== undefined) throw failed
-  if (candidates.length === 0) {
-    if (circuitBroken !== undefined) throw circuitBroken
-    if (fatal !== undefined) throw fatal
-    if (lastTransportFailure !== undefined) throw lastTransportFailure
-  }
-
-  return { candidates, stoppedEarly }
-}
-
-/**
- * Optional batches (alternative starts, line routes, refinement) must not turn
- * an otherwise usable response into a `502`. A transport failure here stops
- * the budget and keeps whatever the caller already has.
- */
-async function routeSeedsSafely(
-  context: CandidateContext,
-  seeds: CandidateSeed[],
-  saved: Candidate[]
-): Promise<RouteBatch> {
-  try {
-    return await routeSeeds(context, seeds)
-  } catch (error) {
-    if (saved.length === 0 || !isTransportFailure(error)) throw error
-    stopBudget(context.budget)
-    return { candidates: [], stoppedEarly: true }
-  }
+  const upstreamError = circuitBroken ?? (candidates.length ? undefined : lastTransportFailure)
+  return { candidates, stoppedEarly, upstreamError }
 }
 
 export type LoopSearchResult = {
@@ -212,7 +153,7 @@ export type LoopSearchResult = {
   candidateCount: number
   routedCount: number
   refinedCount: number
-  lineCount: number
+  repairCount: number
   alternativeStartCount: number
   stoppedEarly: boolean
   rejectionCounts: Record<RejectionCode, number>
@@ -228,209 +169,110 @@ function emptyRejectionCounts(): Record<RejectionCode, number> {
   }
 }
 
-/**
- * Generates loop shapes, routes them all, measures each one, then refines the
- * distance of a few otherwise-clean near misses. If the requested start routes
- * nowhere, nearby starts are tried. If clean loops cannot fill the response,
- * out-and-back routes are added. The caller only sees the ranked candidates;
- * the selection tier lives in `generateLoop`.
- */
 export async function searchLoops(
   context: CandidateContext,
   random: () => number,
   candidateCount: number,
   routesLookAlike: ReturnType<typeof createRouteMatcher>
 ): Promise<LoopSearchResult> {
-  let generatedCount = 0
+  const ranked: Candidate[] = []
+  const rejectionCounts = emptyRejectionCounts()
+  const codes = new Map<Candidate, RejectionCode[]>()
+  let accepted: Candidate[] = []
   let stoppedEarly = false
+  let generatedCount = 0
+  let repairCount = 0
   let refinedCount = 0
   let alternativeStartCount = 0
 
-  const candidates: Candidate[] = []
-  const codes = new Map<Candidate, RejectionCode[]>()
-
-  function distinct(candidates: Candidate[]): Candidate[] {
-    const result: Candidate[] = []
-    for (const candidate of candidates) {
-      if (!result.some((existing) => routesLookAlike(existing, candidate))) {
-        result.push(candidate)
-      }
-    }
-    return result
-  }
-
-  const seeds = generateCandidateSeeds(
-    context.origin,
-    context.targetDistanceMeters,
-    candidateCount,
-    random
-  )
-  generatedCount += seeds.length
-
-  const initial = await routeSeeds(context, seeds)
-  candidates.push(...initial.candidates)
-  stoppedEarly = initial.stoppedEarly
-
-  // A start inside a building, a gated complex or an unmapped courtyard can
-  // reject every seed before a single loop is routed. Move the same shapes to
-  // nearby points until one of them lands on the graph.
-  if (candidates.length === 0) {
-    for (const origin of alternativeOrigins(
-      context.origin,
-      context.targetDistanceMeters
-    )) {
-      if (!canCall(context.budget)) break
-
-      const altSeeds = generateCandidateSeeds(
-        origin,
-        context.targetDistanceMeters,
-        ALTERNATIVE_START_SEEDS,
-        random
-      )
-      generatedCount += altSeeds.length
-      alternativeStartCount += 1
-
-      const batch = await routeSeedsSafely(context, altSeeds, candidates)
-      candidates.push(...batch.candidates)
-      stoppedEarly ||= batch.stoppedEarly
-
-      if (candidates.length >= 3) break
-    }
-  }
-
-  function evaluate(): void {
-    codes.clear()
-    for (const candidate of candidates) {
-      codes.set(candidate, rejectionCodes(candidate))
-    }
-  }
-
-  function acceptedCandidates(): Candidate[] {
-    return candidates
-      .filter((candidate) => (codes.get(candidate)?.length ?? 1) === 0)
-      .sort(compareCandidates)
-  }
-
-  evaluate()
-  const beforeRefinement = acceptedCandidates()
-  const distinctBeforeRefinement = distinct(beforeRefinement)
-
-  const needsRefinement =
-    canCall(context.budget) &&
-    (distinctBeforeRefinement.length < 3 ||
-      distinctBeforeRefinement
-        .slice(0, 3)
-        .some((candidate) => candidate.accuracy > TARGET_TOLERANCE))
-
-  if (needsRefinement) {
-    const targets = candidates
-      .filter((candidate) => candidate.seed.correction === 1)
-      .filter((candidate) => {
-        if (candidate.accuracy <= TARGET_TOLERANCE) return false
-        if (candidate.accuracy > MAX_REFINE_DISTANCE_ERROR) return false
-
-        const reasons = codes.get(candidate) ?? []
-        return reasons.every((reason) => reason === "distance")
-      })
-      .sort(
-        (a, b) =>
-          a.accuracy - b.accuracy ||
-          a.score - b.score ||
-          a.seed.id.localeCompare(b.seed.id)
-      )
-      .slice(0, MAX_CORRECTIONS)
-
-    const refinedSeeds = targets.flatMap((candidate) => {
-      const factor = clamp(
-        context.targetDistanceMeters / candidate.distanceMeters,
-        CORRECTION_RADIUS_MIN,
-        CORRECTION_RADIUS_MAX
-      )
-
-      // Scaling by a hair only produces a duplicate of the same route.
-      if (Math.abs(factor - 1) < 0.02) return []
-
-      return [scaleSeed(candidate.seed, factor)]
-    })
-
-    if (refinedSeeds.length > 0) {
-      const refined = await routeSeedsSafely(context, refinedSeeds, candidates)
-      refinedCount = refinedSeeds.length
-      candidates.push(...refined.candidates)
-      stoppedEarly ||= refined.stoppedEarly
-      evaluate()
-    }
-  }
-
-  // Clean loops are the preference. Only when they cannot fill the response
-  // do we spend calls on out-and-back routes.
-  const lineOrigin = candidates[0]?.shape[0] ?? context.origin
-  let lineCount = 0
-
-  if (distinct(acceptedCandidates()).length < 3 && canCall(context.budget)) {
-    const lineSeeds = generateLineSeeds(
-      lineOrigin,
-      context.targetDistanceMeters,
-      LINE_CANDIDATE_COUNT,
-      random
-    )
-    generatedCount += lineSeeds.length
-
-    const batch = await routeSeedsSafely(context, lineSeeds, candidates)
-    candidates.push(...batch.candidates)
-    lineCount += batch.candidates.length
+  async function runBatch(seeds: CandidateSeed[]): Promise<Candidate[]> {
+    if (!seeds.length || !canCall(context.budget)) return []
+    generatedCount += seeds.length
+    const batch = await routeSeeds(context, seeds)
     stoppedEarly ||= batch.stoppedEarly
-    evaluate()
+    for (const candidate of batch.candidates) {
+      const reasons = rejectionCodes(candidate)
+      codes.set(candidate, reasons)
+      for (const reason of reasons) rejectionCounts[reason]++
+      ranked.push(candidate)
+    }
+    ranked.sort(compareCandidates)
+    accepted = []
+    for (const candidate of ranked) {
+      if (codes.get(candidate)?.length) continue
+      if (!accepted.some((other) => routesLookAlike(candidate, other))) {
+        accepted.push(candidate)
+      }
+      if (accepted.length === 3) break
+    }
+    if (batch.upstreamError) {
+      if (!accepted.length) throw batch.upstreamError
+      stoppedEarly = true
+      stopBudget(context.budget)
+    }
+    return batch.candidates
   }
 
-  // Scale the turnaround by target / actual and route both legs again.
-  if (lineCount > 0 && canCall(context.budget)) {
-    const targets = candidates
-      .filter(
-        (candidate) =>
-          candidate.seed.kind === "line" && candidate.seed.correction === 1
-      )
-      .filter(
-        (candidate) =>
-          candidate.accuracy > TARGET_TOLERANCE &&
-          candidate.accuracy <= MAX_REFINE_DISTANCE_ERROR
-      )
-      .sort(
-        (a, b) =>
-          a.accuracy - b.accuracy ||
-          a.score - b.score ||
-          a.seed.id.localeCompare(b.seed.id)
-      )
-      .slice(0, MAX_CORRECTIONS)
+  function freshSeeds(origin: GeoPoint, count: number) {
+    return generateCandidateSeeds(origin, context.targetDistanceMeters, count, random, generatedCount)
+  }
 
-    const refinedSeeds = targets.flatMap((candidate) => {
+  async function refineDistance(pool: Candidate[]): Promise<void> {
+    if (!canCall(context.budget)) return
+    if (accepted.length === 3 && accepted.every((route) => route.accuracy <= TARGET_TOLERANCE)) {
+      return
+    }
+
+    const targets = pool.filter((candidate) =>
+      candidate.seed.correction === 1 &&
+      candidate.accuracy > TARGET_TOLERANCE &&
+      candidate.accuracy <= MAX_REFINE_DISTANCE_ERROR &&
+      codes.get(candidate)?.every((reason) => reason === "distance")
+    ).slice(0, MAX_CORRECTIONS)
+    const seeds = targets.map((candidate) => {
       const factor = clamp(
         context.targetDistanceMeters / candidate.distanceMeters,
         CORRECTION_RADIUS_MIN,
         CORRECTION_RADIUS_MAX
       )
-      if (Math.abs(factor - 1) < 0.02) return []
-      return [scaleSeed(candidate.seed, factor)]
+      return scaleSeed(candidate.seed, factor)
     })
-
-    if (refinedSeeds.length > 0) {
-      const refined = await routeSeedsSafely(context, refinedSeeds, candidates)
-      refinedCount += refinedSeeds.length
-      candidates.push(...refined.candidates)
-      stoppedEarly ||= refined.stoppedEarly
-      evaluate()
-    }
+    refinedCount += seeds.length
+    await runBatch(seeds)
   }
 
-  const ranked = [...candidates].sort(compareCandidates)
-  const accepted = distinct(
-    ranked.filter((candidate) => (codes.get(candidate)?.length ?? 1) === 0)
-  )
+  async function tryCircuits(): Promise<Candidate[]> {
+    const batch = await runBatch(freshSeeds(context.origin, candidateCount))
+    if (accepted.length === 3 || !canCall(context.budget)) return batch
 
-  const rejectionCounts = emptyRejectionCounts()
-  for (const candidate of candidates) {
-    for (const code of codes.get(candidate) ?? []) {
-      rejectionCounts[code]++
+    const repairs: CandidateSeed[] = []
+    for (const candidate of batch.sort(compareCandidates)) {
+      const reasons = codes.get(candidate)
+      if (!reasons?.includes("overlap") && !reasons?.includes("self_intersection")) continue
+      const seed = repairSeed(candidate, context.targetDistanceMeters)
+      if (seed) repairs.push(seed)
+      if (repairs.length === MAX_REPAIRS) break
+    }
+    repairCount += repairs.length
+    await runBatch(repairs)
+    return batch
+  }
+
+  const first = await tryCircuits()
+  if (accepted.length < 3 && first.length && canCall(context.budget)) {
+    await tryCircuits()
+  }
+  await refineDistance(ranked)
+
+  // A start on a cul-de-sac can route every seed and still yield no circuit.
+  // Keep the requested start whenever it has even one clean route.
+  if (!accepted.length) {
+    for (const origin of alternativeOrigins(context.origin, context.targetDistanceMeters)) {
+      if (!canCall(context.budget)) break
+      alternativeStartCount++
+      const nearby = await runBatch(freshSeeds(origin, ALTERNATIVE_START_SEEDS))
+      await refineDistance(nearby.sort(compareCandidates))
+      if (accepted.length) break
     }
   }
 
@@ -438,13 +280,11 @@ export async function searchLoops(
     ranked,
     accepted,
     candidateCount: generatedCount,
-    routedCount: candidates.length,
+    routedCount: ranked.length,
     refinedCount,
-    lineCount: candidates.filter(
-      (candidate) => candidate.seed.kind === "line"
-    ).length,
+    repairCount,
     alternativeStartCount,
-    stoppedEarly,
+    stoppedEarly: stoppedEarly || !canCall(context.budget),
     rejectionCounts,
   }
 }

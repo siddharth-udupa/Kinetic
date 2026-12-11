@@ -11,12 +11,6 @@ export type CandidateVia = {
 export type CandidateSeed = {
   id: string
   origin: GeoPoint
-  /** A loop uses through points; a line uses a turnaround stop. */
-  kind: "loop" | "line"
-  template: string
-  /** Bearing of the first control point, before the sweep is applied. */
-  bearing: number
-  sweepDegrees: number
   radiusMeters: number
   vias: CandidateVia[]
   /** 1 for the first pass, scaled by a distance correction afterwards. */
@@ -24,6 +18,7 @@ export type CandidateSeed = {
 }
 
 export type RouteQuality = {
+  longestRepeatMeters: number
   repeatedRoadMeters: number
   repeatedRoadFraction: number
   selfIntersections: number
@@ -31,7 +26,7 @@ export type RouteQuality = {
   uTurns: number
 }
 
-export type Candidate = {
+export type Candidate = RouteQuality & {
   seed: CandidateSeed
   shape: GeoPoint[]
   distanceMeters: number
@@ -41,11 +36,6 @@ export type Candidate = {
   loopiness: number
   /** |actual − requested| / requested. 0 is perfect. */
   accuracy: number
-  repeatedRoadMeters: number
-  repeatedRoadFraction: number
-  selfIntersections: number
-  sharpTurns: number
-  uTurns: number
   /** Lower is better. Only meaningful once the quality gates have passed. */
   score: number
 }

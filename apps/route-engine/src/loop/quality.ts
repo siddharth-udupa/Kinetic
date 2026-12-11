@@ -10,20 +10,13 @@ import {
   COMPACTNESS_SCORE_TARGET,
   DUPLICATE_CELL_METERS,
   DUPLICATE_SIMILARITY,
-  FALLBACK_MAX_DISTANCE_ERROR,
-  FALLBACK_MAX_REPEATED_ROAD_FRACTION,
-  FALLBACK_MAX_SELF_INTERSECTIONS,
-  FALLBACK_MAX_U_TURNS_PER_10KM,
-  FALLBACK_MIN_COMPACTNESS,
-  FALLBACK_MIN_U_TURNS,
   INTERSECTION_CLOSURE_EXCLUSION_METERS,
   INTERSECTION_CLUSTER_METERS,
   INTERSECTION_GRID_METERS,
   INTERSECTION_TOUCH_ANGLE_DEGREES,
   INTERSECTION_TOUCH_METERS,
   INTERSECTION_TOUCH_SEPARATION_METERS,
-  LINE_MAX_LOOPINESS,
-  LINE_MIN_REPEATED_ROAD_FRACTION,
+  MAX_CONTINUOUS_REPEAT_METERS,
   MAX_DISTANCE_ERROR,
   MAX_REPEATED_ROAD_FRACTION,
   MAX_SELF_INTERSECTIONS,
@@ -33,6 +26,8 @@ import {
   MIN_SHARP_TURNS,
   MIN_U_TURNS,
   OVERLAP_MAX_ANGLE_DEGREES,
+  OVERLAP_MAX_LATERAL_OFFSET_METERS,
+  OVERLAP_MAX_TURNAROUND_DISTANCE_METERS,
   OVERLAP_MIN_SEPARATION_METERS,
   OVERLAP_PROXIMITY_METERS,
   OVERLAP_SAMPLE_STEP_METERS,
@@ -72,13 +67,14 @@ function exceedsTurnLimit(
   return count > minCount && per10Km(count, distanceMeters) > limitPer10Km
 }
 
-/** Measures overlap and turns on the full route, with an optional outbound-only crossing scan. */
-export function analyseRoute(shape: GeoPoint[], outbound?: GeoPoint[]): RouteQuality {
+export function analyseRoute(shape: GeoPoint[]): RouteQuality {
   const projected = projectShape(shape)
 
   const overlap = analyseOverlap(projected, {
     stepMeters: OVERLAP_SAMPLE_STEP_METERS,
     proximityMeters: OVERLAP_PROXIMITY_METERS,
+    maxTurnaroundDistanceMeters: OVERLAP_MAX_TURNAROUND_DISTANCE_METERS,
+    maxLateralOffsetMeters: OVERLAP_MAX_LATERAL_OFFSET_METERS,
     minSeparationMeters: OVERLAP_MIN_SEPARATION_METERS,
     maxAngleDegrees: OVERLAP_MAX_ANGLE_DEGREES,
   })
@@ -94,7 +90,8 @@ export function analyseRoute(shape: GeoPoint[], outbound?: GeoPoint[]): RouteQua
   return {
     repeatedRoadMeters: overlap.repeatedMeters,
     repeatedRoadFraction: overlap.repeatedFraction,
-    selfIntersections: countSelfIntersections(outbound ? projectShape(outbound) : projected, {
+    longestRepeatMeters: overlap.longestRepeatMeters,
+    selfIntersections: countSelfIntersections(projected, {
       cellSize: INTERSECTION_GRID_METERS,
       touchMeters: INTERSECTION_TOUCH_METERS,
       minTouchAngleDegrees: INTERSECTION_TOUCH_ANGLE_DEGREES,
@@ -116,7 +113,10 @@ export function rejectionCodes(candidate: Candidate): RejectionCode[] {
   const codes: RejectionCode[] = []
 
   if (candidate.accuracy > MAX_DISTANCE_ERROR) codes.push("distance")
-  if (candidate.repeatedRoadFraction > MAX_REPEATED_ROAD_FRACTION) {
+  if (
+    candidate.longestRepeatMeters > MAX_CONTINUOUS_REPEAT_METERS ||
+    candidate.repeatedRoadFraction > MAX_REPEATED_ROAD_FRACTION
+  ) {
     codes.push("overlap")
   }
   if (candidate.selfIntersections > MAX_SELF_INTERSECTIONS) {
@@ -175,39 +175,6 @@ export function scoreCandidate(candidate: Candidate): number {
     0.12 * compactness +
     0.06 * uTurns +
     0.04 * sharpTurns
-  )
-}
-
-/**
- * True when the shape is an out-and-back rather than a loop. The metrics
- * decide this, not the seed: a line seed is allowed to route into a loop and
- * is then ranked as a loop.
- */
-export function isLineRoute(candidate: Candidate): boolean {
-  return (
-    candidate.loopiness <= LINE_MAX_LOOPINESS ||
-    candidate.repeatedRoadFraction >= LINE_MIN_REPEATED_ROAD_FRACTION
-  )
-}
-
-/**
- * An imperfect loop that is still worth showing before falling back to an
- * out-and-back. This is the same bar the old single fallback used, but it now
- * fills one tier of a three-route response instead of gating the whole reply.
- */
-export function isUsableRoute(candidate: Candidate): boolean {
-  return (
-    candidate.accuracy <= FALLBACK_MAX_DISTANCE_ERROR &&
-    candidate.repeatedRoadFraction <=
-      FALLBACK_MAX_REPEATED_ROAD_FRACTION &&
-    candidate.loopiness >= FALLBACK_MIN_COMPACTNESS &&
-    candidate.selfIntersections <= FALLBACK_MAX_SELF_INTERSECTIONS &&
-    !exceedsTurnLimit(
-      candidate.uTurns,
-      candidate.distanceMeters,
-      FALLBACK_MAX_U_TURNS_PER_10KM,
-      FALLBACK_MIN_U_TURNS
-    )
   )
 }
 

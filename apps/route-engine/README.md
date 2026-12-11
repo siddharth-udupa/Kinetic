@@ -86,146 +86,77 @@ curl -s localhost:8003/loop \
   }' | jq
 ```
 
+Example response with the polyline shortened for display.
+
 ```json
 {
   "seed": 48213,
   "profile": "bike",
   "requestedDistanceMeters": 10000,
-  "distanceMeters": 10461,
-  "durationSeconds": 2227,
-  "elevationGainMeters": 35,
-  "accuracy": 0.0461,
-  "loopiness": 0.2936,
-  "polyline": "{odnA}erxM…",
   "routes": [
     {
       "rank": 1,
-      "distanceMeters": 10461,
-      "durationSeconds": 2227,
-      "elevationGainMeters": 35,
-      "accuracy": 0.0461,
-      "loopiness": 0.2936,
-      "repeatedRoadPercent": 2,
-      "repeatedRoadMeters": 210,
+      "distanceMeters": 8808,
+      "durationSeconds": 1886,
+      "elevationGainMeters": 34,
+      "accuracy": 0.1192,
+      "loopiness": 0.5111,
+      "repeatedRoadPercent": 0.7,
+      "repeatedRoadMeters": 60,
       "selfIntersections": 0,
-      "sharpTurns": 3,
-      "uTurns": 1,
-      "score": 0.1875,
+      "sharpTurns": 1,
+      "uTurns": 0,
+      "score": 0.2561,
       "polyline": "{odnA}erxM…"
     }
   ],
-  "warnings": []
+  "warnings": [
+    "Only 1 route could be built from this start point."
+  ]
 }
 ```
 
-The payload is trimmed to one route and the polylines are shortened; the same
-10 km request returns three routes from this start point.
-
-`distanceMeters` is clamped to 1–80 km. `profile` is `bike` or `foot`. `seed`
-is an optional 32-bit integer; omit it and the engine picks one, echoes it back
-and the same preferences rebuild the same loop.
-
-`routes` is the ranked result, best first and capped at three. The engine tries
-hard to return all three: clean loops first, then imperfect loops that are still
-worth riding, then out-and-back routes, then any route that did not fail
-outright. Only a start point that produces no usable route at all returns `422`.
-The top-level `distanceMeters`, `durationSeconds`, `elevationGainMeters`,
-`accuracy`, `loopiness` and `polyline` mirror `routes[0]` so existing clients
-keep rendering one loop until they move to the list.
+The engine accepts distances from 1–80 km and profiles `bike` and `foot`.
+Supply a 32-bit seed to repeat the search on the same graph. The response
+contains up to three distinct loops, best first. If the search finds fewer
+than three, the warning reports how many it found. If every candidate fails,
+the endpoint returns `422` with code `no_candidate`.
 
 ### How the loop is built
 
-The engine generates 16 control-point seeds per request. Four topologies are
-used in fixed proportions — 5 triangles, 5 diamonds, 4 pentagons and 2
-hexagons — so a request samples several road networks rather than rotating one
-shape. A seed is discarded before routing if its control polygon crosses itself
-or if two vias fall too close together. Each via is snapped with a radius
-proportional to the loop (150–500 m, cutoff up to 2.5 km) so a control point
-inside a building still finds the road while a point that is genuinely nowhere
-near a road is rejected.
+The engine starts with 16 triangles, diamonds, pentagons and hexagons, sampling
+both directions around the origin. Valhalla snaps their control points to the
+road graph and routes each circuit using the requested profile. The engine
+checks each result for closure, ferries, distance error, overlap, crossings,
+compactness and turns.
 
-The start point itself is snapped with a 1 km radius and Valhalla's default
-35 km cutoff, so a user inside a building or a gated complex still gets a route
-that begins on the nearest road. If the whole first batch routes nothing, the
-same shapes are retried from eight nearby points on a ring at 5% of the target
-distance (clamped to 150 m–1 km). A returned route that starts more than 150 m
-from the requested point carries a warning saying so.
+**Backtracking.** The engine samples the routed geometry every 10 m. A sample
+within 14 m of an earlier pass with a parallel or opposite heading contributes
+to total repeated road. A sustained repeat also requires the passes to lie
+within 4 m across the direction of travel, or to travel in opposite directions
+within 500 m along the loop, as can happen around a median. One missed sample
+at a bend can belong to the same stretch. A measured stretch over 50 m or
+total overlap above 4% rules out a candidate at every route length.
 
-Seeds are routed eight at a time. Each result is measured five ways:
+**Repair.** If fewer than three loops pass, the engine tries up to eight repairs
+per batch. When the route revisits a junction, it can skip the excursion while
+choosing new control points at one quarter, one half and three quarters of the
+remaining circuit. Valhalla routes these points again for the same profile.
+Distance, duration, climb and the polyline all come from that new trip, which
+must pass the same checks. The engine can also sample a second batch from the
+requested start and scale otherwise clean candidates to improve distance.
 
-- **Distance error** — absolute difference from the requested distance, as a
-  fraction of the target.
-- **Repeated road** — the route is sampled every 10 m and compared with samples
-  at least 40 m earlier along the route. Two samples within 14 m whose headings
-  are parallel or anti-parallel within 35° are the same road. The result is a
-  distance and a fraction of the loop.
-- **Self-intersections** — a spatial hash finds non-adjacent legs that properly
-  cross, or that meet within 2 m at a shared endpoint or at an angle of at least
-  25°. A mid-route return through the exact start/finish counts even when the
-  join is tangent, so two lobes joined at the closure are rejected. Short jogs
-  through one junction and legs that overlap the same road for more than a few
-  metres are ignored (the first is noise, the last is repeated road), as are
-  other touches within 50 m of the start/finish. Nearby crossings are clustered
-  within 20 m.
-- **Compactness** — Polsby-Popper compactness, `4πA / P²`. A circle is `1`, an
-  out-and-back is `0`.
-- **Turns** — heading is measured over 15, 30 and 60 m windows on both sides of
-  each 5 m sample. A change of at least 120° is a sharp turn and 150° is a
-  U-turn; samples through one bend are grouped with a 40 m cooldown.
+**Selection.** Loops must be within 20% of the target, have zero detected
+self-intersections and reach a compactness of 0.18. Turn limits allow ordinary
+bends and penalize frequent reversals. The engine ranks survivors by distance,
+overlap, crossings, compactness and turns, and keeps distinct routes. It tries
+nearby starts only after exhausting the search at the requested start. A start
+offset above 150 m triggers a warning.
 
-A candidate clears the clean-loop gates when every metric is inside its limit:
-at most 20% distance error, at most 12% repeated road, no real self-intersection,
-compactness of at least 0.18, and at most 5 U-turns or 20 sharp turns per 10 km
-after a small absolute allowance (2 U-turns, 8 sharp turns) so a 1 km route is
-not rejected for turning around once. These gates reject figure-eights,
-overlapping out-and-back stems and routes that would spend the ride turning
-around.
-
-A second, looser tier keeps imperfect loops available before an out-and-back is
-used: at most 30% distance error, at most 25% repeated road, compactness of at
-least 0.1, at most 3 self-intersections, and a U-turn rate under 10 per 10 km
-after a 3 U-turn allowance. Those routes are returned only when clean loops
-cannot fill the three slots, and carry a warning that not every check was met.
-
-If fewer than three distinct clean loops survive, or one of the best three is
-more than 8% off the target, the engine makes one correction pass. Up to four
-otherwise-clean near misses have their seed radius scaled by
-`target / actual`, clamped to 0.6–1.6, and are routed again. A near miss is
-eligible while it is at most 70% off target and its only rejection is distance.
-The corrected routes compete with the originals.
-
-When clean loops still cannot fill three slots, the engine adds out-and-back
-routes. Valhalla routes both legs in one request, using a stop about half the
-target distance away. The return can take a different road where access is
-directional. Distance and duration come from the full trip, and climbing is
-summed from both legs. Overlap and turns use the full route. Self-intersections
-are measured on the outbound leg to avoid counting the return over shared
-roads. Line routes are distance-corrected the same way and are added only
-after the loop tiers, so a clean loop always outranks them.
-
-Survivors are ranked by a weighted score: 34% distance error, 30% repeated
-road, 14% self-intersections, 12% compactness, 6% U-turns and 4% sharp turns.
-Lower is better. Two routes within 6% of the same length that each cover at least 65% of the
-other route's ground are treated as the same route, so the response does not
-contain three copies of one loop. A final fill pass relaxes that similarity
-check rather than returning fewer than three routes.
-
-The request budget is 25 s and 64 Valhalla calls, with a 10 s timeout per call.
-A local instance finishes far inside that. If the budget or the call count runs
-out, the routes found so far are returned with a warning. A full wave of
-`429`, `5xx`, timeout or connection errors stops the search and keeps any
-candidates routed successfully, including during refinement, alternative-start
-and out-and-back passes. With no saved candidate, the endpoint returns
-`502` with the Valhalla error. When the search finds no usable route without
-an upstream failure, it returns `422` with `code: "no_candidate"`.
-
-Candidates are discarded before scoring when they cross a ferry, when a
-through-via snaps further than its allowed radius from where it was requested
-(500 m normally, 1.2 km on the relaxed retry), when the route does not return to
-its start within 50 m, or when the routed distance is less than half or more
-than twice the target. A `400` from Valhalla usually means one via could not be
-snapped; that seed is retried once with a 1 km snap radius and a 5 km cutoff
-before it is dropped.
+A request has a budget of 25 s and 64 Valhalla calls with up to eight calls in
+flight. A failed snap can receive one retry with a wider radius. If Valhalla
+becomes unavailable during the search, the engine returns any accepted loops
+with a warning, or `502` when it has none.
 
 ## The triangle check
 
@@ -263,7 +194,7 @@ a cheap shape score for candidate loops and needs no extra routing calls.
 | `src/server/` | Express app, request ids, routes and error handling |
 | `src/valhalla/` | Typed `/route` and `/status` client |
 | `src/geo/` | `destination`, `decodePolyline6`, shape metrics and loop analysis |
-| `src/loop/` | Loop and out-and-back seeds, batch routing, alternative starts, quality tiers, correction and the time budget |
+| `src/loop/` | Loop seeds, batch routing, quality checks, repair, distance correction and alternative starts |
 | `src/scripts/triangle.ts` | End-to-end check against a live Valhalla |
 
 ### Three details worth knowing
@@ -278,11 +209,3 @@ a cheap shape score for candidate loops and needs no extra routing calls.
 - **Valhalla returns HTTP errors as JSON.** The client turns them into a typed
   `ValhallaError` with the request id and original body, so callers never parse
   Valhalla's error shape themselves.
-
-## Next
-
-The web UI at `/maps/route` and the mobile map screen post to the BFF and draw
-the returned polyline. They currently read the top-level mirror of `routes[0]`;
-the next step is showing the three ranked options and letting the rider pick a
-start point. The engine already accepts any `origin`, so that is a UI change
-rather than an algorithm one.

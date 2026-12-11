@@ -145,6 +145,10 @@ export type OverlapOptions = {
   stepMeters: number
   /** Two samples closer than this are on the same piece of road. */
   proximityMeters: number
+  /** Cross-track tolerance for a sustained repeat on the same road. */
+  maxLateralOffsetMeters: number
+  /** Opposite carriageways joined by a short turnaround form a spur too. */
+  maxTurnaroundDistanceMeters: number
   /** Ignore samples close together along the route; only a later pass
    *  counts. */
   minSeparationMeters: number
@@ -153,6 +157,7 @@ export type OverlapOptions = {
 }
 
 export type OverlapResult = {
+  longestRepeatMeters: number
   repeatedMeters: number
   repeatedFraction: number
 }
@@ -173,7 +178,7 @@ export function analyseOverlap(
 ): OverlapResult {
   const samples = sampleShape(projected, options.stepMeters)
   if (samples.length < 2 || projected.length <= 0) {
-    return { repeatedMeters: 0, repeatedFraction: 0 }
+    return { repeatedMeters: 0, repeatedFraction: 0, longestRepeatMeters: 0 }
   }
 
   const cellSize = Math.max(1, options.proximityMeters)
@@ -182,59 +187,68 @@ export function analyseOverlap(
     (options.maxAngleDegrees * Math.PI) / 180
   )
   const grid = new Map<string, number[]>()
-  const repeated = new Uint8Array(samples.length)
+  let repeatedCount = 0
+  const sameRoadSamples = new Uint8Array(samples.length)
+  const closed = distanceSquared(samples[0], samples[samples.length - 1]) <= proximitySq
 
   for (let index = 0; index < samples.length; index++) {
     const sample = samples[index]
     const cellX = Math.floor(sample.x / cellSize)
     const cellY = Math.floor(sample.y / cellSize)
+    const cos = Math.cos(sample.heading)
+    const sin = Math.sin(sample.heading)
+    let nearbyRoad = false
+    let sameRoad = false
 
-    for (let offsetX = -1; offsetX <= 1; offsetX++) {
-      for (let offsetY = -1; offsetY <= 1; offsetY++) {
+    for (let offsetX = -1; offsetX <= 1 && !sameRoad; offsetX++) {
+      for (let offsetY = -1; offsetY <= 1 && !sameRoad; offsetY++) {
         const bucket = grid.get(key(cellX + offsetX, cellY + offsetY))
         if (!bucket) continue
 
         for (const earlierIndex of bucket) {
           const earlier = samples[earlierIndex]
-
-          if (
-            sample.distance - earlier.distance <
-            options.minSeparationMeters
-          ) {
-            continue
-          }
+          const separation = sample.distance - earlier.distance
+          if (separation < options.minSeparationMeters) continue
 
           const dx = sample.x - earlier.x
           const dy = sample.y - earlier.y
           if (dx * dx + dy * dy > proximitySq) continue
-
-          if (
-            Math.abs(
-              Math.sin(angleDifference(sample.heading, earlier.heading))
-            ) <= parallelLimit
-          ) {
-            repeated[index] = 1
+          const turn = angleDifference(sample.heading, earlier.heading)
+          if (Math.sin(turn) > parallelLimit) continue
+          nearbyRoad = true
+          // Also catch a U-turn around a narrow median. Parallel roads on
+          // different parts of a circuit can legitimately run side by side.
+          const alongRoute = closed ? Math.min(separation, projected.length - separation) : separation
+          const shortTurnaround = turn > Math.PI / 2 && alongRoute <= options.maxTurnaroundDistanceMeters
+          if (shortTurnaround || Math.abs(dx * sin - dy * cos) <= options.maxLateralOffsetMeters) {
+            sameRoadSamples[earlierIndex] = 1
+            sameRoadSamples[index] = 1
+            sameRoad = true
             break
           }
         }
-
-        if (repeated[index] === 1) break
       }
-
-      if (repeated[index] === 1) break
     }
 
+    if (nearbyRoad) repeatedCount++
     const bucketKey = key(cellX, cellY)
     const bucket = grid.get(bucketKey)
-    if (bucket) {
-      bucket.push(index)
-    } else {
-      grid.set(bucketKey, [index])
-    }
+    if (bucket) bucket.push(index)
+    else grid.set(bucketKey, [index])
   }
 
-  let repeatedCount = 0
-  for (const value of repeated) repeatedCount += value
+  // Mark both traversals for the run length: the start may split either
+  // one in half. Only later visits contribute to the public overlap total.
+  let longestRepeatMeters = 0
+  let runStart = 0
+  let previousMatch = -3
+  for (let index = 0; index < samples.length; index++) {
+    if (!sameRoadSamples[index]) continue
+    // Bridge one sample missed at a bend.
+    if (index - previousMatch > 2) runStart = samples[index].distance
+    longestRepeatMeters = Math.max(longestRepeatMeters, samples[index].distance - runStart)
+    previousMatch = index
+  }
 
   const repeatedMeters = Math.min(
     projected.length,
@@ -244,6 +258,7 @@ export function analyseOverlap(
   return {
     repeatedMeters,
     repeatedFraction: repeatedMeters / projected.length,
+    longestRepeatMeters,
   }
 }
 
