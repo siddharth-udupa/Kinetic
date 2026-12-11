@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { decodePolyline, encodePolyline } from "@repo/gpx"
-import { LoopResponseSchema, type LoopRequest } from "@repo/validation"
+import {
+  LoopResponseSchema,
+  MAX_LOOP_ROUTES,
+  type LoopRequest,
+} from "@repo/validation"
 import type { Request, Response as ExpressResponse } from "express"
 import { countSelfIntersections, distanceBetween, type GeoPoint } from "../geo/index.js"
 import { errorHandler } from "../server/error-handler.js"
@@ -9,6 +13,7 @@ import { loop } from "../server/loop.js"
 import type { ValhallaRouteRequest } from "../valhalla/index.js"
 import { createBudget } from "./budget.js"
 import { routeCandidate } from "./candidate.js"
+import { CANDIDATE_COUNT, MAX_CONTINUOUS_REPEAT_METERS } from "./config.js"
 import { analyseRoute, createRouteMatcher } from "./quality.js"
 import { mulberry32 } from "./random.js"
 import { searchLoops } from "./search.js"
@@ -145,6 +150,38 @@ function square({ lat, lng }: GeoPoint): GeoPoint[] {
     { lat, lng },
   ]
 }
+
+test("one request can return six clean distinct loops ranked best first", async (t) => {
+  const clean = Array.from({ length: MAX_LOOP_ROUTES + 1 }, (_, index) => {
+    const angle = index * 2 * Math.PI / (MAX_LOOP_ROUTES + 1)
+    return square(origin).map(({ lat, lng }) => ({
+      lat: lat * Math.cos(angle) - lng * Math.sin(angle),
+      lng: lat * Math.sin(angle) + lng * Math.cos(angle),
+    }))
+  })
+  let calls = 0
+  stubValhalla(t, () => {
+    const index = calls++
+    // The first batch supplies three usable loops and duplicates. The extra
+    // options and the backtracking loop only appear in the second batch.
+    if (index < 3) return trip(clean[index])
+    if (index < CANDIDATE_COUNT) return trip(clean[0])
+    if (index === CANDIDATE_COUNT) return trip(withSpur(clean[0]))
+    return trip(clean[index - CANDIDATE_COUNT + 2] ?? clean[0])
+  })
+
+  const { status, payload } = await requestLoop(input)
+  assert.equal(status, 200)
+  const { routes } = LoopResponseSchema.parse(payload)
+  assert.equal(routes.length, MAX_LOOP_ROUTES)
+  assert.equal(new Set(routes.map(({ polyline }) => polyline)).size, MAX_LOOP_ROUTES)
+  for (const [index, route] of routes.entries()) {
+    assert.equal(route.rank, index + 1)
+    if (index > 0) assert.ok(routes[index - 1].score <= route.score)
+    const quality = analyseRoute(decodePolyline(route.polyline))
+    assert.ok(quality.longestRepeatMeters <= MAX_CONTINUOUS_REPEAT_METERS)
+  }
+})
 
 test("distance refinement scales and routes from each fallback seed's start", async (t) => {
   const requests: ValhallaRouteRequest["locations"][] = []

@@ -1,3 +1,4 @@
+import { MAX_LOOP_ROUTES } from "@repo/validation"
 import { destination, type GeoPoint } from "../geo/index.js"
 import { ValhallaError } from "../valhalla/index.js"
 import { canCall, stopBudget } from "./budget.js"
@@ -203,7 +204,7 @@ export async function searchLoops(
       if (!accepted.some((other) => routesLookAlike(candidate, other))) {
         accepted.push(candidate)
       }
-      if (accepted.length === 3) break
+      if (accepted.length === MAX_LOOP_ROUTES) break
     }
     if (batch.upstreamError) {
       if (!accepted.length) throw batch.upstreamError
@@ -219,7 +220,10 @@ export async function searchLoops(
 
   async function refineDistance(pool: Candidate[]): Promise<void> {
     if (!canCall(context.budget)) return
-    if (accepted.length === 3 && accepted.every((route) => route.accuracy <= TARGET_TOLERANCE)) {
+    if (
+      accepted.length === MAX_LOOP_ROUTES &&
+      accepted.every((route) => route.accuracy <= TARGET_TOLERANCE)
+    ) {
       return
     }
 
@@ -243,7 +247,9 @@ export async function searchLoops(
 
   async function tryCircuits(): Promise<Candidate[]> {
     const batch = await runBatch(freshSeeds(context.origin, candidateCount))
-    if (accepted.length === 3 || !canCall(context.budget)) return batch
+    if (accepted.length === MAX_LOOP_ROUTES || !canCall(context.budget)) {
+      return batch
+    }
 
     const repairs: CandidateSeed[] = []
     for (const candidate of batch.sort(compareCandidates)) {
@@ -259,7 +265,7 @@ export async function searchLoops(
   }
 
   const first = await tryCircuits()
-  if (accepted.length < 3 && first.length && canCall(context.budget)) {
+  if (accepted.length < MAX_LOOP_ROUTES && first.length && canCall(context.budget)) {
     await tryCircuits()
   }
   await refineDistance(ranked)

@@ -891,7 +891,7 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `GET /api/preferences` | ✅ 401 | — | calls `createUserPreferences` → always returns a row |
 | `PATCH /api/preferences` | ✅ 401 | Strict partial Zod schema for display preferences and `onBoarded` | Updates only supplied fields for the session user, with a server-generated timestamp. Returns the updated row or 404. |
 | `PATCH /api/user` | ✅ 401 | hand-rolled regex | `/^[a-z0-9_]{3,20}$/`, `409` if taken, `422` if malformed |
-| `POST /api/routes/loop` | ✅ 401 | Loop request Zod schema | Sends the loop request to the route engine. |
+| `POST /api/routes/loop` | ✅ 401 | Loop request and response Zod schemas | Returns up to six distinct loops from the route engine, best first. |
 | `* /api/auth/[...all]` | — | library | Better Auth owns it |
 
 ### Component map

@@ -17,9 +17,11 @@ export const LoopRequestSchema = z.object({
 })
 export type LoopRequest = z.infer<typeof LoopRequestSchema>
 
+export const MAX_LOOP_ROUTES = 6
+
 export const LoopRouteSchema = z.object({
   /** 1 is the best route in the response. */
-  rank: z.number().int().min(1).max(3),
+  rank: z.number().int().min(1).max(MAX_LOOP_ROUTES),
   distanceMeters: z.number(),
   durationSeconds: z.number(),
   elevationGainMeters: z.number(),
@@ -46,9 +48,8 @@ export const LoopResponseSchema = z.object({
   seed: z.number().int(),
   profile: RouteProfileSchema,
   requestedDistanceMeters: z.number(),
-  /** Up to three clean, distinct loops, best first. Read `routes[0]` for the
-   *  best loop; details are no longer duplicated at the top level. */
-  routes: z.array(LoopRouteSchema).min(1).max(3),
+  /** Clean, distinct loops ordered from best to worst. */
+  routes: z.array(LoopRouteSchema).min(1).max(MAX_LOOP_ROUTES),
   warnings: z.array(z.string()),
 })
 export type LoopResponse = z.infer<typeof LoopResponseSchema>

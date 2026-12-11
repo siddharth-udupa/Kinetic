@@ -118,7 +118,7 @@ Example response with the polyline shortened for display.
 
 The engine accepts distances from 1–80 km and profiles `bike` and `foot`.
 Supply a 32-bit seed to repeat the search on the same graph. The response
-contains up to three distinct loops, best first. If the search finds fewer
+contains up to six distinct loops, best first. If the search finds fewer
 than three, the warning reports how many it found. If every candidate fails,
 the endpoint returns `422` with code `no_candidate`.
 
@@ -138,7 +138,7 @@ within 500 m along the loop, as can happen around a median. One missed sample
 at a bend can belong to the same stretch. A measured stretch over 50 m or
 total overlap above 4% rules out a candidate at every route length.
 
-**Repair.** If fewer than three loops pass, the engine tries up to eight repairs
+**Repair.** If fewer than six loops pass, the engine tries up to eight repairs
 per batch. When the route revisits a junction, it can skip the excursion while
 choosing new control points at one quarter, one half and three quarters of the
 remaining circuit. Valhalla routes these points again for the same profile.

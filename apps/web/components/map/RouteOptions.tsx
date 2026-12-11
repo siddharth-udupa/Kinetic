@@ -29,8 +29,10 @@ export default function RouteOptions({
   return (
     <div className={className}>
       <fieldset className="pointer-events-auto m-0 min-w-0 max-w-full border-0 p-0">
-        <legend className="sr-only">Route options</legend>
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <legend className="ml-1 mb-1 rounded-md border border-line bg-surface px-2 py-1 text-xs font-semibold text-ink shadow-card">
+          {routes.length === 1 ? "1 route" : `${routes.length} routes`}
+        </legend>
+        <div className="flex gap-2 overflow-x-auto p-1">
           {routes.map((route, index) => {
             const isActive =
               activeRouteId === String(route.rank) ||
@@ -46,7 +48,7 @@ export default function RouteOptions({
                   route.distanceMeters,
                 )}, ${formatDuration(
                   route.durationSeconds,
-                )}, ${route.elevationGainMeters} m climbetres of climbing`}
+                )}, ${route.elevationGainMeters} metres of climbing`}
                 className={`flex w-36 shrink-0 cursor-pointer flex-col gap-1 rounded-xl border px-3 py-2.5 text-left shadow-card backdrop-blur-md transition active:opacity-80 ${FOCUS} ${
                   isActive
                     ? "border-accent bg-surface ring-2 ring-accent/20"
@@ -59,7 +61,7 @@ export default function RouteOptions({
                       isActive ? "text-accent-text" : "text-ink-muted"
                     }`}
                   >
-                    {index === 0 ? "Best" : `Option ${index + 1}`}
+                    {route.rank === 1 ? "Best" : `Option ${route.rank}`}
                   </span>
                   {isActive ? (
                     <Check
@@ -79,8 +81,6 @@ export default function RouteOptions({
                   {formatDuration(route.durationSeconds)} ·{" "}
                   {route.elevationGainMeters} m climb
                 </span>
-
-
               </button>
             )
           })}

@@ -631,7 +631,7 @@ export default function RoutePlannerSheet({
 
                   {result.routes.length > 1 ? (
                     <Text className="mt-1 text-[11px] leading-4 text-ink-muted">
-                      Close the sheet to pick a route card on the map.
+                      Show the map and swipe through the route cards to compare loops.
                     </Text>
                   ) : null}
 

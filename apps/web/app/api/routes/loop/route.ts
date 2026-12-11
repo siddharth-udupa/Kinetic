@@ -7,8 +7,7 @@ const ROUTE_ENGINE_URL = (
   process.env.ROUTE_ENGINE_URL ?? "http://localhost:8003"
 ).replace(/\/+$/, "")
 
-// The engine routes 30 candidates and may spend a little time refining the
-// best distances, so this has to cover the engine's own 25 s budget.
+// Leave time for the engine to complete its 25 s search and send the response.
 const ENGINE_TIMEOUT_MS = 30_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
