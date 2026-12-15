@@ -86,7 +86,7 @@ export default function ActivityChart({ distanceData, altitudeData, distanceUnit
   const distLabel = distanceUnitLabel(distanceUnit)
   const elevLabel = elevationUnit === "feet" ? "ft" : "m"
   return (
-    <div className="flex flex-col gap-8 my-10">
+    <div className="rounded-2xl border border-line bg-surface py-4 pr-3">
       <div>
         <ResponsiveContainer width="100%" height={200}>
           <AreaChart data={data} margin={{ top: 4, right: 8, left: -10, bottom: 6 }}>
@@ -127,6 +127,7 @@ export default function ActivityChart({ distanceData, altitudeData, distanceUnit
               }
             />
             <Area
+              isAnimationActive={false}
               type="monotone"
               dataKey="altitude"
               stroke={colors.info}

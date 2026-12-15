@@ -5,7 +5,7 @@ import type { DistanceUnit, ElevationUnit } from "@repo/units"
 
 const ActivityChartsClient = dynamic(() => import("./ActivityChart"), {
   ssr: false,
-  loading: () => <div className="h-115 w-full bg-surface-muted animate-pulse rounded" />,
+  loading: () => <div className="h-58 w-full bg-surface-muted motion-safe:animate-pulse rounded-2xl" />,
 })
 
 type ActivityChartsProps = {
