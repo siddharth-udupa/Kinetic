@@ -116,23 +116,13 @@ export default function SettingsView({
   }
 
   return (
-    <div className="min-h-[calc(100dvh-var(--shell-header-h))] bg-page">
-      <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
-        <header className="mb-6">
-          <p className="text-[11px] font-semibold tracking-widest text-accent-text uppercase">
-            Preferences
-          </p>
-          <h1 className="mt-1.5 text-2xl font-bold text-ink sm:text-3xl">Settings</h1>
-          <p className="mt-1.5 text-sm text-ink-muted">
-            Manage your profile and how the app looks and measures.
-          </p>
-        </header>
-
-        <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-8">
+    <main className="mx-auto w-full max-w-5xl px-4 py-7 font-(family-name:--font-geist-sans) text-ink sm:px-8 sm:py-12">
+      <h1 className="mb-7 text-4xl font-bold tracking-[-0.055em] sm:text-5xl">Settings</h1>
+      <div className="grid items-start gap-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12">
           {/* Horizontal tabs on phones, a vertical menu from `md` up. One list,
               one source of truth for the active section. */}
           <nav aria-label="Settings sections">
-            <div className="flex gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
+            <div className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-muted p-1 md:grid-cols-1 md:bg-transparent md:p-0">
               {SECTIONS.map((item) => {
                 const Icon = item.icon
                 const active = item.id === section
@@ -143,10 +133,10 @@ export default function SettingsView({
                     type="button"
                     onClick={() => setSection(item.id)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-start transition md:w-full ${FOCUS} ${
+                    className={`flex shrink-0 cursor-pointer items-center flex-col gap-1 rounded-xl px-1 py-3 text-center md:flex-row md:gap-3 md:px-3 md:text-start transition md:w-full ${FOCUS} ${
                       active
-                        ? "border-accent bg-accent-soft"
-                        : "border-line hover:bg-surface-muted"
+                        ? "bg-surface md:bg-accent-soft"
+                        : "hover:bg-surface-muted-hover"
                     }`}
                   >
                     <Icon
@@ -157,7 +147,7 @@ export default function SettingsView({
                     />
                     <span className="min-w-0 flex-1">
                       <span
-                        className={`block text-sm font-semibold ${
+                        className={`block text-xs font-semibold sm:text-sm ${
                           active ? "text-ink" : "text-ink-secondary"
                         }`}
                       >
@@ -183,7 +173,7 @@ export default function SettingsView({
 
           <section
             aria-label={SECTIONS.find((item) => item.id === section)?.label}
-            className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6"
+            className="min-w-0 md:border-l md:border-line md:pl-10"
           >
             {section !== "account" ? (
               <p className="mb-4 text-xs text-ink-muted" role="status">
@@ -203,16 +193,15 @@ export default function SettingsView({
             ) : null}
             {section === "units" ? <UnitsSection prefs={prefs} onChange={updatePref} /> : null}
           </section>
-        </div>
       </div>
-    </div>
+    </main>
   )
 }
 
 function SectionIntro({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div className="mb-5">
-      <h2 className="text-lg font-bold text-ink">{title}</h2>
+      <h2 className="text-2xl font-bold tracking-tight text-ink">{title}</h2>
       <p className="mt-1 text-sm leading-5 text-ink-muted">{subtitle}</p>
     </div>
   )
@@ -256,10 +245,10 @@ function AccountSection({ user }: { user: SettingsUser }) {
     <>
       <SectionIntro title="Account" subtitle="Your profile and session on this device." />
 
-      <div className="flex items-center gap-3.5 rounded-xl bg-surface-muted px-4 py-4">
-        <Avatar src={user.image} name={user.name} size={48} />
+      <div className="flex items-center gap-4 border-y border-line py-6">
+        <Avatar src={user.image} name={user.name} size={64} />
         <div className="min-w-0">
-          <p className="truncate font-semibold text-ink">{user.name || "Athlete"}</p>
+          <p className="truncate text-xl font-semibold tracking-tight text-ink">{user.name || "Athlete"}</p>
           <p className="mt-0.5 truncate text-sm text-ink-muted">{user.email}</p>
         </div>
       </div>
@@ -267,7 +256,7 @@ function AccountSection({ user }: { user: SettingsUser }) {
       <div className="mt-6">
         <label
           htmlFor="settings-username"
-          className="mb-2 block text-xs font-semibold tracking-widest text-ink-muted uppercase"
+          className="mb-2 block text-xs font-semibold sm:text-sm text-ink-secondary"
         >
           Username
         </label>
@@ -343,7 +332,7 @@ function AppearanceSection({
     <>
       <SectionIntro title="Appearance" subtitle="Pick a look and a clock format. Changes apply right away." />
 
-      <h3 className="mb-3 text-xs font-semibold tracking-widest text-ink-muted uppercase">
+      <h3 className="mb-3 text-sm font-semibold text-ink-secondary">
         Theme
       </h3>
       <fieldset className="m-0 border-0 p-0">
@@ -358,7 +347,7 @@ function AppearanceSection({
                 key={option.value}
                 className={`min-w-0 cursor-pointer rounded-2xl border-2 p-2.5 transition active:opacity-80 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${
                   selected
-                    ? "border-accent bg-accent-soft"
+                    ? "bg-surface md:bg-accent-soft"
                     : "border-line hover:bg-surface-hover"
                 }`}
               >
@@ -392,7 +381,7 @@ function AppearanceSection({
         </div>
       </fieldset>
 
-      <div className="mt-5 rounded-xl border border-line px-4 py-4">
+      <div className="mt-5 border-y border-line py-4">
         <SettingRow<"timeFormat">
           label="Time format"
           icon="time-outline"
@@ -419,7 +408,7 @@ function UnitsSection({
     <>
       <SectionIntro title="Units" subtitle="How distance, elevation and pace are shown across the app." />
 
-      <div className="rounded-xl border border-line px-4 py-4">
+      <div className="border-y border-line py-4">
         <SettingRow<"distanceUnit">
           label="Measurement system"
           icon="speedometer-outline"

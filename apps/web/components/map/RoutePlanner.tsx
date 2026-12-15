@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { X } from "lucide-react"
+import { Bike, Footprints, X } from "lucide-react"
 import type {
   LoopRequest,
   LoopResponse,
@@ -180,17 +180,19 @@ export default function RoutePlanner({
   }
 
   return (
-    <section aria-labelledby="loop-planner-title" className="p-4">
+    <section aria-labelledby="loop-planner-title" className="p-4 sm:p-5">
       <header className="mb-4 flex items-center justify-between">
-        <h1 id="loop-planner-title" className="text-lg font-semibold tracking-tight text-ink">Plan a loop</h1>
+        <h1 id="loop-planner-title" className="text-2xl font-bold tracking-[-0.045em] text-ink">Plan a loop</h1>
         <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Collapse route planner" className={`rounded-md p-2 text-ink-muted hover:bg-surface-muted ${FOCUS}`}><X size={18} /></button>
       </header>
       <form onSubmit={handleSubmit} className="space-y-4">
         <fieldset className="flex gap-1 rounded-lg bg-surface-muted p-1">
           <legend className="sr-only">Activity</legend>
           {([{ value: "bike", label: "Ride" }, { value: "foot", label: "Walk" }] as const).map(option => (
-            <label key={option.value} className={`flex-1 cursor-pointer rounded-md px-3 py-2 text-center text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-accent ${profile === option.value ? "bg-surface text-ink shadow-card" : "text-ink-muted"}`}>
-              <input type="radio" name="loop-profile" className="sr-only" checked={profile === option.value} onChange={() => setProfile(option.value)} />{option.label}
+            <label key={option.value} className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2.5 text-center text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-accent ${profile === option.value ? "bg-surface text-ink shadow-card" : "text-ink-muted"}`}>
+              <input type="radio" name="loop-profile" className="sr-only" checked={profile === option.value} onChange={() => setProfile(option.value)} />
+              {option.value === "bike" ? <Bike size={18} aria-hidden /> : <Footprints size={18} aria-hidden />}
+              {option.label}
             </label>
           ))}
         </fieldset>
@@ -207,11 +209,11 @@ export default function RoutePlanner({
         <div>
           <div className="flex items-baseline justify-between">
             <label htmlFor="loop-distance" className="text-xs font-medium text-ink-muted">Target distance</label>
-            <output htmlFor="loop-distance" className="text-xl font-semibold tabular-nums text-ink">{distanceKm} <span className="text-xs font-normal text-ink-muted">km</span></output>
+            <output htmlFor="loop-distance" className="text-3xl font-bold tracking-tight tabular-nums text-ink">{distanceKm} <span className="text-xs font-normal text-ink-muted">km</span></output>
           </div>
           <input id="loop-distance" type="range" min={MIN_DISTANCE_KM} max={MAX_DISTANCE_KM} step={1} value={distanceKm} onChange={event => setDistanceKm(Number(event.target.value))} aria-valuetext={`${distanceKm} kilometres`} className={`mt-3 w-full ${FOCUS}`} style={{ accentColor: "var(--color-accent)" }} />
         </div>
-        <button type="submit" disabled={status === "loading" || status === "locating"} className={`w-full rounded-lg bg-accent py-3 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-wait disabled:opacity-60 ${FOCUS}`}>
+        <button type="submit" disabled={status === "loading" || status === "locating"} className={`w-full rounded-full bg-ink py-3 text-sm font-semibold text-surface hover:bg-ink-secondary disabled:cursor-wait disabled:opacity-60 ${FOCUS}`}>
           {status === "loading" ? "Finding routes…" : status === "locating" ? "Finding location…" : status === "success" ? "Find new routes" : "Generate routes"}
         </button>
         <div aria-live="polite">

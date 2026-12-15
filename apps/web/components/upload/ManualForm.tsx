@@ -19,7 +19,7 @@ const FIELD_INPUT =
   "min-w-0 flex-1 bg-transparent text-sm font-medium text-ink outline-none placeholder:text-ink-muted"
 const UNIT_SELECT =
   "h-full cursor-pointer bg-transparent text-sm font-medium text-ink-secondary outline-none"
-const SECTION_LABEL = "mb-2.5 text-xs font-semibold tracking-widest text-ink-muted uppercase"
+const SECTION_LABEL = "mb-4 text-xl font-bold tracking-tight text-ink"
 const LABEL = "text-xs font-medium text-ink"
 
 /** Manual entry view of the upload screen. Mounted by `app/upload/page.tsx`. */
@@ -151,7 +151,7 @@ export default function ManualForm() {
 
   return (
     <div className="w-full max-w-4xl">
-      <h1 className="text-4xl font-bold text-ink mb-6">Manual Entry</h1>
+      <p className="mb-6 text-sm text-ink-secondary">Enter the details of a workout you recorded without GPS.</p>
 
       {feedback && (
         <div
@@ -199,7 +199,7 @@ export default function ManualForm() {
 
           <div className="grid gap-5 sm:grid-cols-2 sm:max-w-2xl">
             <div className="flex flex-col gap-2">
-              <label htmlFor="manual-startTime" className={LABEL}>Start Time</label>
+              <label htmlFor="manual-startTime" className={LABEL}>Start time</label>
               <div className={FIELD}>
                 <input
                   id="manual-startTime"

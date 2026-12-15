@@ -93,7 +93,7 @@ export default function ActivityFeed({ initialActivities, userPreferences, userN
 
   if (activities.length === 0) {
     return (
-      <div className="mx-auto my-4 w-[calc(100%-1.5rem)] max-w-xl rounded-2xl border border-line bg-surface px-6 py-12 text-center sm:my-5 sm:w-[calc(100%-2.5rem)]">
+      <div className="mb-6 w-full rounded-2xl border border-line bg-surface px-6 py-12 text-center">
         <p className="text-base font-bold text-ink">No activities yet</p>
         <p className="mt-1.5 text-sm text-ink-muted">
           Log your first run, ride or hike to start your feed.
@@ -112,7 +112,7 @@ export default function ActivityFeed({ initialActivities, userPreferences, userN
   return (
     <div className="bg-page pb-16">
       {activities.map((a) => (
-        <Suspense key={a.activityId} fallback={<div className="my-4 p-4 sm:my-5 md:p-5 mx-auto w-[calc(100%-1.5rem)] max-w-xl bg-surface-muted/70 border border-line rounded-2xl h-80 animate-pulse sm:w-[calc(100%-2.5rem)]" />}>
+        <Suspense key={a.activityId} fallback={<div className="mb-6 w-full bg-surface-muted/70 border border-line rounded-2xl h-80 animate-pulse" />}>
           <ActivityCard activities={a} userPreferences={userPreferences} userName={userName} userImage={userImage} />
         </Suspense>
       ))}
@@ -147,7 +147,7 @@ export default function ActivityFeed({ initialActivities, userPreferences, userN
         <div className="flex flex-col items-center gap-2.5 px-4 pt-7 pb-2">
           <div className="flex w-full max-w-72 items-center gap-3">
             <span className="h-px flex-1 bg-line-strong" aria-hidden />
-            <span className="text-[11px] font-bold uppercase tracking-[0.26em] text-ink-muted">
+            <span className="text-xs font-semibold text-ink-muted">
               End
             </span>
             <span className="h-px flex-1 bg-line-strong" aria-hidden />

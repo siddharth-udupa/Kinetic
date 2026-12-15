@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useMemo, useRef, useState } from "react"
-import { Pencil } from "lucide-react"
+import { Route } from "lucide-react"
 import type { LoopResponse, LoopRoute } from "@repo/validation"
 import MapView from "./Map"
 import RouteOptions from "./RouteOptions"
@@ -82,7 +82,7 @@ export default function MapsScreen({
   )
 
   return (
-    <main className="relative h-[calc(100dvh-var(--shell-header-h))] w-full">
+    <main className="relative h-[calc(100dvh-var(--shell-header-h))] w-full font-(family-name:--font-geist-sans)">
       <MapView
         routes={mapRoutes}
         activeRouteId={activeRouteId}
@@ -93,13 +93,13 @@ export default function MapsScreen({
       />
 
       {isPicking ? (
-        <div role="status" className="absolute left-3 top-3 z-20 flex max-w-[calc(100%-5rem)] items-center gap-4 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-ink shadow-card">
+        <div role="status" className="absolute left-3 top-3 sm:left-6 sm:top-6 z-20 flex max-w-[calc(100%-5rem)] items-center gap-4 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-ink shadow-card">
           Choose a start point on the map
           <button type="button" onClick={stopPicking} className="text-accent-text hover:underline">Cancel</button>
         </div>
       ) : null}
-      <div hidden={isPicking} className={`absolute left-3 top-3 z-20 max-w-[calc(100%-5rem)] rounded-xl shadow-card ${isPlannerOpen ? "w-80 border border-line bg-surface" : "w-fit"}`}>
-        <div hidden={!isPlannerOpen} className="max-h-[min(440px,55dvh)] overflow-y-auto overscroll-contain">
+      <div hidden={isPicking} className={`absolute left-3 top-3 sm:left-6 sm:top-6 z-20 max-w-[calc(100%-5rem)] rounded-2xl shadow-card ${isPlannerOpen ? "w-88 border border-line bg-surface" : "w-fit"}`}>
+        <div hidden={!isPlannerOpen} className="max-h-[min(32rem,60dvh)] overflow-y-auto overscroll-contain">
           <RoutePlanner
             userLocation={location}
             locationStatus={status}
@@ -116,10 +116,12 @@ export default function MapsScreen({
           <button
             type="button"
             onClick={() => setIsPlannerOpen(true)}
-            className="flex cursor-pointer items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-on-accent transition hover:bg-accent-hover active:bg-accent-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="flex cursor-pointer items-center gap-3 rounded-2xl bg-surface py-2 pl-2 pr-5 text-left font-bold tracking-tight text-ink transition hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            <Pencil size={16} aria-hidden />
-            Generate routes
+            <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent-text">
+              <Route size={22} aria-hidden />
+            </span>
+            <span>Plan a loop<span className="hidden text-xs font-medium tracking-normal text-ink-secondary sm:block">Ride or walk from a starting point</span></span>
           </button>
         ) : null}
       </div>
