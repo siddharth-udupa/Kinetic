@@ -279,15 +279,9 @@ export default function RoutePlannerSheet({
 
             <View className="flex-row items-start justify-between px-5 pt-3">
               <View className="flex-1 pr-3">
-                <Text className="text-[11px] font-semibold uppercase tracking-widest text-accent-text">
-                  Route builder
-                </Text>
-                <Text className="mt-1 text-[22px] font-bold text-ink">
-                  Plan a loop
-                </Text>
-                <Text className="mt-1.5 text-[12px] leading-5 text-ink-secondary">
-                  Pick a distance and an activity. The loop starts and finishes
-                  at your start point.
+                <Text className="text-[28px] tracking-tight font-black text-ink">Plan a loop</Text>
+                <Text className="mt-1 text-sm leading-5 text-ink-secondary">
+                  Choose a sport and distance for a route back to your starting point.
                 </Text>
               </View>
 

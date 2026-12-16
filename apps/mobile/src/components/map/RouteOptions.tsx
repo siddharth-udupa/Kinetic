@@ -52,13 +52,13 @@ export default function RouteOptions({
                 route.durationSeconds,
               )}, ${route.elevationGainMeters} metres of climbing`}
               accessibilityState={{ selected: isActive }}
-              className={`w-36 shrink-0 gap-1 rounded-xl border bg-surface px-3 py-2.5 shadow-md active:opacity-80 ${
+              className={`w-40 shrink-0 gap-1 rounded-2xl border bg-surface px-3 py-2.5 shadow-md active:opacity-80 ${
                 isActive ? "border-accent" : "border-line"
               }`}
             >
               <View className="flex-row items-center justify-between gap-2">
                 <Text
-                  className={`text-[10px] font-semibold uppercase tracking-widest ${
+                  className={`text-xs font-semibold ${
                     isActive ? "text-accent-text" : "text-ink-muted"
                   }`}
                 >
@@ -74,7 +74,7 @@ export default function RouteOptions({
               </View>
 
               <Text
-                className="text-[15px] font-bold leading-none text-ink"
+                className="text-xl font-extrabold tracking-tight text-ink"
                 style={{ fontVariant: ["tabular-nums"] }}
               >
                 {formatDistance(route.distanceMeters)}

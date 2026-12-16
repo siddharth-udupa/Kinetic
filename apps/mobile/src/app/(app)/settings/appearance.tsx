@@ -18,7 +18,7 @@ export default function AppearanceSettingsScreen() {
   const { prefs, updatePref, error, saving } = useSettings()
 
   return (
-    <SettingsShell title="Appearance" subtitle="Pick a look and a clock format. Changes apply right away.">
+    <SettingsShell title="Appearance" subtitle="Preview a theme or change your clock format.">
       {error ? (
         <Banner tone="danger" icon="alert-circle-outline">
           {error}
@@ -44,7 +44,7 @@ export default function AppearanceSettingsScreen() {
               }}
             >
               <ThemePreview scheme={option.value} />
-              <View className="mt-2.5 flex-row items-center gap-1.5">
+              <View className="mt-3 items-center gap-1.5">
                 <Ionicons
                   name={option.icon}
                   size={14}

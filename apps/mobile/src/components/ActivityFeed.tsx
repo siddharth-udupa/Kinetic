@@ -1,4 +1,5 @@
 import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type FlatListProps } from "react-native"
+import TrackBend from "@/components/ui/shell/TrackBend"
 import ActivtyCard from "./ActivtyCard"
 import { Ionicons } from "@expo/vector-icons"
 import type { ActivityCardType } from "@repo/types"
@@ -48,6 +49,12 @@ export default function ActivityFeed({
   return (
     <FlatList
       data={activities}
+      ListHeaderComponent={
+        <View className="w-full max-w-[680px] self-center flex-row items-center bg-surface overflow-hidden">
+          <Text accessibilityRole="header" className="flex-1 pl-5 py-6 text-3xl tracking-tight font-black text-ink">Training log</Text>
+          <View className="w-32 h-20"><TrackBend /></View>
+        </View>
+      }
       keyExtractor={(item) => item.activityId}
       renderItem={({ item }) => (
         <ActivtyCard
@@ -70,7 +77,7 @@ export default function ActivityFeed({
           <View className="p-8 items-center justify-center">
             <Ionicons name="fitness-outline" size={48} color={colors.inkDisabled} />
             <Text className="text-ink-muted text-sm mt-2 text-center font-medium">
-              No activities found yet.
+              Tap Record to start tracking or use + to log a past activity.
             </Text>
           </View>
         )

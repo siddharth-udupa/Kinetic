@@ -19,8 +19,8 @@ export default function ActivityTabNavigation({
   onSelectTab,
 }: ActivityTabNavigationProps) {
   return (
-    <View className="mb-6 bg-activity-page px-5">
-      <View className="flex-row bg-activity-panel border border-activity-line rounded-2xl p-1">
+    <View className="mb-4 bg-activity-page px-3">
+      <View className="flex-row">
         {TABS.map((tab) => {
           const isActive = activeTab === tab.key
 
@@ -28,16 +28,16 @@ export default function ActivityTabNavigation({
             <TouchableOpacity
               key={tab.key}
               onPress={() => onSelectTab(tab.key)}
-              className={`flex-1 items-center justify-center rounded-xl py-3 ${
-                isActive ? "bg-accent" : "bg-transparent"
+              className={`flex-1 items-center justify-center border-b-2 py-3 ${
+                isActive ? "border-accent" : "border-activity-line"
               }`}
               activeOpacity={0.8}
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
             >
               <Text
-                className={`text-[11px] font-bold tracking-wide text-center ${
-                  isActive ? "text-on-accent" : "text-activity-ink-muted"
+                className={`text-xs font-bold text-center ${
+                  isActive ? "text-accent-text" : "text-activity-ink-muted"
                 }`}
               >
                 {tab.label}

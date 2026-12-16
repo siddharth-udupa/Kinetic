@@ -17,7 +17,7 @@ export default function Home() {
           <Link href="/maps?planner=1" className="py-3 font-semibold text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">Plan a loop</Link>
         </div>
       </div>
-      <div className="relative min-h-60 self-stretch overflow-hidden rounded-3xl lg:min-h-[32rem]">
+      <div className="relative min-h-60 self-stretch overflow-hidden rounded-3xl lg:min-h-128">
         <TrackBend />
       </div>
     </main>

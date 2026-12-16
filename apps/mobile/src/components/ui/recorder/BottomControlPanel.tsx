@@ -94,23 +94,24 @@ export default function BottomControlPanel({
           <TouchableOpacity
             onPress={onStartRecording}
             disabled={!canStart}
+            accessibilityState={{ disabled: !canStart }}
             activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel={`Start ${activityLabel.toLowerCase()}`}
-            className="h-20 w-20 items-center justify-center rounded-full active:scale-95"
+            className="ml-4 h-16 flex-1 flex-row gap-2 items-center justify-center rounded-full active:scale-95"
             style={{
-              backgroundColor: colors.accent,
+              backgroundColor: canStart ? colors.accent : colors.inkMuted,
               shadowColor: colors.accent,
               shadowOffset: { width: 0, height: 8 },
-              shadowOpacity: 0.28,
+              shadowOpacity: canStart ? 0.18 : 0,
               shadowRadius: 16,
               elevation: 8,
             }}
           >
-            <Ionicons name="play" size={40} color={colors.onAccent} style={{ marginLeft: 3 }} />
+            <Ionicons name="play" size={24} color={colors.onAccent} />
+            <Text className="text-lg font-extrabold text-on-accent">Start</Text>
           </TouchableOpacity>
 
-          <View className="w-20" />
         </View>
       )}
 
@@ -124,13 +125,13 @@ export default function BottomControlPanel({
           style={{
             shadowColor: colors.accent,
             shadowOffset: { width: 0, height: 6 },
-            shadowOpacity: 0.28,
+            shadowOpacity: 0.18,
             shadowRadius: 14,
             elevation: 6,
           }}
         >
           <Ionicons name="pause" size={24} color={colors.onAccent} />
-          <Text className="ml-3 text-[15px] font-bold uppercase tracking-[1.4px] text-on-accent">
+          <Text className="ml-3 text-[15px] font-bold text-on-accent">
             Pause
           </Text>
         </TouchableOpacity>
@@ -147,13 +148,13 @@ export default function BottomControlPanel({
             style={{
               shadowColor: colors.successSolid,
               shadowOffset: { width: 0, height: 6 },
-              shadowOpacity: 0.28,
+              shadowOpacity: 0.18,
               shadowRadius: 14,
               elevation: 6,
             }}
           >
             <Ionicons name="play" size={22} color={colors.onAccent} />
-            <Text className="ml-2 text-[14px] font-bold uppercase tracking-[1.2px] text-on-accent">
+            <Text className="ml-2 text-[14px] font-bold text-on-accent">
               Resume
             </Text>
           </TouchableOpacity>
@@ -167,13 +168,13 @@ export default function BottomControlPanel({
             style={{
               shadowColor: colors.dangerSolid,
               shadowOffset: { width: 0, height: 6 },
-              shadowOpacity: 0.28,
+              shadowOpacity: 0.18,
               shadowRadius: 14,
               elevation: 6,
             }}
           >
             <Ionicons name="stop" size={20} color={colors.onAccent} />
-            <Text className="ml-2 text-[14px] font-bold uppercase tracking-[1.2px] text-on-accent">
+            <Text className="ml-2 text-[14px] font-bold text-on-accent">
               Finish
             </Text>
           </TouchableOpacity>

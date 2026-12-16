@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/ui/shell/Navigation"
 import { Redirect } from "expo-router"
 import { ActivityIndicator, Pressable, Text, View } from "react-native"
 import { useSession } from "@/lib/auth-client"
@@ -12,7 +13,8 @@ export default function Index() {
   if (isPending || (session && (status === "idle" || status === "loading"))) {
     return (
       <View className="flex-1 items-center justify-center bg-page">
-        <ActivityIndicator size="large" color={colors.accent} />
+        <BrandMark />
+        <ActivityIndicator className="mt-6" size="small" color={colors.accent} />
       </View>
     )
   }
@@ -22,10 +24,10 @@ export default function Index() {
   if (status === "error") {
     return (
       <View className="flex-1 items-center justify-center gap-4 bg-page p-6">
-        <Text className="text-ink text-center">Could not load your preferences.</Text>
+        <Text className="text-ink text-xl font-bold text-center">Could not load your preferences.</Text>
         <Pressable
           onPress={() => void hydratePreferences(session.user.id)}
-          className="rounded-xl bg-accent px-5 py-3"
+          className="rounded-full bg-accent px-8 py-4"
           accessibilityRole="button"
         >
           <Text className="font-semibold text-on-accent">Try again</Text>
