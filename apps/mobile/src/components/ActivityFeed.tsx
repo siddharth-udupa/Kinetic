@@ -1,4 +1,5 @@
 import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type FlatListProps } from "react-native"
+import WeeklyStreakBar from "./WeeklyStreakBar"
 import TrackBend from "@/components/ui/shell/TrackBend"
 import ActivtyCard from "./ActivtyCard"
 import { Ionicons } from "@expo/vector-icons"
@@ -50,10 +51,7 @@ export default function ActivityFeed({
     <FlatList
       data={activities}
       ListHeaderComponent={
-        <View className="w-full max-w-[680px] self-center flex-row items-center bg-surface overflow-hidden">
-          <Text accessibilityRole="header" className="flex-1 pl-5 py-6 text-3xl tracking-tight font-black text-ink">Training log</Text>
-          <View className="w-32 h-20"><TrackBend /></View>
-        </View>
+          <WeeklyStreakBar key={user.id} refreshing={refreshing} />
       }
       keyExtractor={(item) => item.activityId}
       renderItem={({ item }) => (

@@ -873,6 +873,8 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 ### Data fetching
 
 1. **RSC → Drizzle directly.** `dashboard`, `activities`, `activities/[id]`, `onboarding` call `getActivitiesByUser` / `getActivityDetails` in-process. No HTTP hop. **Also no cache layer** — no `revalidate`, `unstable_cache`, or `cache()`. Every render is a fresh DB round-trip.
+   The dashboard also loads the weekly streak through an authenticated server action after the browser supplies its time zone. The query groups workouts by Monday–Sunday using start time (creation time if missing). Each active week counts once. Only a completed empty week breaks the streak.
+   Mobile uses authenticated `GET /api/activities/streak?timeZone=…` with the same query. The home feed header refreshes after feed invalidation, on foreground and at local midnight.
 2. **Client component → route handler `fetch`.** Uploads, feed pagination, onboarding, settings and route planning.
 
 > [!warning] There are **no** `loading.tsx`, `error.tsx`, `not-found.tsx`, or `template.tsx` anywhere
