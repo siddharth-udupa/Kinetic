@@ -945,7 +945,7 @@ Tailwind v4 is **CSS-first** — there is no `tailwind.config.js` anywhere. The 
 
 ## 15. `apps/mobile` — routes, recorder, storage
 
-Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `4.2.6`, MapLibre Native `11.3.6`.
+Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `5.0.0-rc.0`, MapLibre Native `11.3.6`.
 `main: "expo-router/entry"`. `typedRoutes: true` and `reactCompiler: true` are both enabled.
 
 > [!important] There is **no top-level `app/` directory**

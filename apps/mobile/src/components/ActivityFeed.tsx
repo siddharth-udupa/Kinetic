@@ -1,6 +1,5 @@
 import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type FlatListProps } from "react-native"
 import WeeklyStreakBar from "./WeeklyStreakBar"
-import TrackBend from "@/components/ui/shell/TrackBend"
 import ActivtyCard from "./ActivtyCard"
 import { Ionicons } from "@expo/vector-icons"
 import type { ActivityCardType } from "@repo/types"
