@@ -35,3 +35,17 @@ export async function deletePlan(userId: string, id: string, revision: number) {
     .returning({ id: plans.id })
   return row
 }
+
+// Keep PostgreSQL's microseconds in the cursor. A JS Date would round away
+// same-millisecond saves and skip routes at a page boundary.
+export function routeFeedRows(userId: string, limit: number, after?: { updated: string, id: string }) {
+  return db.select({
+    id: plans.id, name: plans.name, distance: plans.distance, duration: plans.duration,
+    revision: plans.revision,
+    updated: sql<string>`to_char(${plans.updatedAt}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`,
+    shapes: sql<string[]>`jsonb_path_query_array(${plans.snapshot}, '$.result.legs[*].shape')`,
+  }).from(plans).where(and(
+    eq(plans.userId, userId),
+    after && sql`(${plans.updatedAt}, ${plans.id}) < (${after.updated}::timestamp, ${after.id}::uuid)`,
+  )).orderBy(desc(plans.updatedAt), desc(plans.id)).limit(limit)
+}

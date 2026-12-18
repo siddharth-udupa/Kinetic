@@ -357,14 +357,20 @@ export default function MapClient({
   )
 
   const cameraBounds = useMemo<[[number, number], [number, number]] | null>(() => {
-    const points = decodedRoutes.flatMap((route) => route.points)
-    if (points.length < 2) return null
-    const lngs = points.map((p) => p.lng)
-    const lats = points.map((p) => p.lat)
-    const minLng = Math.min(...lngs)
-    const maxLng = Math.max(...lngs)
-    const minLat = Math.min(...lats)
-    const maxLat = Math.max(...lats)
+    if (!decodedRoutes.length) return null
+    // Avoid four temporary arrays and spreading long tracks into Math.min/max.
+    let minLng = Infinity
+    let maxLng = -Infinity
+    let minLat = Infinity
+    let maxLat = -Infinity
+    for (const route of decodedRoutes) {
+      for (const { lat, lng } of route.points) {
+        minLng = Math.min(minLng, lng)
+        maxLng = Math.max(maxLng, lng)
+        minLat = Math.min(minLat, lat)
+        maxLat = Math.max(maxLat, lat)
+      }
+    }
     return [
       [minLng, minLat],
       [maxLng, maxLat],
@@ -433,6 +439,12 @@ export default function MapClient({
       style: initialStyle,
       center: defaultCenter,
       zoom: defaultZoom,
+      // Static cards can start on the final bounds and avoid fetching a second
+      // set of tiles for the default city zoom before the style loads.
+      ...(staticMap && cameraBounds ? {
+        bounds: cameraBounds,
+        fitBoundsOptions: { padding: 40, maxZoom: Math.min(16, maxZoom) },
+      } : {}),
       // Without these the camera reaches MapLibre's z22 default and keeps
       // overzooming past the last tile the provider can serve.
       minZoom,
@@ -450,7 +462,7 @@ export default function MapClient({
     map.on('style.load', handleStyleLoad)
 
     appliedProviderRef.current = currentProviderId
-    fittedRoutesRef.current = null
+    fittedRoutesRef.current = staticMap && cameraBounds ? routesKey : null
     setMapInstance(map)
     onMap?.(map)
 

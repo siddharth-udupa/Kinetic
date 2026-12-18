@@ -1426,6 +1426,15 @@ inlines them.
 | 6 | `packages/gpx/src/{parser,verify,haversine,simplify,polyline,stats,streams}.ts` | The math |
 | 7 | `packages/db/src/queries/activities.ts` | `CreateActivity` — the transaction |
 
+### "How does the route library load?"
+
+`/maps/routes` renders six summaries at a time. The server page and authenticated
+`GET /api/routes/feed` share `apps/web/lib/route-feed.ts`. The cursor uses the
+exact PostgreSQL update time and route ID, scoped to the signed-in owner.
+Only the preview copy of the joined legs is simplified. The editor keeps the
+original snapshot. `RouteFeed.tsx` fetches near the end of the list and mounts
+static maps only for cards that stay visible for 200 ms.
+
 ### "How does the map work?"
 
 | Concern | File |

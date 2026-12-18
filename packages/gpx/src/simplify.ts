@@ -34,10 +34,10 @@ function perpendicularDistance(
  * Iterative (explicit stack) rather than recursive: a GPX with tens of
  * thousands of almost-collinear points used to overflow the call stack.
  */
-export function douglasPeucker(
-  points: RawTrackpoint[],
+export function douglasPeucker<T extends Pick<RawTrackpoint, "lat" | "lng">>(
+  points: T[],
   epsilon: number = 0.0001
-): RawTrackpoint[] {
+): T[] {
   if (points.length <= 2) return points
 
   const keep = new Uint8Array(points.length)
@@ -73,7 +73,7 @@ export function douglasPeucker(
     }
   }
 
-  const result: RawTrackpoint[] = []
+  const result: T[] = []
   for (let i = 0; i < points.length; i++) {
     if (keep[i]) result.push(points[i])
   }
