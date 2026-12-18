@@ -882,6 +882,7 @@ This flow is independent of the loop generator.
 
 `/api/routes` handles GET (list or id), POST (create at revision zero or update)
 and DELETE. New or edited geometry is routed again on save and requires review if the preview changed.
+The shared route rules in `packages/validation/src/route-edit.ts` handle endpoint joins, splits and time estimates.
 The Ride/Run selection is stored separately from the routing profile. Activity-only
 changes reuse the verified geometry. The next waypoint edit applies the new profile.
 `packages/db/src/queries/plans.ts` scopes reads and writes to the session owner
@@ -1431,7 +1432,7 @@ inlines them.
 ### "How does the route library load?"
 
 `/maps/routes` renders six summaries at a time. The server page and authenticated
-`GET /api/routes/feed` share `apps/web/lib/route-feed.ts`. The cursor uses the
+`GET /api/routes/feed` share `apps/web/lib/route-feed.ts`. Omit the cursor for the first batch. The cursor uses the
 exact PostgreSQL update time and route ID, scoped to the signed-in owner.
 Only the preview copy of the joined legs is simplified. The editor keeps the
 original snapshot. `RouteFeed.tsx` fetches near the end of the list and mounts

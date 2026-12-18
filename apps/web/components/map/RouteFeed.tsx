@@ -4,7 +4,7 @@ import { distanceUnitLabel, metersToDistance } from "@repo/units"
 import { ChevronRight, Route } from "lucide-react"
 import Link from "next/link"
 import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react"
-import type { RouteBatch } from "@/lib/route-feed"
+import type { RouteBatch } from "@repo/validation"
 import DeleteRoute from "./editor/DeleteRoute"
 
 const PreviewMap = lazy(() => import("./Map"))

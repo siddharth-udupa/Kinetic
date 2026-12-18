@@ -1,9 +1,8 @@
 import { useEffect, useEffectEvent, useState } from "react"
 import { createPortal } from "react-dom"
 import { WaypointBadge } from "./WaypointBadge"
-import { snapRadius } from "./endpoints"
 import { Marker, type Map as MapLibre, type MapMouseEvent } from "maplibre-gl"
-import type { Waypoint } from "@repo/validation"
+import { snapRadius, type Waypoint } from "@repo/validation"
 
 type Props = {
   map: MapLibre

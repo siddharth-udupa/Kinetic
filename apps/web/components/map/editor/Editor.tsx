@@ -2,16 +2,17 @@
 
 import { decodePolyline } from "@repo/gpx"
 import { distanceUnitLabel, metersToDistance } from "@repo/units"
-import { type PathDraft, type PathResult, type Waypoint, WaypointSchema } from "@repo/validation"
+import {
+  activityFor, estimatedSeconds, forActivity, movePoint, snapRadius, WaypointSchema,
+  type PathDraft, type PathResult, type RouteActivity, type Waypoint,
+} from "@repo/validation"
 import { ArrowDown, ArrowLeft, ArrowUp, Bike, ChevronDown, ChevronUp, Footprints, Maximize, MousePointer2, Pencil, Redo2, RotateCcw, Trash2, Undo2 } from "lucide-react"
 import type { Map as MapLibre } from "maplibre-gl"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { activityFor, estimatedSeconds, forActivity, type RouteActivity } from "@/lib/route-activity"
 import MapView from "../Map"
-import { movePoint, snapRadius } from "./endpoints"
 import { WaypointBadge } from "./WaypointBadge"
 import { usePreview } from "./usePreview"
 
@@ -147,7 +148,7 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
     const anchor = pins[closed || index !== 0 ? 0 : pins.length - 1]
     const overlaps = map ? map.project(target).dist(map.project(anchor)) <= snapRadius
       : target.lat === anchor.lat && target.lng === anchor.lng
-    const next = movePoint(draft, index, target, overlaps)
+    const next = movePoint(draft, index, target, overlaps, () => crypto.randomUUID())
     if (next !== draft) edit(next)
     else resetSelection()
   }

@@ -83,3 +83,15 @@ export const PlanSchema = z.object({
   draft: PathSchema,
   result: PathResultSchema,
 })
+
+export type RouteBatch = {
+  routes: {
+    id: string
+    name: string
+    distance: number
+    duration: number
+    revision: number
+    line: string | null
+  }[]
+  next: { updated: string, id: string } | null
+}

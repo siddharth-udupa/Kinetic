@@ -1,3 +1,4 @@
+import type { RouteBatch } from "@repo/validation"
 import { routeFeedRows } from "@repo/db"
 import { decodePolyline, douglasPeucker, encodePolyline } from "@repo/gpx"
 
@@ -18,7 +19,7 @@ function previewLine(shapes: string[]) {
   return encodePolyline(collapsed ? points : simplified)
 }
 
-export async function routeFeed(userId: string, after?: { updated: string, id: string }) {
+export async function routeFeed(userId: string, after?: NonNullable<RouteBatch["next"]>): Promise<RouteBatch> {
   const rows = await routeFeedRows(userId, batchSize + 1, after)
   const last = rows[batchSize - 1]
   return {
@@ -28,5 +29,3 @@ export async function routeFeed(userId: string, after?: { updated: string, id: s
     next: rows.length > batchSize ? { updated: last.updated, id: last.id } : null,
   }
 }
-
-export type RouteBatch = Awaited<ReturnType<typeof routeFeed>>
