@@ -6,8 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { signIn, signUp } from "@/lib/auth-client"
 import { getAuthDestination } from "@/lib/auth-destination"
 import { ICONS, type IconName } from "@/components/onboarding/icons"
-import { Banner, IconBadge, PrimaryButton, Segmented } from "@/components/onboarding/primitives"
-import { useTheme } from "@/hooks/useTheme"
+import { Banner, PrimaryButton, Segmented } from "@/components/onboarding/primitives"
+import TrackBend from "@/components/TrackBend"
 
 type Mode = "signin" | "signup"
 
@@ -17,7 +17,6 @@ const MIN_PASSWORD_LENGTH = 8
 const COPY: Record<
   Mode,
   {
-    eyebrow: string
     title: string
     subtitle: string
     google: string
@@ -27,18 +26,16 @@ const COPY: Record<
   }
 > = {
   signin: {
-    eyebrow: "Welcome back",
-    title: "Sign in to your account",
-    subtitle: "Your activities, routes and segments are exactly where you left them.",
+    title: "Welcome back",
+    subtitle: "Sign in to see your training history and plan your next loop.",
     google: "Continue with Google",
     divider: "or continue with email",
     cta: "Sign in",
     trust: "Your session stays on this device until you sign out.",
   },
   signup: {
-    eyebrow: "Join the club",
     title: "Create your account",
-    subtitle: "A couple of quick questions after this and you'll be logging activities.",
+    subtitle: "Choose your units and set up your profile after signing up.",
     google: "Sign up with Google",
     divider: "or sign up with email",
     cta: "Create account",
@@ -117,7 +114,7 @@ export default function AuthScreen() {
   const searchParams = useSearchParams()
   const destination = getAuthDestination(searchParams.get("callbackUrl"))
   const onboardingUrl = `/onboarding?${new URLSearchParams({ callbackUrl: destination })}`
-  const { vars } = useTheme()
+
 
   const [mode, setMode] = useState<Mode>("signin")
   const [name, setName] = useState("")
@@ -128,7 +125,7 @@ export default function AuthScreen() {
   /** Which request is in flight, so the two buttons disable independently. */
   const [pending, setPending] = useState<"form" | "google" | null>(null)
 
-  // The action sits in the pinned footer, outside the form, so it cannot be a
+  // The action sits in the footer, outside the form, so it cannot be a
   // submit button. `requestSubmit` keeps Enter and the button on one path.
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -198,33 +195,22 @@ export default function AuthScreen() {
   const LockIcon = ICONS["lock-closed-outline"]
 
   return (
-    <div
-      className="flex flex-col bg-page"
-      style={{
-        ...vars,
-        // Claims the viewport below the shell header so the action stays pinned.
-        height: "calc(100dvh - var(--shell-header-h))",
-      }}
-    >
-      <div className="ob-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-2">
+    <main className="mx-auto grid w-full max-w-7xl flex-1 items-center gap-10 px-5 py-8 font-(family-name:--font-geist-sans) lg:grid-cols-2 lg:px-10">
+      <div className="relative hidden self-stretch overflow-hidden rounded-3xl lg:block">
+        <TrackBend />
+      </div>
+      <div className="mx-auto w-full max-w-md">
         <form
           ref={formRef}
           onSubmit={handleSubmit}
           noValidate
-          className="mx-auto my-auto flex w-full max-w-md flex-col items-center py-6"
+          className="w-full"
         >
-          {/* Keyed on the tab so the new mode replays the fade, instead of the
-              previous heading being patched under a still-visible title. */}
-          <div key={mode} className="ob-slide-in flex w-full flex-col items-center">
-            <IconBadge icon="flash-outline" size={56} />
-
-            <p className="mt-6 text-xs font-semibold tracking-widest text-accent-text uppercase">
-              {copy.eyebrow}
-            </p>
-            <h1 className="mt-2.5 text-[28px] leading-9 font-bold text-balance text-center text-ink">
+          <div>
+            <h1 className="text-4xl font-bold tracking-[-0.055em] text-ink sm:text-5xl">
               {copy.title}
             </h1>
-            <p className="mt-3 max-w-sm text-[15px] leading-6 text-pretty text-center text-ink-secondary">
+            <p className="mt-3 max-w-sm text-[15px] leading-6 text-pretty text-ink-secondary">
               {copy.subtitle}
             </p>
           </div>
@@ -336,11 +322,7 @@ export default function AuthScreen() {
             ) : null}
           </div>
         </form>
-      </div>
-
-      {/* Pinned action, in the same place on every mode. */}
-      <div className="shrink-0 px-6 pt-1 pb-1">
-        <div className="mx-auto w-full max-w-md">
+        <div className="mt-5">
           <PrimaryButton
             label={copy.cta}
             icon="arrow-forward"
@@ -355,6 +337,6 @@ export default function AuthScreen() {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

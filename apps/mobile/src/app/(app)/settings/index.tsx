@@ -6,7 +6,6 @@ import { useSettings } from "@/components/ui/settings/SettingsProvider"
 import {
   SettingsDivider,
   SettingsGroup,
-  SettingsLabel,
   SettingsMenuRow,
   SettingsShell,
 } from "@/components/ui/settings/SettingsUI"
@@ -19,7 +18,7 @@ export default function SettingsScreen() {
   const { colors } = useTheme()
 
   return (
-    <SettingsShell title="Settings" subtitle="Manage your profile and how the app looks and measures.">
+    <SettingsShell title="Settings">
       {error ? (
         <Text className="mb-4 text-[13px]" style={{ color: colors.danger }}>
           {error}
@@ -27,7 +26,6 @@ export default function SettingsScreen() {
       ) : null}
 
       <View className="mb-6">
-        <SettingsLabel>Preferences</SettingsLabel>
         <SettingsGroup>
           <SettingsMenuRow
             icon="person-outline"

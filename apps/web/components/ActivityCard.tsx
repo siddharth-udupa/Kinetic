@@ -162,8 +162,8 @@ export default function ActivityCard({
 		router.push(`/activities/${activities.activityId}`);
 
 	return (
-		<article className="mx-auto my-4 w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-2xl border border-line/80 bg-surface text-ink shadow-card transition-colors duration-200 sm:my-5 sm:w-[calc(100%-2.5rem)]">
-			<div className="p-4 sm:p-5">
+		<article className="mb-6 w-full overflow-hidden rounded-2xl border border-line bg-surface text-ink">
+			<div className="p-4 sm:p-7">
 				<header className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
 					<button
 						type="button"
@@ -212,7 +212,7 @@ export default function ActivityCard({
 				</header>
 
 				<div className="mt-4">
-					<p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-accent-text">
+					<p className="text-sm font-semibold text-accent-text">
 						{sport.label}
 					</p>
 					<button
@@ -220,7 +220,7 @@ export default function ActivityCard({
 						onClick={clickHandler}
 						className="group/title mt-1 block w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
 					>
-						<h2 className="text-[19px] font-extrabold leading-[1.2] tracking-[-0.03em] text-ink transition-colors group-hover/title:text-accent-text sm:text-[22px]">
+						<h2 className="text-[19px] font-extrabold leading-[1.2] tracking-[-0.03em] text-ink transition-colors group-hover/title:text-accent-text sm:text-[28px]">
 							{activities.title || "Untitled activity"}
 						</h2>
 					</button>
@@ -231,7 +231,7 @@ export default function ActivityCard({
 					) : null}
 				</div>
 
-				<div className="mt-4 grid grid-cols-3 divide-x divide-line-strong rounded-xl bg-surface-muted-hover px-2 py-3 ring-1 ring-inset ring-line-muted sm:px-2.5 sm:py-3.5">
+				<div className="mt-4 grid grid-cols-3 divide-x divide-line-strong py-3 sm:px-2.5 sm:py-3.5">
 					{stats.map(({ label, value, icon: StatIcon }) => (
 						<div
 							key={label}
@@ -242,7 +242,7 @@ export default function ActivityCard({
 									className="hidden size-3.5 shrink-0 sm:block"
 									aria-hidden="true"
 								/>
-								<span className="truncate text-[9px] font-bold uppercase tracking-[0.08em] sm:text-[10px]">
+								<span className="truncate text-xs font-medium">
 									{label}
 								</span>
 							</div>
@@ -265,7 +265,7 @@ export default function ActivityCard({
 				<Link
 					ref={mapContainerRef}
 					href={`/activities/${activities.activityId}`}
-					className="relative mx-3 mb-3 block h-56 w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-line bg-surface-muted sm:mx-5 sm:mb-5 sm:h-64 sm:w-[calc(100%-2.5rem)]"
+					className="relative mx-3 mb-3 block h-56 w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-line bg-surface-muted sm:mx-5 sm:mb-5 sm:h-64"
 					aria-label="Open activity map"
 				>
 					{isVisible ? (

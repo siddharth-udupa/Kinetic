@@ -29,14 +29,14 @@ function MetricCell({ value, label }: MetricCellProps) {
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.68}
-        className="text-ink text-[25px] font-black tracking-tight"
+        className="text-ink text-[29px] font-black tracking-tight"
         style={{ fontVariant: ["tabular-nums"] }}
       >
         {value}
       </Text>
       <Text
         numberOfLines={1}
-        className="mt-1 text-[10px] font-bold uppercase tracking-[0.8px] text-ink-muted"
+        className="mt-1 text-xs font-semibold text-ink-muted"
       >
         {label}
       </Text>
@@ -94,11 +94,11 @@ export default function LiveMetricsCard({
             ? "Location problem. Tap to grant access"
             : undefined
       }
-      className="mx-4 mb-3 active:opacity-90"
+      className="mx-3 mb-2 active:opacity-90"
     >
       <View
         ref={cardRef}
-        className="overflow-hidden rounded-3xl border border-line bg-surface shadow-card"
+        className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card"
       >
         <GpsHeaderBanner
           status={status}
@@ -109,14 +109,14 @@ export default function LiveMetricsCard({
 
         <View className="h-px bg-line-muted" />
 
-        <View className="flex-row items-center px-2 py-3.5">
+        <View className="flex-row items-center px-2 py-4">
           <MetricCell value={timeValue} label="Time" />
 
-          <View className="h-9 w-px bg-line-muted" />
+          <View className="h-10 w-px bg-line" />
 
           <MetricCell value={secondaryValue} label={secondaryLabel} />
 
-          <View className="h-9 w-px bg-line-muted" />
+          <View className="h-10 w-px bg-line" />
 
           <MetricCell value={distanceValue} label={`Distance (${distanceUnit})`} />
         </View>

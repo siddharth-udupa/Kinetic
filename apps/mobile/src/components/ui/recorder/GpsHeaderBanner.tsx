@@ -68,7 +68,7 @@ export default function GpsHeaderBanner({
         <Ionicons name={iconName} size={14} color={iconColor} />
         <Text
           numberOfLines={1}
-          className={`flex-1 text-[10px] font-bold uppercase tracking-[1.1px] ${textColor}`}
+          className={`flex-1 text-xs font-bold ${textColor}`}
         >
           {statusText}
         </Text>
@@ -76,7 +76,7 @@ export default function GpsHeaderBanner({
 
       {canExpand ? (
         <View className="ml-2 flex-row items-center gap-1">
-          <Text className={`text-[10px] font-semibold ${textColor}`}>Tap to expand</Text>
+          <Text className={`text-xs font-semibold ${textColor}`}>Tap to expand</Text>
           <Ionicons name="chevron-up" size={14} color={iconColor} />
         </View>
       ) : null}

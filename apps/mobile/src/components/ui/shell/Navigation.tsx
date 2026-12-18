@@ -21,7 +21,7 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
       </View>
 
       {compact ? null : (
-        <Text className="text-[17px] font-bold" style={{ color: colors.ink }}>
+        <Text className="text-[21px] font-black tracking-tight" style={{ color: colors.ink }}>
           {APP_NAME}
         </Text>
       )}
@@ -95,12 +95,9 @@ export function TopBar({ onPressNotifications, trailing }: TopBarProps) {
 
         <View className="flex-row items-center gap-2">
           {trailing}
-          <HeaderIconButton
-            icon="notifications-outline"
-            label="Notifications"
-            onPress={onPressNotifications}
-            badge
-          />
+          {onPressNotifications && (
+            <HeaderIconButton icon="notifications-outline" label="Notifications" onPress={onPressNotifications} />
+          )}
         </View>
       </View>
     </View>
@@ -183,7 +180,7 @@ export function TabBar({ activeTab, onSelect, onRecord }: TabBarProps) {
             </View>
 
             <Text
-              className="mt-1 text-[10px] font-semibold"
+              className="mt-1 text-xs font-semibold"
               style={{ color: isActive ? colors.accentText : colors.inkMuted }}
             >
               {tab.label}
@@ -217,7 +214,7 @@ function RecordButton({ label, onPress }: { label: string; onPress: () => void }
         <Ionicons name="reload-circle" size={26} color={colors.onAccent} />
       </View>
 
-      <Text className="mt-1 text-[10px] font-semibold" style={{ color: colors.inkMuted }}>
+      <Text className="mt-1 text-xs font-semibold" style={{ color: colors.inkMuted }}>
         {label}
       </Text>
     </Pressable>

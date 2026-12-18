@@ -32,7 +32,7 @@ export const NAV_GROUPS: NavGroup[] = [
     children: [
       {
         label: "My activities",
-        href: "/dashboard",
+        href: "/activities",
         detail: "Everything you have logged",
         icon: Activity,
       },

@@ -866,13 +866,15 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/onboarding` | `app/onboarding/page.tsx` | **Server RSC** | Reads preferences in Drizzle. The client saves through API handlers. |
 | `/maps` | `app/maps/page.tsx` | Server | none — full-bleed map |
 | `/upload` | `app/upload/page.tsx` | Client | one screen, two tabs in state: `POST /api/activities` from either |
-| `/activities` | `app/activities/page.tsx` | Server | Placeholder. The Navbar links My activities to `/dashboard`. |
+| `/activities` | `app/activities/page.tsx` | Server | Owner-only activity log with a featured latest entry and paginated route previews. |
 | `/activities/[id]` | `app/activities/[id]/page.tsx` | **Server RSC** | ⭐ direct DB |
-| `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | `"Comming soon"` ×3 |
+| `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | Redirect to the consolidated activity detail page. |
 
 ### Data fetching
 
-1. **RSC → Drizzle directly.** `dashboard`, `activities/[id]`, `onboarding` call `getActivitiesByUser` / `getActivityDetails` in-process. No HTTP hop. **Also no cache layer** — no `revalidate`, `unstable_cache`, or `cache()`. Every render is a fresh DB round-trip.
+1. **RSC → Drizzle directly.** `dashboard`, `activities`, `activities/[id]`, `onboarding` call `getActivitiesByUser` / `getActivityDetails` in-process. No HTTP hop. **Also no cache layer** — no `revalidate`, `unstable_cache`, or `cache()`. Every render is a fresh DB round-trip.
+   The dashboard also loads the weekly streak through an authenticated server action after the browser supplies its time zone. The query groups workouts by Monday–Sunday using start time (creation time if missing). Each active week counts once. Only a completed empty week breaks the streak.
+   Mobile uses authenticated `GET /api/activities/streak?timeZone=…` with the same query. The home feed header refreshes after feed invalidation, on foreground and at local midnight.
 2. **Client component → route handler `fetch`.** Uploads, feed pagination, onboarding, settings and route planning.
 
 > [!warning] There are **no** `loading.tsx`, `error.tsx`, `not-found.tsx`, or `template.tsx` anywhere
@@ -943,7 +945,7 @@ Tailwind v4 is **CSS-first** — there is no `tailwind.config.js` anywhere. The 
 
 ## 15. `apps/mobile` — routes, recorder, storage
 
-Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `4.2.6`, MapLibre Native `11.3.6`.
+Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `5.0.0-rc.0`, MapLibre Native `11.3.6`.
 `main: "expo-router/entry"`. `typedRoutes: true` and `reactCompiler: true` are both enabled.
 
 > [!important] There is **no top-level `app/` directory**

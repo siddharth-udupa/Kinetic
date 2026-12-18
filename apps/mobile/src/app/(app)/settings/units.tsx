@@ -16,7 +16,7 @@ export default function UnitsSettingsScreen() {
   const { prefs, updatePref, error, saving } = useSettings()
 
   return (
-    <SettingsShell title="Units" subtitle="How distance, elevation and pace are shown across the app.">
+    <SettingsShell title="Units" subtitle="Choose how your workouts are measured.">
       {error ? (
         <Banner tone="danger" icon="alert-circle-outline">
           {error}
@@ -29,7 +29,7 @@ export default function UnitsSettingsScreen() {
         style={{ borderColor: colors.line, backgroundColor: colors.surface }}
       >
         <SettingRow<"distanceUnit">
-          label="System"
+          label="Distance"
           icon="speedometer-outline"
           value={prefs.distanceUnit}
           onChange={(value) => updatePref("distanceUnit", value)}

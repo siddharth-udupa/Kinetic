@@ -1,13 +1,13 @@
 import { useState, Suspense, lazy } from "react"
 import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { Image } from "expo-image"
 import { useSession, signOut } from "@/lib/auth-client"
 import { Redirect, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
 import ActivityFeed from "@/components/ActivityFeed"
 import { useActivities } from "@/hooks/useActivities"
 import { useTheme } from "@/hooks/useTheme"
-import { TabBar, TopBar, type TabKey } from "@/components/ui/shell/Navigation"
+import { HeaderIconButton, TabBar, TopBar, type TabKey } from "@/components/ui/shell/Navigation"
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 
 // The map bundle is large and only the maps tab needs it.
@@ -16,7 +16,6 @@ const LazyMapScreen = lazy(() => import("@/components/MapScreen"))
 export default function DashboardScreen() {
   const { data: session } = useSession()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   const { colors } = useTheme()
   const [activeTab, setActiveTab] = useState<TabKey>("home")
 
@@ -26,15 +25,14 @@ export default function DashboardScreen() {
     return <Redirect href="/(auth)/auth" />
   }
 
-  // Bottom bar height: pt-2 (8) + plate (32) + label (13 + 4 margin) + bottom inset
-  const bottomBarHeight = 57 + Math.max(insets.bottom, 10)
-
   return (
     <View className="flex-1" style={{ backgroundColor: colors.page }}>
       {/* Follows the resolved theme: a pinned `dark-content` puts dark glyphs on a dark bar. */}
       <ThemeStatusBar />
 
-      <TopBar />
+      <TopBar trailing={
+        <HeaderIconButton icon="add-outline" label="Log activity manually" onPress={() => router.push("/(app)/upload/manual")} />
+      } />
 
       {/* DYNAMIC TAB CONTENT */}
       {activeTab === "home" && (
@@ -48,7 +46,7 @@ export default function DashboardScreen() {
           loadingMore={loadingMore}
           onLoadMore={loadMore}
           error={error}
-          contentContainerStyle={{ paddingBottom: bottomBarHeight + 16 }}
+          contentContainerStyle={{ paddingBottom: 32 }}
         />
       )}
 
@@ -103,18 +101,22 @@ function AccountTab({ user }: { user: { name?: string | null; email?: string | n
     <ScrollView className="flex-1">
       <View className="px-4 pt-6 pb-10">
         <View
-          className="flex-row items-center gap-4 rounded-2xl border p-5"
+          className="items-center gap-4 py-7"
           style={{ backgroundColor: colors.surface, borderColor: colors.line }}
         >
           <View
-            className="size-14 items-center justify-center rounded-full"
+            className="size-20 items-center justify-center rounded-full"
             style={{ backgroundColor: colors.accentSoft }}
           >
-            <Ionicons name="person" size={26} color={colors.accent} />
+            {user.image ? (
+              <Image source={user.image} style={{ width: 80, height: 80, borderRadius: 40 }} />
+            ) : (
+              <Text className="text-3xl font-black text-accent-text">{user.name?.[0]?.toUpperCase() || "A"}</Text>
+            )}
           </View>
 
-          <View className="flex-1">
-            <Text className="text-[17px] font-bold" style={{ color: colors.ink }}>
+          <View className="items-center">
+            <Text className="text-[26px] font-black tracking-tight" style={{ color: colors.ink }}>
               {user.name || "Athlete"}
             </Text>
             <Text className="mt-1 text-[13px]" style={{ color: colors.inkMuted }}>
@@ -127,7 +129,7 @@ function AccountTab({ user }: { user: { name?: string | null; email?: string | n
           onPress={() => router.push("/(app)/settings")}
           accessibilityRole="button"
           accessibilityLabel="Settings"
-          className="mt-5 flex-row items-center gap-3 rounded-2xl border px-4 py-3.5 active:opacity-70"
+          className="my-4 flex-row items-center gap-3 rounded-2xl border px-4 py-3.5 active:opacity-70"
           style={{ backgroundColor: colors.surface, borderColor: colors.line }}
         >
           <Ionicons name="settings-outline" size={19} color={colors.accent} />
@@ -136,13 +138,6 @@ function AccountTab({ user }: { user: { name?: string | null; email?: string | n
           </Text>
           <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
         </Pressable>
-
-        <Text
-          className="mt-7 mb-2.5 text-[11px] font-semibold uppercase"
-          style={{ color: colors.inkMuted, letterSpacing: 1.4 }}
-        >
-          Session
-        </Text>
 
         <View
           className="overflow-hidden rounded-2xl border"
@@ -178,14 +173,14 @@ function PlaceholderTab({ tab }: { tab: TabKey }) {
         className="mb-4 size-16 items-center justify-center rounded-2xl"
         style={{ backgroundColor: colors.accentSoft }}
       >
-        <Ionicons name="construct-outline" size={28} color={colors.accent} />
+        <Ionicons name="people-outline" size={28} color={colors.accent} />
       </View>
 
       <Text className="text-[17px] font-bold" style={{ color: colors.ink }}>
         {label}
       </Text>
       <Text className="mt-1.5 text-[14px] text-center" style={{ color: colors.inkMuted }}>
-        This view is still being built.
+        Group activities aren’t available yet.
       </Text>
     </View>
   )

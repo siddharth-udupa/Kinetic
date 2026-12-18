@@ -80,7 +80,7 @@ export default function AccountSettingsScreen() {
   return (
     <SettingsShell title="Account" subtitle="Your profile and session on this device.">
       <View
-        className="mb-6 flex-row items-center gap-4 rounded-2xl border p-5"
+        className="mb-6 flex-row items-center gap-4 rounded-2xl p-5"
         style={{ backgroundColor: colors.surface, borderColor: colors.line }}
       >
         <View
@@ -90,7 +90,7 @@ export default function AccountSettingsScreen() {
           <Ionicons name="person" size={26} color={colors.accent} />
         </View>
         <View className="min-w-0 flex-1">
-          <Text className="text-[17px] font-bold" style={{ color: colors.ink }}>
+          <Text className="text-xl font-extrabold tracking-tight" style={{ color: colors.ink }}>
             {session?.user.name || "Athlete"}
           </Text>
           <Text className="mt-1 text-[13px]" numberOfLines={1} style={{ color: colors.inkMuted }}>
@@ -102,7 +102,7 @@ export default function AccountSettingsScreen() {
       <View className="mb-6">
         <SettingsLabel>Username</SettingsLabel>
         <View
-          className="mb-3 h-12 flex-row items-center rounded-xl border px-3.5"
+          className="mb-3 h-14 flex-row items-center rounded-xl border px-3.5"
           style={{ backgroundColor: colors.surface, borderColor: validation || error ? colors.danger : colors.line }}
         >
           <Text className="mr-1 text-[15px]" style={{ color: colors.inkMuted }}>

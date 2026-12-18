@@ -221,7 +221,7 @@ export default function FullScreenMetrics({
                       {paceUnit}
                     </Text>
                   </View>
-                  <Text className="mt-3 text-[11px] font-bold uppercase tracking-[1.8px] text-ink-muted">
+                  <Text className="mt-3 text-xs font-semibold text-ink-muted">
                     Avg pace
                   </Text>
                 </View>
@@ -242,7 +242,7 @@ export default function FullScreenMetrics({
                         {distanceUnit}
                       </Text>
                     </View>
-                    <Text className="mt-2 text-[10px] font-bold uppercase tracking-[1.6px] text-ink-muted">
+                    <Text className="mt-2 text-xs font-semibold text-ink-muted">
                       Distance
                     </Text>
                   </View>
@@ -264,7 +264,7 @@ export default function FullScreenMetrics({
                         {elevationUnit}
                       </Text>
                     </View>
-                    <Text className="mt-2 text-[10px] font-bold uppercase tracking-[1.6px] text-ink-muted">
+                    <Text className="mt-2 text-xs font-semibold text-ink-muted">
                       Elevation
                     </Text>
                   </View>

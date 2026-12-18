@@ -22,7 +22,6 @@ import {
   ActivityNotFound,
   ActivityHeaderOverlay,
   ActivityAthleteHeader,
-  ActivitySocialBar,
   ActivityTabNavigation,
   ActivityOverviewTab,
   ActivityTabViews,
@@ -242,7 +241,7 @@ export default function ActivityDetailScreen() {
           },
           animatedSheetStyle,
         ]}
-        className="bg-activity-page border-t border-activity-line rounded-t-[32px] shadow-2xl z-30 overflow-hidden"
+        className="bg-activity-page border-t border-activity-line rounded-t-3xl shadow-card z-30 overflow-hidden"
       >
         <GestureDetector gesture={handlePanGesture}>
           <View
@@ -258,7 +257,7 @@ export default function ActivityDetailScreen() {
           bounces={false}
           overScrollMode="never"
           stickyHeaderHiddenOnScroll={false}
-          stickyHeaderIndices={[2]}
+          stickyHeaderIndices={[1]}
           className="flex-1 bg-activity-page"
           contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         >
@@ -275,8 +274,6 @@ export default function ActivityDetailScreen() {
               endTime={data.endTime}
             />
           </View>
-
-          <ActivitySocialBar />
 
           <View className="z-10 bg-activity-page">
             <ActivityTabNavigation activeTab={activeTab} onSelectTab={setActiveTab} />

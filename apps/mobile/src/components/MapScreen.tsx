@@ -199,14 +199,14 @@ export default function MapScreen({ encodedPolyline }: MapScreenProps) {
                 onPress={() => setIsRoutePlannerOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Plan a loop"
-                className="flex-row items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-md active:opacity-80"
+                className="flex-row items-center gap-2 rounded-full bg-ink px-5 py-3.5 shadow-md active:opacity-80"
               >
                 <Ionicons
                   name="git-network-outline"
-                  size={16}
-                  color={colors.accentText}
+                  size={19}
+                  color={colors.inkInverse}
                 />
-                <Text className="text-[12px] font-semibold text-ink">
+                <Text className="text-sm font-bold text-ink-inverse">
                   Plan a loop
                 </Text>
               </Pressable>
@@ -219,7 +219,7 @@ export default function MapScreen({ encodedPolyline }: MapScreenProps) {
               onPress={() => startPicking(false)}
               accessibilityRole="button"
               accessibilityLabel="Set your start location on the map"
-              className="size-10 items-center justify-center rounded-xl border border-line bg-surface shadow-md active:opacity-80"
+              className="size-12 items-center justify-center rounded-full border border-line bg-surface shadow-md active:opacity-80"
             >
               <Ionicons
                 name="locate-outline"

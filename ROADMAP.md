@@ -299,7 +299,7 @@ Then:
 - [ ] Best pace
 - [ ] Longest activity
 - [ ] Highest elevation
-- [ ] Training streaks
+- [x] Training streaks (weekly, web and mobile dashboards)
 - [ ] Yearly summary
 
 ### Important

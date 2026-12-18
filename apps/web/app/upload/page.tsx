@@ -40,15 +40,12 @@ function UploadScreen() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row gap-8 items-start">
-      <div
-        className="w-full md:w-56 shrink-0"
-        /* Clears the sticky header plus a gap, via the shared variable. */
-        style={{ position: "sticky", top: "calc(var(--shell-header-h) + 1rem)" }}
-      >
+    <main className="mx-auto w-full max-w-4xl px-4 font-(family-name:--font-geist-sans) text-ink sm:px-8">
+      <header className="mb-7 flex flex-wrap items-center justify-between gap-5">
+        <h1 className="text-4xl font-bold tracking-[-0.055em] sm:text-5xl">Log activity</h1>
         <UploadNav mode={mode} onSelect={setMode} />
-      </div>
-      <main className="flex-1 w-full min-w-0 rounded-2xl border border-line bg-surface p-6 md:p-8">
+      </header>
+      <section className="rounded-2xl border border-line bg-surface p-4 sm:p-8">
         {/* Both forms stay mounted, hidden rather than unmounted, so a draft
             survives a switch between the two. */}
         <div hidden={mode !== "manual"}>
@@ -57,7 +54,7 @@ function UploadScreen() {
         <div hidden={mode !== "file"}>
           <GpxFileForm />
         </div>
-      </main>
-    </div>
+      </section>
+    </main>
   )
 }

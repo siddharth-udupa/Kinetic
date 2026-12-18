@@ -131,7 +131,7 @@ export default function GpxFileForm() {
 
   return (
     <div className="w-full max-w-4xl">
-      <h1 className="text-4xl font-bold text-ink mb-6">GPX File Upload</h1>
+      <p className="mb-6 text-sm text-ink-secondary">Choose a GPX file from your watch or tracking app.</p>
 
       {feedback && (
         <div
@@ -154,7 +154,7 @@ export default function GpxFileForm() {
 
         <div className="pb-6 border-b border-line">
           <p className="text-xs font-medium text-ink mb-2">
-            GPX File <span className="text-danger-text">*</span>
+            GPX file <span className="text-danger-text">*</span>
           </p>
 
           <div
@@ -185,7 +185,7 @@ export default function GpxFileForm() {
                   <div className="flex items-center gap-3 bg-surface px-4 py-2 rounded-lg border border-line shadow-xs">
                     <FileUp className="w-5 h-5 text-accent" />
                     <div className="text-left">
-                      <p className="text-sm font-semibold text-ink">{file.name}</p>
+                      <p className="break-all text-sm font-semibold text-ink">{file.name}</p>
                       <p className="text-xs text-ink-muted">{formatFileSize(file.size)}</p>
                     </div>
                     <button

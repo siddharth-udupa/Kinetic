@@ -1,3 +1,4 @@
+import PageHeader from "@/components/ui/shell/PageHeader"
 import { type ComponentProps, useState, useEffect, useRef } from "react"
 import {
   View,
@@ -160,7 +161,7 @@ export default function SaveActivityScreen() {
     return (
       <View className="flex-1 bg-surface justify-center items-center">
         <ActivityIndicator size="large" color={colors.accent} />
-        <Text className="text-ink-disabled text-xs font-semibold mt-3">Loading recorded data...</Text>
+        <Text className="text-ink-secondary text-xs font-semibold mt-3">Loading recorded data...</Text>
       </View>
     )
   }
@@ -180,22 +181,7 @@ export default function SaveActivityScreen() {
     <View className="flex-1 bg-page">
       <ThemeStatusBar />
 
-      <View
-        style={{ paddingTop: Math.max(insets.top, 35) }}
-        className="bg-surface border-b border-line px-4 pb-3 justify-center items-center"
-      >
-        <TouchableOpacity
-          onPress={handleBack}
-          disabled={isSaving}
-          accessibilityRole="button"
-          accessibilityLabel="Back to recorder"
-          className="absolute left-4 bottom-3 h-9 w-9 items-center justify-center rounded-full bg-surface-muted"
-        >
-          <Ionicons name="chevron-back" size={20} color={colors.inkMuted} />
-        </TouchableOpacity>
-        <Text className="text-ink font-bold text-lg">Save Activity</Text>
-        <Text className="text-ink-muted text-[11px] font-medium">Review & publish</Text>
-      </View>
+      <PageHeader title="Review activity" onBack={handleBack} disabled={isSaving} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -204,11 +190,67 @@ export default function SaveActivityScreen() {
         className="flex-1"
       >
         <View className="pt-3">
-          <View className="bg-surface rounded-2xl mx-4 mb-3 p-4 border border-line-muted shadow-xs">
-            <Text className="text-xs font-bold text-ink-disabled uppercase tracking-widest mb-2">
+          <View className="mx-4 mb-3 rounded-2xl overflow-hidden bg-ink border border-line shadow-xs h-48 relative">
+            <MapView isStatic={true} livePoints={points} />
+            <View className="absolute bottom-2 left-2 bg-ink/80 px-2.5 py-1 rounded-md border border-line-strong/50 flex-row items-center">
+              <Ionicons name="location-sharp" size={12} color={colors.accent} />
+              <Text className="text-ink-inverse text-[11px] font-bold ml-1">
+                {points.length} GPS points
+              </Text>
+            </View>
+          </View>
+
+          <View className="px-5 py-3">
+            <Text className="text-base font-bold text-ink mb-3">
+              Overview
+            </Text>
+
+            <View className="flex-row items-center justify-around py-1">
+              <View className="items-center flex-1 border-r border-line-muted">
+                <Text className="text-2xl font-black text-ink" adjustsFontSizeToFit numberOfLines={1}>
+                  {formattedDistance}
+                </Text>
+                <Text className="text-[11px] font-semibold text-ink-secondary mt-0.5">
+                  Distance ({distanceUnitLabel(distanceUnit)})
+                </Text>
+              </View>
+
+              <View className="items-center flex-1 border-r border-line-muted">
+                <Text className="text-2xl font-black text-ink" adjustsFontSizeToFit numberOfLines={1}>
+                  {formattedTime}
+                </Text>
+                <Text className="text-[11px] font-semibold text-ink-secondary mt-0.5">
+                  Time
+                </Text>
+              </View>
+
+              <View className="items-center flex-1">
+                <Text className="text-2xl font-black text-ink" adjustsFontSizeToFit numberOfLines={1}>
+                  {formattedPace}
+                </Text>
+                <Text className="text-[11px] font-semibold text-ink-secondary mt-0.5">
+                  Avg pace
+                </Text>
+              </View>
+            </View>
+
+            {maxSpeedMps > 0 && (
+              <View className="mt-3 pt-3 border-t border-line-muted flex-row justify-between items-center px-2">
+                <Text className="text-xs text-ink-muted font-medium">
+                  Max speed
+                </Text>
+                <Text className="text-xs font-bold text-ink">
+                  {formattedMaxSpeed} {speedUnit}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View className="px-5 py-3">
+            <Text className="text-base font-bold text-ink mb-2">
               Title <Text className="text-accent">*</Text>
             </Text>
-            <View className="bg-surface-muted-hover border border-line-strong rounded-xl px-3 h-11 flex-row items-center">
+            <View className="bg-surface border border-line rounded-xl px-3 h-14 flex-row items-center">
               <TextInput
                 value={title}
                 onChangeText={setTitle}
@@ -221,11 +263,11 @@ export default function SaveActivityScreen() {
             </View>
           </View>
 
-          <View className="bg-surface rounded-2xl mx-4 mb-3 p-4 border border-line-muted shadow-xs">
-            <Text className="text-xs font-bold text-ink-disabled uppercase tracking-widest mb-2">
+          <View className="px-5 py-3">
+            <Text className="text-base font-bold text-ink mb-2">
               Description
             </Text>
-            <View className="bg-surface-muted-hover border border-line-strong rounded-xl px-3 py-2.5">
+            <View className="bg-surface border border-line rounded-xl px-3 py-2.5">
               <TextInput
                 value={description}
                 onChangeText={setDescription}
@@ -240,14 +282,14 @@ export default function SaveActivityScreen() {
               />
             </View>
             {description.length > 800 && (
-              <Text className="text-right text-[10px] text-ink-disabled mt-1">
+              <Text className="text-right text-[10px] text-ink-secondary mt-1">
                 {description.length}/1000
               </Text>
             )}
           </View>
 
-          <View className="bg-surface rounded-2xl mx-4 mb-3 p-4 border border-line-muted shadow-xs">
-            <Text className="text-xs font-bold text-ink-disabled uppercase tracking-widest mb-2">
+          <View className="px-5 py-3">
+            <Text className="text-base font-bold text-ink mb-2">
               Sport Type
             </Text>
             <View className="flex-row flex-wrap gap-2">
@@ -282,62 +324,6 @@ export default function SaveActivityScreen() {
             </View>
           </View>
 
-          <View className="bg-surface rounded-2xl mx-4 mb-3 p-4 border border-line-muted shadow-xs">
-            <Text className="text-xs font-bold text-ink-disabled uppercase tracking-widest mb-3">
-              Overview
-            </Text>
-
-            <View className="flex-row items-center justify-around py-1">
-              <View className="items-center flex-1 border-r border-line-muted">
-                <Text className="text-2xl font-black text-ink">
-                  {formattedDistance}
-                </Text>
-                <Text className="text-[11px] font-semibold text-ink-disabled mt-0.5">
-                  Distance ({distanceUnitLabel(distanceUnit)})
-                </Text>
-              </View>
-
-              <View className="items-center flex-1 border-r border-line-muted">
-                <Text className="text-2xl font-black text-ink">
-                  {formattedTime}
-                </Text>
-                <Text className="text-[11px] font-semibold text-ink-disabled mt-0.5">
-                  Time
-                </Text>
-              </View>
-
-              <View className="items-center flex-1">
-                <Text className="text-2xl font-black text-ink">
-                  {formattedPace}
-                </Text>
-                <Text className="text-[11px] font-semibold text-ink-disabled mt-0.5">
-                  Avg Pace
-                </Text>
-              </View>
-            </View>
-
-            {maxSpeedMps > 0 && (
-              <View className="mt-3 pt-3 border-t border-line-muted flex-row justify-between items-center px-2">
-                <Text className="text-xs text-ink-muted font-medium">
-                  Max Speed
-                </Text>
-                <Text className="text-xs font-bold text-ink">
-                  {formattedMaxSpeed} {speedUnit}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          <View className="mx-4 mb-3 rounded-2xl overflow-hidden bg-ink border border-line shadow-xs h-48 relative">
-            <MapView isStatic={true} livePoints={points} />
-            <View className="absolute bottom-2 left-2 bg-ink/80 px-2.5 py-1 rounded-md border border-line-strong/50 flex-row items-center">
-              <Ionicons name="location-sharp" size={12} color={colors.accent} />
-              <Text className="text-ink-inverse text-[11px] font-bold ml-1">
-                {points.length} GPS Points Recorded
-              </Text>
-            </View>
-          </View>
-
           <View className="mx-4 mb-4">
             <TouchableOpacity
               onPress={() => setIsDiscardModalVisible(true)}
@@ -347,7 +333,7 @@ export default function SaveActivityScreen() {
             >
               <Ionicons name="trash-outline" size={18} color={colors.danger} />
               <Text className="text-danger-text font-bold text-sm">
-                Discard Activity
+                Discard activity
               </Text>
             </TouchableOpacity>
           </View>
@@ -386,7 +372,7 @@ export default function SaveActivityScreen() {
           {isSaving ? (
             <>
               <ActivityIndicator size="small" color={colors.onAccent} />
-              <Text className="text-on-accent font-bold text-sm">Saving Activity...</Text>
+              <Text className="text-on-accent font-bold text-sm">Saving…</Text>
             </>
           ) : (
             <>
@@ -397,10 +383,10 @@ export default function SaveActivityScreen() {
               />
               <Text
                 className={`font-bold text-sm ${
-                  title.trim() ? "text-on-accent" : "text-ink-disabled"
+                  title.trim() ? "text-on-accent" : "text-ink-secondary"
                 }`}
               >
-                Save Activity
+                Save activity
               </Text>
             </>
           )}
@@ -420,7 +406,7 @@ export default function SaveActivityScreen() {
 
       <ActionModal
         visible={isDiscardModalVisible}
-        title="Discard Activity?"
+        title="Discard activity?"
         description="Are you sure you want to discard this recorded activity? This action cannot be undone."
         icon="trash-outline"
         iconVariant="danger"

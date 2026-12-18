@@ -2,10 +2,12 @@ import type {
   activityStreamsInsertType,
   ActivityType,
   getActivitiesByUser,
+  getWeeklyStreak,
 } from "@repo/db"
 
 /** The joined row `/api/activities` actually returns, not the bare table row. */
 export type ActivityCardType = Awaited<ReturnType<typeof getActivitiesByUser>>[number]
+export type WeeklyStreak = Awaited<ReturnType<typeof getWeeklyStreak>> & { now: number }
 
 export type ActivityStreams = Omit<activityStreamsInsertType, "id" | "activityId" | "createdAt">
 

@@ -3,3 +3,4 @@ export * from "./schema";
 export * from "./queries/activities"
 export * from "./queries/preferences"
 export * from "./queries/users"
+export * from "./queries/streak"

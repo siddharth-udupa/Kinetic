@@ -1,3 +1,5 @@
+import TrackBend from "@/components/ui/shell/TrackBend"
+import { BrandMark } from "@/components/ui/shell/Navigation"
 import { useState } from "react"
 import {
   Keyboard,
@@ -15,7 +17,6 @@ import { signIn, signUp } from "@/lib/auth-client"
 import { hydratePreferences } from "@/lib/preferencesStore"
 import {
   Banner,
-  IconBadge,
   PrimaryButton,
   Segmented,
 } from "@/components/ui/onboarding/primitives"
@@ -33,20 +34,18 @@ type Mode = "signin" | "signup"
 const MIN_PASSWORD_LENGTH = 8
 
 /** Every user-visible string for a mode, so the tabs are two real screens. */
-const COPY: Record<Mode, { eyebrow: string; title: string; subtitle: string; google: string; divider: string; cta: string; trust: string }> = {
+const COPY: Record<Mode, { title: string; subtitle: string; google: string; divider: string; cta: string; trust: string }> = {
   signin: {
-    eyebrow: "Welcome back",
-    title: "Sign in to your account",
-    subtitle: "Your activities, routes and segments are exactly where you left them.",
+    title: "Welcome back",
+    subtitle: "Sign in to see your routes and training history.",
     google: "Continue with Google",
     divider: "or continue with email",
     cta: "Sign in",
     trust: "Your session stays on this device until you sign out.",
   },
   signup: {
-    eyebrow: "Join the club",
     title: "Create your account",
-    subtitle: "A couple of quick questions after this and you'll be logging activities.",
+    subtitle: "Record your first activity and track your progress.",
     google: "Sign up with Google",
     divider: "or sign up with email",
     cta: "Create account",
@@ -167,24 +166,21 @@ export default function AuthScreen() {
           <Animated.View
             key={mode}
             entering={FadeInDown.duration(260)}
-            style={{ alignItems: "center" }}
           >
-            <IconBadge icon="flash-outline" size={56} />
-
+            <View className="flex-row items-center justify-between">
+              <BrandMark />
+              <View className="w-36 shrink h-20 overflow-hidden">
+                <TrackBend />
+              </View>
+            </View>
             <Text
-              className="text-xs font-semibold uppercase tracking-widest mt-6"
-              style={{ color: colors.accentText }}
-            >
-              {copy.eyebrow}
-            </Text>
-            <Text
-              className="text-[28px] leading-9 font-bold mt-2.5 text-center"
+              className="text-[34px] leading-10 tracking-tight font-black mt-4"
               style={{ color: colors.ink }}
             >
               {copy.title}
             </Text>
             <Text
-              className="text-[15px] leading-6 mt-3 text-center"
+              className="text-[15px] leading-6 mt-1"
               style={{ color: colors.inkSecondary }}
             >
               {copy.subtitle}

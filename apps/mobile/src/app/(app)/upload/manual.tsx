@@ -1,3 +1,4 @@
+import PageHeader from "@/components/ui/shell/PageHeader"
 import { type ReactNode, useRef, useState } from "react"
 import {
   View,
@@ -118,7 +119,7 @@ function formatErrorMessage(resData: unknown): string {
 function SectionCard({ children }: { children: ReactNode }) {
   return (
     <View
-      className="bg-surface shadow-xs rounded-2xl mx-4 mb-3 p-4 border border-line-muted"
+      className="bg-surface mx-4 mb-4 p-4 rounded-2xl"
     >
       {children}
     </View>
@@ -127,7 +128,7 @@ function SectionCard({ children }: { children: ReactNode }) {
 
 function FieldLabel({ label, required }: { label: string; required?: boolean }) {
   return (
-    <Text className="text-xs font-semibold text-ink-muted uppercase tracking-wider mb-2">
+    <Text className="text-sm font-semibold text-ink-secondary mb-2">
       {label}
       {required && <Text className="text-accent"> *</Text>}
     </Text>
@@ -179,7 +180,7 @@ function SegmentedControl<T extends string>({
           <TouchableOpacity
             key={opt}
             onPress={() => onChange(opt)}
-            className={`flex-1 py-1.5 rounded-lg items-center ${
+            className={`flex-1 py-3 rounded-lg items-center ${
               isActive ? "bg-raised shadow-xs" : ""
             }`}
             activeOpacity={0.7}
@@ -224,7 +225,7 @@ function SportSelector({
             key={sport}
             onPress={() => onChange(sport)}
             activeOpacity={0.75}
-            className={`flex-row items-center gap-1.5 px-3 py-2 rounded-xl border ${
+            className={`flex-row items-center gap-1.5 px-3 py-3 rounded-full border ${
               isActive
                 ? "bg-accent border-accent"
                 : "bg-surface-muted-hover border-line-strong"
@@ -427,29 +428,7 @@ export default function ManualUploadScreen() {
     <View className="flex-1 bg-page">
       <ThemeStatusBar translucent backgroundColor="transparent" />
 
-      <View
-        style={{ paddingTop: Math.max(insets.top, 40) }}
-        className="bg-surface border-b border-line px-4 pb-3"
-      >
-        <View className="flex-row items-center justify-between">
-          <TouchableOpacity
-            onPress={handleGoBack}
-            disabled={isSubmitting}
-            className="w-9 h-9 rounded-full bg-surface-muted items-center justify-center"
-            activeOpacity={0.7}
-          >
-            <Ionicons name="chevron-back" size={20} color={colors.inkMuted} />
-          </TouchableOpacity>
-
-          <View className="items-center">
-            <Text className="text-base font-bold text-ink">Manual Entry</Text>
-            <Text className="text-xs text-ink-disabled">Log your activity</Text>
-          </View>
-
-          {/* Spacer to balance the back button */}
-          <View className="w-9" />
-        </View>
-      </View>
+      <PageHeader title="Log activity" onBack={handleGoBack} disabled={isSubmitting} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -459,8 +438,8 @@ export default function ManualUploadScreen() {
       >
         <View className="pt-4">
 
-          <Text className="px-4 pb-1.5 text-[10px] font-bold text-ink-disabled uppercase tracking-widest">
-            Activity Stats
+          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
+            Distance and time
           </Text>
 
           <SectionCard>
@@ -487,7 +466,7 @@ export default function ManualUploadScreen() {
             <DurationInput value={formState.duration} onChange={updateDuration} />
           </SectionCard>
 
-          <Text className="px-4 pb-1.5 text-[10px] font-bold text-ink-disabled uppercase tracking-widest">
+          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
             Elevation
           </Text>
 
@@ -524,21 +503,20 @@ export default function ManualUploadScreen() {
             </View>
           </SectionCard>
 
-          <Text className="px-4 pb-1.5 text-[10px] font-bold text-ink-disabled uppercase tracking-widest">
+          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
             Sport
           </Text>
 
           <SectionCard>
-            <FieldLabel label="Activity Type" />
             <SportSelector value={formState.type} onChange={(v) => updateField("type", v)} />
           </SectionCard>
 
-          <Text className="px-4 pb-1.5 text-[10px] font-bold text-ink-disabled uppercase tracking-widest">
+          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
             Timing
           </Text>
 
           <SectionCard>
-            <FieldLabel label="Start Time" />
+            <FieldLabel label="Start time" />
             <DateTimeInput
               value={formState.startTime}
               onChange={(v) => updateField("startTime", v)}
@@ -547,7 +525,7 @@ export default function ManualUploadScreen() {
 
             <View className="h-px bg-line-muted my-4" />
 
-            <FieldLabel label="End Time" />
+            <FieldLabel label="End time" />
             <DateTimeInput
               value={formState.endTime}
               onChange={(v) => updateField("endTime", v)}
@@ -555,7 +533,7 @@ export default function ManualUploadScreen() {
             />
           </SectionCard>
 
-          <Text className="px-4 pb-1.5 text-[10px] font-bold text-ink-disabled uppercase tracking-widest">
+          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
             Details
           </Text>
 
@@ -650,7 +628,7 @@ export default function ManualUploadScreen() {
                   isFormValid ? "text-on-accent" : "text-ink-disabled"
                 }`}
               >
-                Save Activity
+                Save activity
               </Text>
             </>
           )}

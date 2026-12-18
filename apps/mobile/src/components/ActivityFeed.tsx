@@ -1,4 +1,5 @@
 import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type FlatListProps } from "react-native"
+import WeeklyStreakBar from "./WeeklyStreakBar"
 import ActivtyCard from "./ActivtyCard"
 import { Ionicons } from "@expo/vector-icons"
 import type { ActivityCardType } from "@repo/types"
@@ -48,6 +49,9 @@ export default function ActivityFeed({
   return (
     <FlatList
       data={activities}
+      ListHeaderComponent={
+          <WeeklyStreakBar key={user.id} refreshing={refreshing} />
+      }
       keyExtractor={(item) => item.activityId}
       renderItem={({ item }) => (
         <ActivtyCard
@@ -70,7 +74,7 @@ export default function ActivityFeed({
           <View className="p-8 items-center justify-center">
             <Ionicons name="fitness-outline" size={48} color={colors.inkDisabled} />
             <Text className="text-ink-muted text-sm mt-2 text-center font-medium">
-              No activities found yet.
+              Tap Record to start tracking or use + to log a past activity.
             </Text>
           </View>
         )

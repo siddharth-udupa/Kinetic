@@ -1,3 +1,4 @@
+import PageHeader from "@/components/ui/shell/PageHeader"
 import type { ReactNode } from "react"
 import { Pressable, ScrollView, Text, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
@@ -24,30 +25,7 @@ export function SettingsShell({
     <View className="flex-1 bg-page">
       <ThemeStatusBar />
 
-      <View
-        className="border-b px-4 pb-3"
-        style={{
-          paddingTop: Math.max(insets.top, 12),
-          backgroundColor: colors.surface,
-          borderColor: colors.line,
-        }}
-      >
-        <View className="h-11 flex-row items-center gap-3">
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            hitSlop={8}
-            className="size-9 items-center justify-center rounded-xl active:opacity-70"
-            style={{ backgroundColor: colors.surfaceMuted }}
-          >
-            <Ionicons name="arrow-back" size={19} color={colors.inkSecondary} />
-          </Pressable>
-          <Text className="text-[17px] font-bold" style={{ color: colors.ink }}>
-            {title}
-          </Text>
-        </View>
-      </View>
+      <PageHeader title={title} onBack={() => router.back()} />
 
       <ScrollView
         className="flex-1"
@@ -60,7 +38,7 @@ export function SettingsShell({
         }}
       >
         {subtitle ? (
-          <Text className="mb-6 text-[14px] leading-5" style={{ color: colors.inkMuted }}>
+          <Text className="mb-6 text-base leading-6" style={{ color: colors.inkMuted }}>
             {subtitle}
           </Text>
         ) : null}
@@ -93,8 +71,8 @@ export function SettingsLabel({ children }: { children: ReactNode }) {
 
   return (
     <Text
-      className="mb-2.5 text-[11px] font-semibold uppercase tracking-widest"
-      style={{ color: colors.inkMuted, letterSpacing: 1.4 }}
+      className="mb-3 text-lg tracking-tight font-bold"
+      style={{ color: colors.ink }}
     >
       {children}
     </Text>
@@ -123,18 +101,18 @@ export function SettingsMenuRow({
       className="flex-row items-center gap-3 px-4 py-4 active:opacity-70"
     >
       <View
-        className="size-9 items-center justify-center rounded-xl"
+        className="size-11 items-center justify-center rounded-full"
         style={{ backgroundColor: colors.accentSoft }}
       >
         <Ionicons name={icon} size={18} color={colors.accent} />
       </View>
 
       <View className="min-w-0 flex-1">
-        <Text className="text-[15px] font-semibold" style={{ color: colors.ink }}>
+        <Text className="text-base font-bold" style={{ color: colors.ink }}>
           {label}
         </Text>
         {value ? (
-          <Text className="mt-0.5 text-[12px]" numberOfLines={1} style={{ color: colors.inkMuted }}>
+          <Text className="mt-1 text-sm" numberOfLines={1} style={{ color: colors.inkMuted }}>
             {value}
           </Text>
         ) : null}
