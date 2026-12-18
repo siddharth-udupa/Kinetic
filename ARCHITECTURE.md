@@ -881,7 +881,9 @@ engine verifies joins and snap distances and converts polyline6 to precision 1e-
 This flow is independent of the loop generator.
 
 `/api/routes` handles GET (list or id), POST (create at revision zero or update)
-and DELETE. Saves reroute the draft and require review if the preview changed.
+and DELETE. New or edited geometry is routed again on save and requires review if the preview changed.
+The Ride/Run selection is stored separately from the routing profile. Activity-only
+changes reuse the verified geometry. The next waypoint edit applies the new profile.
 `packages/db/src/queries/plans.ts` scopes reads and writes to the session owner
 and checks revisions on mutations. Migration 0006 adds `planned_routes`.
 A saved plan is a versioned JSON snapshot with integer metre and second totals.

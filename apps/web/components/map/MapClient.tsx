@@ -7,6 +7,7 @@ import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import { TileLayers } from './TileLayers'
 import { MapZoomControls } from './MapZoomControls'
 import { decodePolyline } from '@repo/gpx'
+import { COLORS } from '@repo/shared'
 import {
   applyMapLibrePaint,
   getMapLibreStyle,
@@ -89,7 +90,7 @@ function syncRouteLayer(
   activeColor: string,
   arrowColor: string,
   showArrows: boolean,
-  editing?: boolean,
+  casingColor?: string,
 ) {
   const source = map.getSource('routes') as maplibregl.GeoJSONSource | undefined
 
@@ -109,6 +110,9 @@ function syncRouteLayer(
 
   if (source) {
     source.setData(collection)
+    if (casingColor && map.getLayer('routesCasing')) {
+      map.setPaintProperty('routesCasing', 'line-color', casingColor)
+    }
     map.setPaintProperty('routesLine', 'line-color', paint['line-color'])
     map.setPaintProperty('routesLine', 'line-width', paint['line-width'])
     map.setPaintProperty('routesLine', 'line-opacity', paint['line-opacity'])
@@ -118,15 +122,15 @@ function syncRouteLayer(
       data: collection,
     })
 
-    if (editing) map.addLayer({
+    if (casingColor) map.addLayer({
       id: 'routesCasing',
       source: 'routes',
       type: 'line',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': arrowColor,
+        'line-color': casingColor,
         'line-width': 8,
-        'line-opacity': ['case', ['get', 'active'], 0.85, 0.1],
+        'line-opacity': ['case', ['get', 'active'], 1, 0.1],
       },
     })
     map.addLayer({
@@ -403,8 +407,13 @@ export default function MapClient({
     providerMaxZoom,
   )
 
+  // The basemap can override the shell theme. Satellite imagery keeps the
+  // white outline, while the standard OpenStreetMap raster is light.
+  const darkMap = getTileProviderScheme(currentProviderId) === 'dark' || currentProviderId === 'esriSatellite'
+  const casingColor = darkMap ? COLORS.light.inkInverse : COLORS.light.ink
+
   const drawRoutes = useCallback((map: maplibregl.Map) => {
-    syncRouteLayer(map, routeGeoJSON, colors.accent, colors.onAccent, showRouteArrows, editing)
+    syncRouteLayer(map, routeGeoJSON, colors.accent, colors.onAccent, showRouteArrows, editing ? casingColor : undefined)
 
     if (!hasRoutes) {
       fittedRoutesRef.current = null
@@ -418,7 +427,7 @@ export default function MapClient({
       animate: false,
     })
     fittedRoutesRef.current = routesKey
-  }, [editing, routeGeoJSON, cameraBounds, routesKey, hasRoutes, colors.accent,
+  }, [editing, casingColor, routeGeoJSON, cameraBounds, routesKey, hasRoutes, colors.accent,
     colors.onAccent, showRouteArrows, providerMaxZoom])
 
   const drawUserLocation = useCallback((map: maplibregl.Map) => {

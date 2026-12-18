@@ -1,4 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react"
+import { createPortal } from "react-dom"
+import { WaypointBadge } from "./WaypointBadge"
+import { snapRadius } from "./endpoints"
 import { Marker, type Map as MapLibre, type MapMouseEvent } from "maplibre-gl"
 import type { Waypoint } from "@repo/validation"
 
@@ -14,6 +17,66 @@ type Props = {
   onSelect: (index: number) => void
 }
 
+function Pin({ map, points, index, closed, pending, selected, onMove, onSelect }: Omit<Props, "onPick" | "picking"> & { index: number }) {
+  const [element] = useState(() => document.createElement("button"))
+  const [splitting, setSplitting] = useState(false)
+  const [joining, setJoining] = useState(false)
+  const move = useEffectEvent(onMove)
+  const select = useEffectEvent(onSelect)
+  const point = points[index]
+  const joined = index === 0 && closed
+  const last = points.length - 1
+  const label = joined ? "Start and finish. Drag to move finish" : index === 0 ? "Start"
+    : index === last && !closed ? "Finish" : `Point ${index + 1}`
+
+  useEffect(() => {
+    element.type = "button"
+    element.className = "grid size-11 cursor-grab place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus-ring"
+    element.setAttribute("aria-label", label)
+    element.title = label
+    element.onclick = event => { event.stopPropagation(); select(index) }
+    const marker = new Marker({ element, draggable: true, clickTolerance: 5 })
+      .setLngLat(point).addTo(map)
+    const anchor = points[joined || index !== 0 ? 0 : last]
+    if (joined || (!closed && last > 0 && (index === 0 || index === last))) {
+      marker.on("drag", () => {
+        const near = map.project(marker.getLngLat()).dist(map.project(anchor)) <= snapRadius
+        if (near) marker.setLngLat(anchor)
+        if (joined) setSplitting(!near)
+        else {
+          element.style.zIndex = near ? "1" : ""
+          setJoining(near)
+        }
+      })
+    }
+    marker.on("dragend", () => {
+      const target = marker.getLngLat().wrap()
+      marker.setLngLat(point)
+      element.style.zIndex = ""
+      setJoining(false)
+      setSplitting(false)
+      move(index, target)
+    })
+    return () => { marker.remove() }
+  }, [map, element, point, points, index, last, joined, label, closed])
+
+  return <>
+    {splitting && <StartAnchor map={map} point={point} />}
+    {createPortal(<WaypointBadge index={joining ? 0 : splitting ? 1 : index} count={splitting ? 2 : points.length}
+      closed={joining || (closed && !splitting)} pending={pending} selected={selected === index} />, element)}
+  </>
+}
+
+function StartAnchor({ map, point }: { map: MapLibre, point: Waypoint }) {
+  const [element] = useState(() => document.createElement("div"))
+  useEffect(() => {
+    element.className = "pointer-events-none"
+    const marker = new Marker({ element }).setLngLat(point).addTo(map)
+    return () => { marker.remove() }
+  }, [map, point, element])
+  return createPortal(<WaypointBadge index={0} count={1} closed={false} />, element)
+}
+
 export default function Handles({ map, points, selected, closed, pending, picking, onPick, onMove, onSelect }: Props) {
   const [generation, reset] = useState(0)
   useEffect(() => {
@@ -27,28 +90,6 @@ export default function Handles({ map, points, selected, closed, pending, pickin
     }
   }, [])
   const pick = useEffectEvent(onPick)
-  const move = useEffectEvent(onMove)
-  const select = useEffectEvent(onSelect)
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: cancellation rebuilds markers at confirmed positions
-  useEffect(() => {
-    const pins = points.map((point, i) => {
-      const button = document.createElement("button")
-      button.type = "button"
-      button.className = "grid size-11 cursor-grab place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus-ring"
-      button.setAttribute("aria-label", `Select point ${i + 1}`)
-      const dot = document.createElement("span")
-      dot.className = `grid size-7 place-items-center rounded-full border-2 text-xs font-bold shadow-card ${pending ? "border-accent bg-surface text-accent-text" : "border-surface bg-ink text-surface"} ${selected === i ? "ring-4 ring-accent" : ""}`
-      dot.innerText = i === 0 ? (closed ? "↻" : "S") : i === points.length - 1 && !closed ? "F" : String(i + 1)
-      button.append(dot)
-      button.onclick = e => { e.stopPropagation(); select(i) }
-      const marker = new Marker({ element: button, draggable: true, clickTolerance: 5 })
-        .setLngLat(point).addTo(map)
-      marker.on("dragend", () => move(i, marker.getLngLat().wrap()))
-      return marker
-    })
-    return () => { for (const pin of pins) pin.remove() }
-  }, [map, points, selected, closed, pending, generation])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: cancellation also releases a dragged insertion handle
   useEffect(() => {
@@ -118,5 +159,7 @@ export default function Handles({ map, points, selected, closed, pending, pickin
       map.off("mousemove", hover)
     }
   }, [map, pending, picking, generation])
-  return null
+  return points.map((point, index) => <Pin key={`${generation}-${point.id ?? `${point.lat},${point.lng}`}`}
+    index={index} map={map} points={points} selected={selected} closed={closed}
+    pending={pending} onMove={onMove} onSelect={onSelect} />)
 }

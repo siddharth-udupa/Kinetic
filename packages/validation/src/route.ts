@@ -79,6 +79,7 @@ export const PathResultSchema = z.object({
 export type PathResult = z.infer<typeof PathResultSchema>
 export const PlanSchema = z.object({
   version: z.literal(1),
+  activity: z.enum(["ride", "run"]).optional(),
   draft: PathSchema,
   result: PathResultSchema,
 })

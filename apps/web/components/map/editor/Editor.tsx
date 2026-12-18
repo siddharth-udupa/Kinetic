@@ -3,17 +3,20 @@
 import { decodePolyline } from "@repo/gpx"
 import { distanceUnitLabel, metersToDistance } from "@repo/units"
 import { type PathDraft, type PathResult, type Waypoint, WaypointSchema } from "@repo/validation"
-import { ArrowDown, ArrowLeft, ArrowUp, Bike, ChevronUp, Footprints, Maximize, MousePointer2, Pencil, Redo2, RotateCcw, Trash2, Undo2 } from "lucide-react"
+import { ArrowDown, ArrowLeft, ArrowUp, Bike, ChevronDown, ChevronUp, Footprints, Maximize, MousePointer2, Pencil, Redo2, RotateCcw, Trash2, Undo2 } from "lucide-react"
 import type { Map as MapLibre } from "maplibre-gl"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
+import { activityFor, estimatedSeconds, forActivity, type RouteActivity } from "@/lib/route-activity"
 import MapView from "../Map"
+import { movePoint, snapRadius } from "./endpoints"
+import { WaypointBadge } from "./WaypointBadge"
 import { usePreview } from "./usePreview"
 
 const Handles = dynamic(() => import("./Handles"), { ssr: false })
-type Saved = { name: string, id: string, revision: number, draft: PathDraft, result: PathResult }
+type Saved = { activity?: RouteActivity, name: string, id: string, revision: number, draft: PathDraft, result: PathResult }
 const empty: PathDraft = { profile: "bike", closed: false, points: [] }
 const tool = "flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 font-semibold hover:bg-surface-hover disabled:opacity-35 aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
 const action = "rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent disabled:opacity-45"
@@ -35,6 +38,8 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
   const [map, setMap] = useState<MapLibre>()
   const [tileError, setTileError] = useState(false)
   const [draft, setDraft] = useState(saved?.draft ?? empty)
+  const initialActivity = saved?.activity ?? activityFor(saved?.draft ?? empty)
+  const [activity, setActivity] = useState(initialActivity)
   const [past, setPast] = useState<PathDraft[]>([])
   const [future, setFuture] = useState<PathDraft[]>([])
   const [selected, select] = useState(-1)
@@ -50,10 +55,10 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
   const { result, previous, error } = preview
   const { points, closed, profile } = draft
   const full = points.length + Number(closed) >= 20
-  const dirty = draft !== (saved?.draft ?? empty) || name !== (saved?.name ?? "")
+  const dirty = activity !== initialActivity || draft !== (saved?.draft ?? empty) || name !== (saved?.name ?? "")
   const routes = useMemo(() => previous?.legs.map(({ shape }, i) => ({ id: String(i), polyline: shape })), [previous])
   const distance = (m: number) => `${metersToDistance(m, unit).toFixed(2)} ${distanceUnitLabel(unit)}`
-  const pins = useMemo(() => result?.snapped.slice(0, points.length) ?? points, [points, result])
+  const pins = useMemo(() => result ? points.map((p, i) => ({ ...result.snapped[i], id: p.id })) : points, [points, result])
 
   useEffect(() => {
     if (!map) return
@@ -111,7 +116,7 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
     }
     setPast([...past.slice(-49), draft])
     setFuture([])
-    setDraft(next)
+    setDraft(forActivity(next, activity))
     resetSelection()
   }
 
@@ -138,14 +143,20 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
     return () => window.removeEventListener("keydown", key)
   })
 
-  function move(index: number, { lat, lng }: Waypoint) {
-    edit({ ...draft, points: points.map((p, i) => i === index ? { ...p, lat, lng } : p) })
+  function move(index: number, target: Waypoint) {
+    const anchor = pins[closed || index !== 0 ? 0 : pins.length - 1]
+    const overlaps = map ? map.project(target).dist(map.project(anchor)) <= snapRadius
+      : target.lat === anchor.lat && target.lng === anchor.lng
+    const next = movePoint(draft, index, target, overlaps)
+    if (next !== draft) edit(next)
+    else resetSelection()
   }
 
   function pick({ lat, lng }: Waypoint, leg?: number) {
     if (tileError) return tell("Change map layers or retry before placing points.")
     if (mode === "move") return move(selected, { lat, lng })
     if (mode === "select" && leg === undefined) return resetSelection()
+    if (closed && points.length === 1) return move(0, { lat, lng })
     if (closed && leg === undefined && mode !== "insert") return tell("Reopen the route to extend it.")
     const next = [...points]
     const at = mode === "insert" ? selected + 1 : leg === undefined ? points.length : leg + 1
@@ -171,7 +182,7 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
         body: JSON.stringify({
           id: copy ? createId.current : saved?.id ?? createId.current,
           revision: copy ? 0 : saved?.revision ?? 0,
-          name, snapshot: { version: 1, draft, result },
+          name, snapshot: { version: 1, activity, draft, result },
         }),
         signal: AbortSignal.timeout(10000),
       })
@@ -193,10 +204,26 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
     }
   }
 
+  const activityMenu = (
+    <label className="relative flex h-11 items-center gap-2 rounded-xl border border-line bg-surface pl-3 pr-2 focus-within:ring-2 focus-within:ring-focus-ring">
+      {activity === "ride" ? <Bike size={18} aria-hidden /> : <Footprints size={18} aria-hidden />}
+      <select aria-label="Activity" value={activity} disabled={saving}
+        onChange={event => setActivity(event.target.value === "run" ? "run" : "ride")}
+        className="absolute inset-0 w-full cursor-pointer appearance-none rounded-xl bg-transparent pl-10 pr-7 font-semibold outline-none">
+        <option className="bg-surface" value="ride">Ride</option>
+        <option className="bg-surface" value="run">Run</option>
+      </select>
+      <ChevronDown size={16} aria-hidden className="pointer-events-none ml-auto" />
+    </label>
+  )
+  const estimateBasis = activity === "run" ? (unit === "metric" ? "6:00/km" : "9:39/mi")
+    : profile === "foot" ? (unit === "metric" ? "18 km/h" : "11.2 mph") : undefined
+
   const instruction = mode === "move" ? "Tap a new position" : mode === "insert" ? "Tap to insert a point"
+    : closed ? "Drag the combined pin to separate the finish"
     : mode === "select" && points.length < 2 ? "Choose Add point to continue"
     : !points.length ? "Tap a road to start" : points.length === 1 ? "Choose the next point"
-    : !result ? "Finding a road…" : full ? "20 point limit reached. Remove a point to add another." : closed ? "Drag a point to reshape your loop"
+    : !result ? "Finding a road…" : full ? "20 point limit reached. Remove a point to add another."
     : mode === "select" ? "Select a pin or drag the line" : "Tap to extend or drag the line to reshape"
   const status = message || error || instruction
 
@@ -208,20 +235,19 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
         <Link href="/maps/routes" className="text-xs font-semibold text-accent-text">My routes</Link>
       </div>
       <div className="flex items-center justify-between gap-2 px-4 py-2 min-[880px]:flex-col min-[880px]:items-stretch min-[880px]:gap-5 min-[880px]:pt-5">
-        <div className="flex rounded-xl bg-surface-muted p-1 max-[879px]:hidden">
-          {(["bike","foot"] as const).map(value => <button type="button" key={value} className={`${tool} flex-1 aria-pressed:bg-surface aria-pressed:shadow-card`} aria-pressed={profile === value} onClick={() => { if (profile !== value) edit({ ...draft, profile: value }) }}>
-            {value === "bike" ? <><Bike size={18} /> Ride</> : <><Footprints size={18} /> Walk</>}
-          </button>)}
-        </div>
+        <div className="max-[879px]:hidden">{activityMenu}</div>
         <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-3 tabular-nums">
           {previous && !result && <span className="w-full text-xs text-ink-muted">Previous route</span>}
           <strong className="text-lg tracking-tight min-[880px]:text-2xl">{previous ? distance(previous.distance) : "—"}</strong>
-          <span className="text-ink-secondary">{previous ? `${Math.ceil(previous.duration/60)} min est.` : "Distance"}</span>
+          <span className="text-ink-secondary">{previous ? `${Math.ceil(estimatedSeconds(activity, draft, previous) / 60)} min est.` : "Distance"}</span>
+          {previous && estimateBasis && <span className="text-xs text-ink-muted">at {estimateBasis}</span>}
         </div>
         <button type="button" className={`${tool} min-[880px]:hidden`} aria-expanded={expanded} onClick={() => expand(!expanded)}>Points ({points.length}) <ChevronUp size={16} className={expanded ? "rotate-180" : ""}/></button>
       </div>
       <div role="status" className={`px-4 pb-3 text-xs ${error || message ? "text-danger-text" : "text-ink-secondary"}`}>
-        {status} {error && <button type="button" onClick={preview.retry} className="underline">Retry</button>}
+        {status}
+        {result && activityFor(draft) !== activity && <p className="mt-1">Route unchanged. The next point edit will use {activity === "run" ? "running" : "cycling"} directions.</p>}
+        {error && <button type="button" onClick={() => activityFor(draft) === activity ? preview.retry() : setDraft(forActivity(draft, activity))} className="underline">Retry</button>}
         {conflict && <button type="button" onClick={() => save(true)} className="underline">Save a copy</button>}
         {(mode === "move" || mode === "insert") && <button type="button" className="underline" onClick={resetSelection}>Cancel</button>}
       </div>
@@ -242,12 +268,12 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
             resetSelection()
             if (selected !== i) { select(i); map?.jumpTo({ center: pins[i] }) }
           }} className="flex min-h-13 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-surface-muted aria-expanded:bg-accent-soft">
-            <span className="grid size-6 place-items-center rounded-full bg-ink text-xs font-bold text-surface">{i+1}</span>
+            <WaypointBadge index={i} count={points.length} closed={closed} compact />
             <span className="flex-1 font-medium">{!i ? closed ? "Start & finish" : "Start" : i === points.length-1 && !closed ? "Finish" : `Point ${i+1}`}</span>
             <span className="text-xs tabular-nums text-ink-secondary">{result && distance(result.legs.slice(0,i).reduce((sum,l) => sum + l.distance, 0))}</span>
           </button>
           {selected === i && <div className="flex flex-wrap py-1 text-xs">
-            <button type="button" className={tool} onClick={() => { setMode("move"); expand(false) }}>Move</button>
+            <button type="button" className={tool} onClick={() => { setMode("move"); expand(false) }}>{closed && i === 0 ? "Move finish" : "Move"}</button>
             <button type="button" className={tool} disabled={full} onClick={() => { setMode("insert"); expand(false) }}>Insert after</button>
             <button type="button" className={tool} aria-label="Move up" disabled={!i} onClick={() => reorder(i,-1)}><ArrowUp size={16}/></button>
             <button type="button" className={tool} aria-label="Move down" disabled={i === points.length-1} onClick={() => reorder(i,1)}><ArrowDown size={16}/></button>
@@ -255,7 +281,7 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
           </div>}
         </div>)}
         <div className="flex items-center justify-between py-2">
-          <button type="button" className={tool} disabled={points.length < 2 || (full && !closed)} onClick={() => edit({ ...draft, closed: !closed })}><RotateCcw size={16}/>{closed ? "Reopen" : "Return to start"}</button>
+          <button type="button" className={tool} disabled={!closed && (points.length < 2 || full)} onClick={() => edit({ ...draft, closed: !closed })}><RotateCcw size={16}/>{closed ? "Reopen" : "Return to start"}</button>
           <button type="button" className={tool} disabled={!points.length} onClick={() => { if (confirm("Clear all points?")) edit({ ...empty, profile }) }}>Clear</button>
         </div>
       </div>
@@ -265,8 +291,8 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
     </aside>
     <div className="flex items-center justify-between p-2 min-[880px]:hidden">
       <Link href="/maps" className={tool} aria-label="Back to maps"><ArrowLeft size={18}/></Link>
-      <Link href="/maps/routes" className="text-xs font-semibold text-accent-text">My routes</Link>
-      <select aria-label="Activity" className="bg-surface p-2 font-semibold" value={profile} onChange={e => edit({ ...draft, profile: e.target.value === "bike" ? "bike" : "foot" })}><option value="bike">Ride</option><option value="foot">Walk</option></select>
+      <Link href="/maps/routes" className="text-xs font-semibold text-accent-text max-[360px]:hidden">My routes</Link>
+      <div className="w-26 shrink-0">{activityMenu}</div>
       <button type="button" className={action} disabled={!result || saving} onClick={() => dialog.current?.showModal()}>Save route</button>
     </div>
     <section aria-label="Route map" className="group relative min-h-0 min-w-0 flex-1">
@@ -291,7 +317,7 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
     </section>
     <dialog ref={dialog} aria-label="Save route" className="m-auto w-88 max-w-[94vw] rounded-2xl border border-line bg-surface p-6 text-ink backdrop:bg-overlay">
       <form onSubmit={e => { e.preventDefault(); save(false) }}>
-        <label className="block text-base font-semibold">Route name<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder="Morning ride" className="my-3 w-full rounded-lg border border-line-strong bg-surface p-3 font-normal"/></label>
+        <label className="block text-base font-semibold">Route name<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder={activity === "run" ? "Morning run" : "Morning ride"} className="my-3 w-full rounded-lg border border-line-strong bg-surface p-3 font-normal"/></label>
         <p className="text-xs text-ink-secondary">Only you can see this route.</p>
         <div className="mt-5 flex justify-end gap-3">
           <button type="button" className={tool} disabled={saving} onClick={() => dialog.current?.close()}>Cancel</button>
