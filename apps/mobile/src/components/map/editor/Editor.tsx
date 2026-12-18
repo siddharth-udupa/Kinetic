@@ -5,21 +5,21 @@ import { activityFor, estimatedSeconds, WaypointSchema, type PathResult } from "
 import { useNavigation, useRouter } from "expo-router"
 import { usePreventRemove } from "expo-router/react-navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from "react-native"
-import Animated, { useReducedMotion, useAnimatedStyle, withTiming } from "react-native-reanimated"
-import { SafeAreaView } from "react-native-safe-area-context"
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native"
+import { useReducedMotion } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { RouteError, routeRequest, type SavedRoute } from "@/lib/routes"
 import MapView, { routeBounds } from "../Map"
 import { useRouteSession } from "../RouteSession"
 import TileProviderPicker from "../TileProviderPicker"
-import { Sheet, Tool, useDistance } from "./Controls"
+import ActionModal from "@/components/ui/ActionModal"
+import { Tool, useDistance } from "./Controls"
 import PointsSheet from "./PointsSheet"
 import { useDraft } from "./useDraft"
 
-type Panel = "activity" | "points" | "save" | "coordinates"
+type Panel = "activity" | "points" | "save" | "coordinates" | "clear"
 const padding = { left: 42, right: 42, top: 86, bottom: 45 }
-const action = "min-h-12 items-center justify-center rounded-2xl bg-accent active:opacity-80 disabled:opacity-40"
 
 function boundsFor(result: PathResult) {
   return routeBounds(result.legs.flatMap(leg => decodePolyline(leg.shape)))
@@ -32,6 +32,9 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
   const router = useRouter()
   const navigation = useNavigation()
   const reduced = useReducedMotion()
+  const insets = useSafeAreaInsets()
+  const [discard, setDiscard] = useState<() => void>()
+  const [coordinateError, setCoordinateError] = useState(false)
   const camera = useRef<CameraRef>(null)
   const [initialView] = useState(() => {
     const bounds = saved && boundsFor(saved.snapshot.result)
@@ -58,17 +61,9 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
   const placing = mode === "move" || mode === "insert"
   const pending = !result && points.length >= 2
   const full = points.length + Number(closed) >= 20
-  const toolHighlight = useAnimatedStyle(() => ({
-    opacity: placing ? 0 : 1,
-    transform: [{ translateX: withTiming(mode === "add" ? 44 : 0, { duration: reduced ? 0 : 155 }) }],
-  }))
 
   usePreventRemove(!done && (dirty || saving), ({ data }) => {
-    if (saving) return
-    Alert.alert("Discard changes?", "Your unsaved edits will be lost.", [
-      { text: "Keep editing", style: "cancel" },
-      { text: "Discard", style: "destructive", onPress: () => navigation.dispatch(data.action) },
-    ])
+    if (!saving) setDiscard(() => () => navigation.dispatch(data.action))
   })
 
   useEffect(() => {
@@ -86,19 +81,10 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
     if (bounds) camera.current?.fitBounds(bounds, { padding, duration: reduced ? 0 : 280, easing: "ease" })
   }
 
-  async function addCenter() {
-    try {
-      const center = await state.map.current?.getCenter()
-      if (center) state.pick({ lng: center[0], lat: center[1] })
-    } catch {
-      tell("Tap the map to place a point.")
-    }
-  }
-
   function enterCoordinates() {
     const pair = coordinates.split(",").map(s => s.trim() ? Number(s) : Number.NaN)
     const point = WaypointSchema.safeParse({ lat: pair[0], lng: pair[1] })
-    if (!point.success || pair.length !== 2) return Alert.alert("Enter a latitude and longitude separated by a comma.")
+    if (!point.success || pair.length !== 2) return setCoordinateError(true)
     state.pick(point.data)
     setCoordinates("")
     close()
@@ -136,7 +122,7 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
     : mode === "insert" ? "Tap the road where the route should pass."
     : pending ? "Finding a road…"
     : closed ? "Drag the joined pin to separate the finish."
-    : mode === "select" && points.length < 2 ? "Choose the pencil to add points."
+    : mode === "select" && points.length < 2 ? "Choose Draw to add points."
     : result && activityFor(draft) !== activity
       ? `Route unchanged. The next edit uses ${activity === "run" ? "running" : "cycling"} directions.`
     : mode === "select" ? "Tap a pin to edit or a line to insert a point."
@@ -145,19 +131,70 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
     : points.length === 1 ? "Tap another road to set your finish."
     : "Tap to extend. Hold and drag a pin to move it."
 
-  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
-    <View className="flex-row items-center gap-2 px-2 py-1.5">
+  function dialog() {
+    if (discard) return <ActionModal visible title="Discard changes?" icon="warning-outline" iconVariant="warning"
+      description="You’ll lose your unsaved route edits." onClose={() => setDiscard(undefined)}
+      secondaryText="Keep editing" onSecondaryPress={() => setDiscard(undefined)}
+      primaryText="Discard" primaryVariant="destructive" onPrimaryPress={() => {
+        setDiscard(undefined)
+        discard()
+      }} />
+    if (panel === "clear") return <ActionModal visible title="Clear all points?" icon="trash-outline" iconVariant="danger"
+      description="You can undo this change." onClose={() => open("points")}
+      secondaryText="Cancel" onSecondaryPress={() => open("points")}
+      primaryText="Clear" primaryVariant="destructive" onPrimaryPress={() => {
+        state.edit({ ...draft, points: [], closed: false })
+        close()
+      }} />
+    if (panel === "activity") return <ActionModal visible presentation="sheet" title="Activity" onClose={close}>
+      {(["ride", "run"] as const).map(value => <Pressable key={value} accessibilityRole="radio"
+        accessibilityState={{ checked: activity === value }}
+        className="min-h-14 flex-row items-center gap-3 border-t border-line"
+        onPress={() => { state.setActivity(value); close() }}>
+        <Ionicons name={value === "ride" ? "bicycle" : "footsteps-outline"} color={colors.ink} size={21} />
+        <Text className="flex-1 font-semibold text-ink">{value === "ride" ? "Ride" : "Run"}</Text>
+        {activity === value && <Ionicons name="checkmark" size={21} color={colors.accentText} />}
+      </Pressable>)}
+    </ActionModal>
+    if (panel === "points") return <ActionModal visible presentation="sheet" title={`Waypoints (${points.length})`} onClose={close}>
+      <PointsSheet draft={draft} result={result} initial={selected} close={close}
+        edit={state.edit} position={(tool, i) => { choose(tool, i); close() }}
+        clear={() => open("clear")} coordinates={() => { setCoordinateError(false); open("coordinates") }} />
+    </ActionModal>
+    if (panel === "coordinates") return <ActionModal visible title="Coordinates" onClose={close}
+      description={<>
+        <Text className="mb-2 text-sm text-ink-secondary">Latitude, longitude</Text>
+        <TextInput autoFocus value={coordinates} onChangeText={value => { setCoordinates(value); setCoordinateError(false) }}
+          accessibilityLabel="Latitude, longitude" placeholder="12.9716, 77.5946"
+          placeholderTextColor={colors.inkMuted} onSubmitEditing={enterCoordinates}
+          className="rounded-xl border border-line-strong p-3 text-base text-ink" />
+        {coordinateError && <Text accessibilityRole="alert" className="mt-2 text-sm text-danger-text">
+          Enter a valid latitude and longitude separated by a comma.
+        </Text>}
+      </>} primaryText="Place point" onPrimaryPress={enterCoordinates} />
+    if (panel === "save") return <ActionModal visible title={copy ? "Save a copy" : "Save route"}
+      onClose={saving ? undefined : close}
+      primaryButton={{ label: copy ? "Save a copy" : "Save route", onPress: save, disabled: !name.trim(), isLoading: saving }}
+      description={<>
+        <TextInput autoFocus value={name} editable={!saving} maxLength={100} onChangeText={setName}
+          accessibilityLabel="Route name" placeholder={activity === "ride" ? "Morning ride" : "Morning run"}
+          placeholderTextColor={colors.inkMuted} onSubmitEditing={save} returnKeyType="done"
+          className="rounded-xl border border-line-strong p-3 text-base text-ink" />
+        <Text className="mt-3 text-sm text-ink-secondary">Only you can see this route.</Text>
+      </>} />
+    return null
+  }
+
+  return <View className="flex-1 bg-surface" style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16,
+    paddingLeft: insets.left, paddingRight: insets.right }}>
+    <View className="flex-row items-center gap-2 px-3 pb-2">
       <Tool icon="arrow-back" label="Back" onPress={() => router.canGoBack() ? router.back() : router.replace("/routes")} />
       <Text numberOfLines={1} className="flex-1 text-base font-bold text-ink">{saved?.name ?? "New route"}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={`Activity, ${activity}`} onPress={() => open("activity")}
-        className="min-h-11 flex-row items-center gap-1 rounded-xl px-2 active:bg-surface-muted">
+        style={{ minHeight: 44 }} className="flex-row items-center gap-2 rounded-xl bg-surface-muted px-3 active:opacity-75">
         <Ionicons name={activity === "ride" ? "bicycle" : "footsteps-outline"} color={colors.ink} size={18} />
         <Text className="font-semibold text-ink">{activity === "ride" ? "Ride" : "Run"}</Text>
         <Ionicons name="chevron-down" color={colors.inkMuted} size={14} />
-      </Pressable>
-      <Pressable accessibilityRole="button" disabled={!result || saving} onPress={() => open("save")}
-        className="min-h-11 justify-center rounded-full bg-accent px-4 active:opacity-80 disabled:opacity-40">
-        <Text className="font-bold text-on-accent">{copy ? "Save copy" : "Save"}</Text>
       </Pressable>
     </View>
     <View className="flex-1 overflow-hidden">
@@ -171,92 +208,56 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
         }} />
       <TileProviderPicker currentProviderId={session.providerId} onSelectProvider={session.selectProvider}
         triggerStyle={{ minHeight: 44 }} />
-      <View className="absolute top-3 left-3 rounded-full border border-line bg-surface shadow-md">
-        <Tool label="Fit route" icon="expand-outline" disabled={!points.length} onPress={fit} />
-      </View>
-      {mode !== "select" && !tileError && <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
-        <View className="size-6 items-center justify-center rounded-full bg-surface/80">
-          <Ionicons name="add" size={21} color={colors.ink} />
-        </View>
-      </View>}
     </View>
 
-    <View className="border-t border-line px-4 pt-2">
+    <View className="border-t border-line px-4 pt-3">
       <View className="flex-row items-center justify-between">
         <View className="flex-1">
           <View className="flex-row flex-wrap items-baseline gap-x-2">
-            <Text className="text-xl font-bold tabular-nums text-ink">{previous ? distance(previous.distance) : "—"}</Text>
+            <Text className="text-2xl font-bold tabular-nums text-ink">{previous ? distance(previous.distance) : "—"}</Text>
             <Text className="text-sm tabular-nums text-ink-secondary">{previous
               ? pending ? "Previous route" : `${Math.ceil(estimatedSeconds(activity, draft, previous) / 60)} min est.`
               : "Distance"}</Text>
           </View>
         </View>
-        <Pressable accessibilityRole="button" onPress={() => showPoints()} className="min-h-11 flex-row items-center gap-2">
+        <Pressable accessibilityRole="button" onPress={() => showPoints()} style={{ minHeight: 44 }} className="flex-row items-center gap-2 rounded-xl bg-surface-muted px-3">
           <Text className="font-semibold text-ink">Points ({points.length})</Text>
           <Ionicons name="chevron-up" size={16} color={colors.inkSecondary} />
         </Pressable>
       </View>
-      <View className="min-h-9 flex-row items-center gap-2 pb-2">
+      <View style={{ minHeight: 44 }} className="flex-row items-center gap-2 py-1">
         {pending && !error && <ActivityIndicator size="small" color={colors.accent} />}
-        <Text accessibilityLiveRegion="polite" className={`flex-1 text-xs leading-4 ${error || message || tileError ? "text-danger-text" : "text-ink-secondary"}`}>
+        <Text accessibilityLiveRegion="polite" className={`flex-1 text-sm leading-5 ${error || message || tileError ? "text-danger-text" : "text-ink-secondary"}`}>
           {message || error || instruction}
         </Text>
-        {error && <Pressable onPress={preview.retry} hitSlop={10}><Text className="font-bold text-accent-text">Retry</Text></Pressable>}
+        {placing ? <Pressable onPress={() => choose("select")} hitSlop={8}>
+          <Text className="font-bold text-accent-text">Cancel</Text>
+        </Pressable> : error && <Pressable onPress={preview.retry} hitSlop={8}>
+          <Text className="font-bold text-accent-text">Retry</Text>
+        </Pressable>}
+      </View>
+      <View className="flex-row items-center gap-1 border-t border-line py-2">
+        {closed ? <Tool icon="return-up-back-outline" label="Reopen route" caption="Reopen"
+          onPress={() => { state.edit({ ...draft, closed: false }); choose("add") }} />
+        : <Tool icon="pencil" label="Draw route" caption="Draw" active={mode === "add"} onPress={() => choose("add")} />}
+        <Tool icon="navigate-outline" label="Select" caption="Select" active={mode === "select"} onPress={() => choose("select")} />
+        <Tool icon="arrow-undo-outline" label="Undo" caption="Undo" disabled={!state.canUndo} onPress={() => state.history(false)} />
+        <Tool icon="arrow-redo-outline" label="Redo" caption="Redo" disabled={!state.canRedo} onPress={() => state.history(true)} />
+        <Tool icon="expand-outline" label="Fit route" caption="Fit" disabled={!points.length} onPress={fit} />
+      </View>
+      <View className="flex-row gap-3 pt-1">
+        <Pressable accessibilityRole="button" onPress={() => router.dismissTo("/routes")} style={{ minHeight: 50 }}
+          className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-line-strong active:bg-surface-muted">
+          <Ionicons name="bookmarks-outline" size={18} color={colors.ink} />
+          <Text className="text-base font-bold text-ink">My routes</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" disabled={!result || saving} onPress={() => open("save")}
+          style={{ minHeight: 50, opacity: !result || saving ? 0.45 : 1 }}
+          className="flex-1 items-center justify-center rounded-2xl bg-accent active:opacity-80">
+          <Text className="text-base font-bold text-on-accent">{copy ? "Save copy" : "Save"}</Text>
+        </Pressable>
       </View>
     </View>
-
-    <View className="flex-row items-center gap-1 border-t border-line px-2 py-2">
-      <View className="flex-row">
-        <Animated.View pointerEvents="none" style={[{
-          position: "absolute", width: 44, height: 44, borderRadius: 12, backgroundColor: colors.accentSoft,
-        }, toolHighlight]} />
-        <Tool icon="navigate-outline" label="Select" active={mode === "select"} onPress={() => choose("select")} />
-        <Tool icon="pencil" label="Draw route" active={mode === "add"} onPress={() => choose("add")} />
-      </View>
-      <Tool icon="arrow-undo-outline" label="Undo" disabled={!state.canUndo} onPress={() => state.history(false)} />
-      <Tool icon="arrow-redo-outline" label="Redo" disabled={!state.canRedo} onPress={() => state.history(true)} />
-      {placing && <Tool icon="close" label="Cancel placement" onPress={() => choose("select")} />}
-      <Pressable accessibilityRole="button" disabled={tileError || (mode === "add" && full && !closed)}
-        className="mx-1 min-h-11 flex-1 items-center justify-center rounded-xl bg-ink active:opacity-80 disabled:opacity-30"
-        onPress={() => {
-          if (mode === "select" && !closed) choose("add")
-          else if (closed && !placing) state.edit({ ...draft, closed: false })
-          else addCenter()
-        }}>
-        <Text className="text-sm font-bold text-ink-inverse">
-          {placing ? "Place" : closed ? "Reopen" : mode === "select" ? "Add points" : "Add point"}
-        </Text>
-      </Pressable>
-    </View>
-
-    {panel === "activity" && <Sheet title="Activity" close={close}>
-      {(["ride", "run"] as const).map(value => <Pressable key={value} accessibilityRole="radio"
-        accessibilityState={{ checked: activity === value }}
-        className="min-h-14 flex-row items-center gap-3 border-t border-line"
-        onPress={() => { state.setActivity(value); close() }}>
-        <Ionicons name={value === "ride" ? "bicycle" : "footsteps-outline"} color={colors.ink} size={21} />
-        <Text className="flex-1 font-semibold text-ink">{value === "ride" ? "Ride" : "Run"}</Text>
-        {activity === value && <Ionicons name="checkmark" size={21} color={colors.accentText} />}
-      </Pressable>)}
-    </Sheet>}
-    {panel === "points" && <PointsSheet draft={draft} result={result} initial={selected} close={close}
-      edit={state.edit} position={(tool, i) => { choose(tool, i); close() }}
-      coordinates={() => open("coordinates")} />}
-    {panel === "coordinates" && <Sheet title="Latitude, longitude" close={close}>
-      <TextInput autoFocus value={coordinates} onChangeText={setCoordinates} placeholder="12.9716, 77.5946"
-        placeholderTextColor={colors.inkMuted} onSubmitEditing={enterCoordinates}
-        className="mb-4 rounded-xl border border-line-strong p-3 text-base text-ink" />
-      <Pressable className={action} onPress={enterCoordinates}><Text className="font-bold text-on-accent">Place point</Text></Pressable>
-    </Sheet>}
-    {panel === "save" && <Sheet title={copy ? "Save a copy" : "Save route"} close={() => { if (!saving) close() }}>
-      <TextInput autoFocus value={name} editable={!saving} maxLength={100} onChangeText={setName}
-        accessibilityLabel="Route name" placeholder={activity === "ride" ? "Morning ride" : "Morning run"}
-        placeholderTextColor={colors.inkMuted} onSubmitEditing={save} returnKeyType="done"
-        className="rounded-xl border border-line-strong p-3 text-base text-ink" />
-      <Text className="my-4 text-sm text-ink-secondary">Only you can see this route.</Text>
-      <Pressable disabled={!name.trim() || saving} className={action} onPress={save}>
-        {saving ? <ActivityIndicator color={colors.onAccent} /> : <Text className="font-bold text-on-accent">{copy ? "Save a copy" : "Save route"}</Text>}
-      </Pressable>
-    </Sheet>}
-  </SafeAreaView>
+    {dialog()}
+  </View>
 }

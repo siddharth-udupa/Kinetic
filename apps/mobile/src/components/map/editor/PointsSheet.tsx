@@ -1,14 +1,15 @@
 import type { PathDraft, PathResult } from "@repo/validation"
 import { useState } from "react"
-import { Alert, Pressable, ScrollView, Text, View } from "react-native"
-import { Sheet, Tool, useDistance } from "./Controls"
+import { Pressable, ScrollView, Text, View } from "react-native"
+import { Tool, useDistance } from "./Controls"
 import WaypointBadge, { pointLabel } from "./WaypointBadge"
 
-export default function PointsSheet({ draft, result, initial, close, edit, position, coordinates }: {
+export default function PointsSheet({ draft, result, initial, close, clear, edit, position, coordinates }: {
   draft: PathDraft
   result?: PathResult
   initial: number
   close: () => void
+  clear: () => void
   edit: (next: PathDraft) => void
   position: (mode: "move" | "insert", index: number) => void
   coordinates: () => void
@@ -25,17 +26,7 @@ export default function PointsSheet({ draft, result, initial, close, edit, posit
     select(index + delta)
   }
 
-  function clear() {
-    Alert.alert("Clear all points?", "You can undo this change.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Clear", style: "destructive", onPress: () => {
-        edit({ ...draft, points: [], closed: false })
-        close()
-      } },
-    ])
-  }
-
-  return <Sheet title={`Waypoints (${points.length})`} close={close}>
+  return <>
     <View className="flex-row items-center justify-between border-b border-line">
       <Pressable onPress={coordinates} className="py-3">
         <Text className="font-semibold text-accent-text">Coordinates</Text>
@@ -79,5 +70,5 @@ export default function PointsSheet({ draft, result, initial, close, edit, posit
       onPress={() => { edit({ ...draft, closed: !closed }); close() }}>
       <Text className="font-semibold text-accent-text">{closed ? "Reopen route" : "Return to start"}</Text>
     </Pressable>
-  </Sheet>
+  </>
 }

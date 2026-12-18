@@ -1,5 +1,6 @@
+import ActionModal from "@/components/ui/ActionModal"
 import { useState } from "react"
-import { View, Text, TouchableOpacity, Modal, ScrollView, type StyleProp, type ViewStyle } from "react-native"
+import { Text, TouchableOpacity, ScrollView, type StyleProp, type ViewStyle } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { tileProviders, DEFAULT_TILE_PROVIDER, type TileProviderId } from "@repo/maps"
 import { useTheme } from "@/hooks/useTheme"
@@ -34,74 +35,35 @@ export default function TileProviderPicker({
         <Ionicons name="chevron-down" size={12} color={colors.inkMuted} style={{ marginLeft: 4 }} />
       </TouchableOpacity>
 
-      <Modal
-        visible={isPickerOpen}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setIsPickerOpen(false)}
-      >
-        <View className="flex-1 bg-overlay justify-end">
-          <View className="bg-surface border-t border-line rounded-t-3xl p-5 max-h-[70%] shadow-2xl">
-            <View className="flex-row items-center justify-between mb-4 border-b border-line pb-3">
-              <View className="flex-row items-center">
-                <Ionicons name="layers" size={20} color={colors.accent} />
-                <Text className="text-ink font-bold text-lg ml-2">Choose Map Style</Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => setIsPickerOpen(false)}
-                className="bg-surface-muted p-1.5 rounded-full"
-              >
-                <Ionicons name="close" size={20} color={colors.inkMuted} />
-              </TouchableOpacity>
-            </View>
-
-            <MapStyleSchemeToggle
-              currentProviderId={currentProviderId}
-              onSelectProvider={(id) => {
-                onSelectProvider(id)
-                setIsPickerOpen(false)
-              }}
-            />
-
-            <ScrollView className="space-y-2">
-              {(Object.keys(tileProviders) as TileProviderId[]).map((key) => {
-                const provider = tileProviders[key]
-                const isSelected = currentProviderId === key
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    onPress={() => {
-                      onSelectProvider(key)
-                      setIsPickerOpen(false)
-                    }}
-                    className={`p-3.5 rounded-xl border flex-row items-center justify-between my-1 ${
-                      isSelected
-                        ? "bg-accent-soft border-accent"
-                        : "bg-surface-muted-hover border-line"
-                    }`}
-                  >
-                    <View className="flex-1 mr-2">
-                      <Text
-                        className={`font-semibold text-sm ${
-                          isSelected ? "text-accent" : "text-ink"
-                        }`}
-                      >
-                        {provider.name}
-                      </Text>
-                      <Text className="text-ink-muted text-xs mt-0.5" numberOfLines={1}>
-                        {provider.id} ({provider.type})
-                      </Text>
-                    </View>
-                    {isSelected && (
-                      <Ionicons name="checkmark-circle" size={22} color={colors.accent} />
-                    )}
-                  </TouchableOpacity>
-                )
-              })}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <MapStyleModal visible={isPickerOpen} currentProviderId={currentProviderId}
+        onSelectProvider={onSelectProvider} onClose={() => setIsPickerOpen(false)} />
     </>
+  )
+}
+
+export function MapStyleModal({ visible, currentProviderId, onSelectProvider, onClose }:
+  TileProviderPickerProps & { visible: boolean, onClose: () => void }) {
+  const { colors } = useTheme()
+  function select(id: TileProviderId) {
+    onSelectProvider(id)
+    onClose()
+  }
+
+  return (
+    <ActionModal presentation="sheet" visible={visible} title="Map style" onClose={onClose}>
+      <MapStyleSchemeToggle currentProviderId={currentProviderId} onSelectProvider={select} />
+      <ScrollView>
+        {(Object.keys(tileProviders) as TileProviderId[]).map(id => {
+          const selected = currentProviderId === id
+          return <TouchableOpacity key={id} onPress={() => select(id)}
+            accessibilityRole="radio" accessibilityState={{ checked: selected }}
+            className={`my-1 flex-row items-center gap-3 rounded-xl border p-4 ${selected
+              ? "border-accent bg-accent-soft" : "border-line bg-surface-muted"}`}>
+            <Text className="flex-1 font-semibold text-ink">{tileProviders[id].name}</Text>
+            {selected && <Ionicons name="checkmark-circle" size={22} color={colors.accent} />}
+          </TouchableOpacity>
+        })}
+      </ScrollView>
+    </ActionModal>
   )
 }

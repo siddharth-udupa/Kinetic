@@ -1,15 +1,19 @@
 import type React from "react"
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
+import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 
 type IconName = keyof typeof Ionicons.glyphMap
@@ -18,7 +22,8 @@ function renderModalIcon(icon: React.ReactNode, size: number, color: string) {
   if (typeof icon !== "string") return icon
 
   const name = Object.hasOwn(Ionicons.glyphMap, icon) ? (icon as IconName) : "help"
-  return <Ionicons name={name} size={size} color={color} />
+  return <Ionicons name={name} size={size} color={color}
+    style={{ includeFontPadding: false, lineHeight: size, textAlign: "center" }} />
 }
 
 export type ModalButtonVariant =
@@ -37,7 +42,8 @@ export type ModalButtonConfig = {
   icon?: React.ReactNode
 }
 
-export type ActionModalProps = {
+type CardProps = {
+  presentation?: "card"
   visible: boolean
   title: string
   description?: React.ReactNode
@@ -62,8 +68,71 @@ export type ActionModalProps = {
   className?: string
 }
 
-export function ActionModal({
-  visible,
+type SheetProps = {
+  presentation: "sheet"
+  visible: boolean
+  title: string
+  children: React.ReactNode
+  onClose: () => void
+}
+
+type FullscreenProps = {
+  presentation: "fullscreen"
+  visible: boolean
+  children: React.ReactNode
+  onShow?: () => void
+  onClose: () => void
+}
+
+export type ActionModalProps = CardProps | SheetProps | FullscreenProps
+
+export function ActionModal(props: ActionModalProps) {
+  const insets = useSafeAreaInsets()
+  const reduced = useReducedMotion()
+  const { colors } = useTheme()
+  if (!props.visible) return null
+  const fullscreen = props.presentation === "fullscreen"
+  const sheet = props.presentation === "sheet"
+  const dismiss = "closeOnBackdropPress" in props && props.closeOnBackdropPress === false ? undefined : props.onClose
+
+  return (
+    <Modal visible transparent statusBarTranslucent navigationBarTranslucent
+      animationType={fullscreen || reduced ? "none" : "fade"}
+      onShow={fullscreen ? props.onShow : undefined}
+      onRequestClose={() => dismiss?.()}>
+      {fullscreen ? props.children : (
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{ flex: 1, backgroundColor: colors.overlay }}>
+          <View style={{ flex: 1, paddingTop: insets.top + 16,
+            paddingBottom: sheet ? 0 : insets.bottom + 16,
+            justifyContent: sheet ? "flex-end" : "center" }}>
+            <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
+            {sheet ? (
+              <Animated.View entering={reduced ? undefined : FadeInDown.duration(180).withInitialValues({ transform: [{ translateY: 14 }] })}
+                style={{ backgroundColor: colors.surface, maxHeight: "94%", borderTopLeftRadius: 24,
+                  borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: insets.bottom + 16 }}>
+                <View className="flex-row items-center gap-3 pb-2">
+                  <Text accessibilityRole="header" className="flex-1 text-lg font-bold text-ink">{props.title}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={props.onClose}
+                    style={styles.close}>
+                    {renderModalIcon("close", 22, colors.ink)}
+                  </Pressable>
+                </View>
+                {props.children}
+              </Animated.View>
+            ) : (
+              <View className="items-center px-5" style={{ maxHeight: "100%" }} pointerEvents="box-none">
+                <ActionCard {...props} />
+              </View>
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      )}
+    </Modal>
+  )
+}
+
+function ActionCard({
   title,
   description,
   primaryButton,
@@ -77,11 +146,10 @@ export function ActionModal({
   secondaryVariant = "outline",
   isSecondaryLoading = false,
   onClose,
-  closeOnBackdropPress = true,
   icon,
   iconVariant = "default",
   className = "",
-}: ActionModalProps) {
+}: CardProps) {
   const { colors } = useTheme()
 
   const resolvedPrimary: ModalButtonConfig | null = primaryButton
@@ -105,12 +173,6 @@ export function ActionModal({
           isLoading: isSecondaryLoading,
         }
       : null
-
-  const handleBackdropPress = () => {
-    if (closeOnBackdropPress && onClose) {
-      onClose()
-    }
-  }
 
   const renderIcon = () => {
     if (!icon) return null
@@ -145,7 +207,7 @@ export function ActionModal({
     switch (variant) {
       case "destructive":
         return {
-          container: "bg-danger border border-transparent active:bg-danger-hover",
+          container: "bg-danger-solid border border-transparent active:bg-danger-hover",
           text: "text-on-accent font-bold",
           spinnerColor: colors.onAccent,
         }
@@ -182,10 +244,11 @@ export function ActionModal({
 
     return (
       <TouchableOpacity
+        accessibilityRole="button"
         key={btn.label}
         onPress={btn.onPress}
         disabled={isDisabled}
-        className={`py-3.5 px-4 rounded-xl flex-row items-center justify-center ${variantStyle.container} ${
+        className={`py-3.5 px-2 rounded-xl flex-row items-center justify-center ${variantStyle.container} ${
           isFullWidth ? "w-full" : "flex-1"
         } ${isDisabled ? "opacity-50" : ""}`}
         activeOpacity={0.8}
@@ -199,7 +262,7 @@ export function ActionModal({
                 {renderModalIcon(btn.icon, 18, variantStyle.spinnerColor)}
               </View>
             )}
-            <Text className={`text-center text-base ${variantStyle.text}`}>
+            <Text className={`shrink text-center text-base ${variantStyle.text}`}>
               {btn.label}
             </Text>
           </View>
@@ -208,75 +271,61 @@ export function ActionModal({
     )
   }
 
-  if (!visible) return null
-
   return (
-    <Modal
-      visible={visible}
-      animationType="fade"
-      transparent={true}
-      statusBarTranslucent={true}
-      onRequestClose={handleBackdropPress}
-    >
-      <TouchableWithoutFeedback onPress={handleBackdropPress}>
-        <View className="flex-1 justify-center items-center p-5 bg-overlay">
-          <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-            <View
-              style={styles.modalCard}
-              className={`bg-surface/95 rounded-3xl p-6 w-full max-w-sm border border-line-muted shadow-2xl ${className}`}
-            >
-              {onClose && (
-                <TouchableOpacity
-                  onPress={onClose}
-                  className="absolute top-4 right-4 z-10 p-1.5 rounded-full bg-surface-muted active:opacity-75"
-                  accessibilityLabel="Close modal"
-                >
-                  <Ionicons name="close" size={18} color={colors.inkDisabled} />
-                </TouchableOpacity>
-              )}
+    <View style={styles.modalCard} className={`bg-surface/95 rounded-3xl w-full max-w-sm border border-line-muted shadow-2xl ${className}`}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22 }} bounces={false}>
+        {onClose && (
+          <TouchableOpacity
+            onPress={onClose}
+            style={styles.close}
+            className="absolute top-1 right-1 z-10 rounded-full active:opacity-75"
+            accessibilityLabel="Close modal"
+          >
+            {renderModalIcon("close", 20, colors.inkMuted)}
+          </TouchableOpacity>
+        )}
 
-              {renderIcon()}
+        {renderIcon()}
 
-              <Text className="text-ink text-xl font-bold text-center mb-2">
-                {title}
-              </Text>
+        <Text className="text-ink text-xl font-bold text-center mb-2 px-3">
+          {title}
+        </Text>
 
-              {description ? (
-                typeof description === "string" ? (
-                  <Text className="text-ink-secondary text-sm font-normal text-center leading-5 mb-6">
-                    {description}
-                  </Text>
-                ) : (
-                  <View className="mb-6">{description}</View>
-                )
-              ) : (
-                <View className="mb-4" />
-              )}
+        {description ? (
+          typeof description === "string" ? (
+            <Text className="text-ink-secondary text-sm font-normal text-center leading-5 mb-6">
+              {description}
+            </Text>
+          ) : (
+            <View className="mb-6">{description}</View>
+          )
+        ) : (
+          <View className="mb-4" />
+        )}
 
-              <View className="w-full">
-                {resolvedPrimary && resolvedSecondary ? (
-                  <View className="flex-row items-center space-x-3 gap-3">
-                    {renderButton(resolvedSecondary, false)}
-                    {renderButton(resolvedPrimary, false)}
-                  </View>
-                ) : resolvedPrimary ? (
-                  renderButton(resolvedPrimary, true)
-                ) : resolvedSecondary ? (
-                  renderButton(resolvedSecondary, true)
-                ) : null}
-              </View>
+        <View className="w-full">
+          {resolvedPrimary && resolvedSecondary ? (
+            <View className="flex-row items-center space-x-3 gap-3">
+              {renderButton(resolvedSecondary, false)}
+              {renderButton(resolvedPrimary, false)}
             </View>
-          </TouchableWithoutFeedback>
+          ) : resolvedPrimary ? (
+            renderButton(resolvedPrimary, true)
+          ) : resolvedSecondary ? (
+            renderButton(resolvedSecondary, true)
+          ) : null}
         </View>
-      </TouchableWithoutFeedback>
-    </Modal>
+      </ScrollView>
+    </View>
   )
 }
 
 export default ActionModal
 
 const styles = StyleSheet.create({
+  close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   modalCard: {
+    maxHeight: "100%",
     ...Platform.select({
       web: {
         backdropFilter: "blur(16px)",

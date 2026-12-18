@@ -1,9 +1,8 @@
 import { Ionicons } from "@expo/vector-icons"
 import { distanceUnitLabel, metersToDistance } from "@repo/units"
-import type { ComponentProps, ReactNode } from "react"
-import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from "react-native"
-import Animated, { FadeIn, FadeInDown, useReducedMotion } from "react-native-reanimated"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import type { ComponentProps } from "react"
+import { Pressable, StyleSheet, Text } from "react-native"
+import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from "react-native-reanimated"
 import { useTheme } from "@/hooks/useTheme"
 import { usePreferences } from "@/lib/preferencesStore"
 
@@ -13,43 +12,34 @@ export function useDistance() {
   return (m: number) => `${metersToDistance(m, unit).toFixed(2)} ${distanceUnitLabel(unit)}`
 }
 
-export function Tool({ icon, label, onPress, active, disabled, danger }: {
+export function Tool({ icon, label, onPress, active, disabled, danger, caption }: {
   icon: ComponentProps<typeof Ionicons>["name"]
   label: string
   onPress: () => void
   active?: boolean
   disabled?: boolean
   danger?: boolean
+  caption?: string
 }) {
   const { colors } = useTheme()
+  const reduced = useReducedMotion()
+  const highlight = useAnimatedStyle(() => ({
+    opacity: withTiming(active ? 1 : 0, { duration: reduced ? 0 : 130 }),
+  }))
+  const color = danger ? colors.dangerText : active ? colors.accentText : colors.ink
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
     accessibilityState={{ disabled, selected: active }} disabled={disabled} onPress={onPress}
-    className={`size-11 items-center justify-center rounded-xl active:bg-surface-pressed ${disabled ? "opacity-30" : ""}`}>
-    <Ionicons name={icon} size={21} color={danger ? colors.dangerText : active ? colors.accentText : colors.ink} />
+    style={caption ? styles.tool : styles.iconButton}
+    className={`items-center justify-center rounded-xl active:bg-surface-pressed ${disabled ? "opacity-35" : ""}`}>
+    {active !== undefined && <Animated.View pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: colors.accentSoft }, highlight]} />}
+    <Ionicons name={icon} size={21} color={color} style={styles.icon} />
+    {caption && <Text style={{ color }} className="mt-1 text-center text-xs font-semibold">{caption}</Text>}
   </Pressable>
 }
 
-export function Sheet({ title, close, children }: {
-  title: string, close: () => void, children: ReactNode
-}) {
-  const { bottom, top } = useSafeAreaInsets()
-  const reduced = useReducedMotion()
-  const { colors } = useTheme()
-  return <Modal visible transparent onRequestClose={close} statusBarTranslucent>
-    <KeyboardAvoidingView style={{ flex: 1, justifyContent: "flex-end", paddingTop: top + 20 }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <Animated.View entering={reduced ? undefined : FadeIn.duration(140)} style={{ position: "absolute", inset: 0, backgroundColor: colors.overlay }}>
-        <Pressable accessibilityLabel="Dismiss" onPress={close} className="flex-1" />
-      </Animated.View>
-      <Animated.View entering={reduced ? undefined : FadeInDown.duration(190).withInitialValues({ transform: [{ translateY: 14 }] })}
-        style={{ paddingBottom: Math.max(16, bottom), maxHeight: "90%", backgroundColor: colors.surface,
-          borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 8 }}>
-        <View className="flex-row items-center justify-between pb-2">
-          <Text className="text-lg font-bold text-ink">{title}</Text>
-          <Tool icon="close" label="Close" onPress={close} />
-        </View>
-        {children}
-      </Animated.View>
-    </KeyboardAvoidingView>
-  </Modal>
-}
+const styles = StyleSheet.create({
+  tool: { flex: 1, minHeight: 60, paddingVertical: 7 },
+  iconButton: { width: 44, height: 44 },
+  icon: { width: 24, lineHeight: 24, textAlign: "center", includeFontPadding: false },
+})

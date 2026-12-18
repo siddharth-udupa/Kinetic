@@ -8,7 +8,7 @@ A rider looking at a familiar neighbourhood opens Maps, chooses **Create a route
 
 The primary test is whether someone can do this without a tutorial. Use Strava as a reference for the point-to-point workflow. Keep Kinetic's existing map, shell, typography, units and controls.
 
-**Proposed first release.** Support Ride and Walk, ordered points, automatic road routing, reshaping, undo/redo, return to start, private save and reopening. Saving is a proposed addition so a planned route survives the session. Keep the editor independently testable before adding storage. Defer freehand tracing, off-road straight lines, popularity data, elevation profiles, export, public sharing, navigation and recording. A pencil places points. Drawing a continuous stroke would require a separate map-matching interaction.
+**Proposed first release.** Support Ride and Run, ordered points, automatic road routing, reshaping, undo/redo, return to start, private save and reopening. Saving is a proposed addition so a planned route survives the session. Keep the editor independently testable before adding storage. Defer freehand tracing, off-road straight lines, popularity data, elevation profiles, export, public sharing, navigation and recording. A pencil places points. Drawing a continuous stroke would require a separate map-matching interaction.
 
 ## Entry and layout
 
@@ -21,7 +21,7 @@ Open /maps/routes/new in the same tab, carrying the current camera and map style
     Existing application header
     ┌────────────────────────────┬───────────────────────────────────────────┐
     │ ‹ Maps       Untitled route│  [↖ Select   ✎ Add point] [Undo Redo]    │
-    │ [ Ride | Walk ]            │                                    [+]    │
+    │ [ Ride      ▾ ]            │                                    [+]    │
     │                            │              2 ━━━━━┓              [−]    │
     │ 8.42 km       32 min est.  │              ┃      ┗━━━━ Finish   [Fit]  │
     │                            │       ┏━━━━━━┛                            │
@@ -53,8 +53,8 @@ Switch to a sheet when the rail would leave less than 560 px of map. Place Back,
 | Move | Drag a pin with a visible target under the pointer, or choose Move and tap a destination. Suspend map pan only while dragging a handle. Escape, pointer cancellation or lost capture restores the original position and gestures. |
 | Remove or reorder | A row menu offers Move up, Move down and Remove. Reconnect neighbours, relabel and recompute. With one point left return to the starting state. Prevent consecutive duplicates, including points snapped to the same place. |
 | Close | Return to start appends a linked endpoint and requests a real return path. Moving the start moves both ends. Use a combined start/finish symbol. Disable repeat closure and offer Reopen to remove the link before extending. |
-| Change activity | Recalculate all points using the new profile. Keep the previous result available for Undo. Never silently change sports to find a connection. |
-| Recover | Undo and Redo cover one complete gesture each, including profile changes, closure and Clear. Bound history initially to 50 edits and share immutable geometry. New edits clear redo. Confirm Clear when multiple points exist. |
+| Change activity | Select Ride or Run without replacing the route. Keep the routing profile with the geometry. Apply the selected activity on the next waypoint edit. |
+| Recover | Undo and Redo cover one complete gesture each, including closure and Clear. Bound history initially to 50 edits and share immutable geometry. New edits clear redo. Confirm Clear when multiple points exist. |
 | Finish | Enable Save only for a current, connected result with positive distance. Explain disabled states beside the action. Ask for a trimmed name on first save, allow rename later and keep the draft on failure. |
 
 Provide keyboard-accessible tools with visible focus, descriptive names and 44 px minimum touch areas. Arrow keys pan the focused map beneath a centre target. Enter places or moves a point there. Provide Insert after from the list, plus editable coordinate fields as a nonvisual alternative. Support Escape and platform Undo/Redo outside text inputs. Announce completed totals and actionable failures through a polite status region. Respect reduced motion. Keep focus on the edited row after list changes.
@@ -124,6 +124,6 @@ These are acceptance targets for measurement, not current benchmarks.
 3. **Build the web interaction.** Deliver entry, editor layout and the two-point journey first. Add insertion, dragging, list alternatives, closure, history, error recovery and responsive layouts. Test delayed responses in reverse order, quick undo during routing, style switching, denied location and no accidental points while panning.
 4. **Complete private saving.** Add storage, owner checks, list, reopen, edit and delete. Test duplicate submits, stale tabs, cross-account access, changed graph and interrupted saves. Verify no activity records are created.
 5. **Polish and release web.** Test at 320, 390, 768 and 1440 px in both themes, keyboard only, touch, reduced motion and screen reader. Ask five first-time users to plan a crossing, change it and undo. Target four completing unaided within a minute before saving. Measure under throttled mobile data and concurrent loop load. Gate entry and deep links together for rollback. Run lint, both typechecks, focused tests and the repository review before commit. Update architecture and roadmap only when delivered.
-6. **Native editor and library.** Open **Create route** or **My routes** from Maps. Tap a road or pan beneath the centre crosshair and choose **Add point**. Hold and drag a pin to move it, or use **Points** to move, insert, reorder and remove stops. In Select mode, tap a line and then its new destination to reshape the route. The library and editor use the same private saves as web. Test sheet gestures against map pans, Android Back, iOS safe areas, background/resume during requests, connectivity loss and reopening a web-created plan on both platforms. Keep recording controls and location tracking independent.
+6. **Native editor and library.** Open **Create route** or **My routes** from Maps. Choose **Draw** and tap a road to place each point. The bottom panel keeps **My routes** and **Save** below the editing tools. Hold and drag a pin to move it, or use **Points** to move, insert, reorder and remove stops. In Select mode, tap a line and then its new destination to reshape the route. The library and editor use the same private saves as web. Test sheet gestures against map pans, Android Back, iOS safe areas, background/resume during requests, connectivity loss and reopening a web-created plan on both platforms. Keep recording controls and location tracking independent.
 
 **Web release gate.** A person can create, correct, save and reopen a route with a keyboard or touch. Every solid segment comes from a validated current route. Failed edits never destroy the last good result. Existing loop generation remains available.

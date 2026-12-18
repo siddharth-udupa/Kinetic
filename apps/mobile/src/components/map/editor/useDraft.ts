@@ -23,11 +23,17 @@ export function useDraft(saved?: SavedRoute) {
   const [reset, resetMarkers] = useState(0)
   const operation = useRef(0)
   const preview = usePreview(draft, saved?.snapshot.result)
-  const { result } = preview
+  const { previous, resultDraft } = preview
   const { points, closed } = draft
-  const pins = useMemo(() => result ? points.map((point, i) => ({
-    ...result.snapped[i], id: point.id,
-  })) : points, [points, result])
+  // Edits retain unchanged point objects, even after insertions or reordering.
+  // Keep those pins on their road until the new preview has been accepted.
+  const pins = useMemo(() => {
+    if (!previous || !resultDraft) return points
+    return points.map(point => {
+      const i = resultDraft.points.indexOf(point)
+      return i < 0 ? point : { ...previous.snapped[i], id: point.id }
+    })
+  }, [points, previous, resultDraft])
 
   function choose(tool: Mode, at = -1) {
     operation.current++

@@ -119,6 +119,13 @@ need it for.
 
 ### Mobile (`apps/mobile`)
 
+Use `apps/mobile/src/components/ui/ActionModal.tsx` for **all mobile modals**,
+including alerts, confirmations, forms, pickers, bottom sheets and full-screen
+overlays. Use its card, sheet or fullscreen presentation. Keep React Native
+`Modal` inside that component and avoid system `Alert.alert` dialogs. Use
+`react-native-safe-area-context` for screen controls and leave extra space
+between touch targets and system navigation.
+
 Use the same named utilities: `bg-surface`, `text-ink-muted`, `border-line`,
 `bg-accent-soft`. They are wired to the same shared tokens, so a component writes
 `bg-surface` once rather than a `bg-white dark:bg-slate-900` pair.

@@ -1007,13 +1007,21 @@ Email and Google sign-ins both return to this gate. The theme provider applies t
 hydrated preference before the protected stack is displayed. The onboarding screen can
 preview a theme until the athlete leaves or commits it.
 
+### Mobile dialogs
+
+`src/components/ui/ActionModal.tsx` hosts native modals. Cards handle confirmations
+and short forms, sheets handle lists and pickers, and the fullscreen presentation
+lets the recorder animate its own metrics view.
+
 ### Native route planning
 
 Maps opens **Create route** or **My routes** alongside the loop planner.
 `RouteSession` carries the basemap choice and camera in memory for the signed-in
 stack. A saved plan opens with its full route in view. Edits leave the camera
-alone until the user taps Fit. `components/map/editor` handles the crosshair,
-road taps, draggable MapLibre annotations, the waypoint sheet and undo history.
+alone until the user taps Fit. `components/map/editor` handles direct
+map taps in Draw mode, draggable MapLibre annotations, the waypoint sheet and
+undo history. The bottom panel groups editing tools above My routes and Save,
+with extra padding beyond the device safe area.
 Select a leg and tap a new location to insert a stop. Drag either endpoint
 onto the other to join them and pull the joined marker away to split it.
 

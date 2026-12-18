@@ -2,13 +2,18 @@ import type { PathDraft, PathResult } from "@repo/validation"
 import { useCallback, useEffect, useState } from "react"
 import { routeRequest } from "@/lib/routes"
 
-type Preview = { draft: PathDraft, result?: PathResult, error?: string }
+type Preview = {
+  draft: PathDraft
+  result?: PathResult
+  error?: string
+  resultDraft?: PathDraft
+}
 
 // History retains immutable drafts by reference. Changing activity alone
 // preserves that identity and never interrupts a request in flight.
 export function usePreview(draft: PathDraft, initial?: PathResult) {
   const [cache] = useState(() => new Map<PathDraft, PathResult>(initial ? [[draft, initial]] : []))
-  const [state, setState] = useState<Preview>({ draft, result: initial })
+  const [state, setState] = useState<Preview>({ draft, result: initial, resultDraft: draft })
   const [retry, setRetry] = useState<{ draft: PathDraft }>()
   const accept = useCallback((result: PathResult) => {
     cache.set(draft, result)
@@ -18,7 +23,7 @@ export function usePreview(draft: PathDraft, initial?: PathResult) {
       size += value.legs.reduce((sum, leg) => sum + leg.shape.length, 0)
       if (size > 2_000_000 || index >= 20) cache.delete(key)
     }
-    setState({ draft, result })
+    setState({ draft, result, resultDraft: draft })
   }, [draft, cache])
 
   useEffect(() => {
@@ -28,7 +33,7 @@ export function usePreview(draft: PathDraft, initial?: PathResult) {
     }
     const hit = cache.get(draft)
     if (hit) {
-      setState({ draft, result: hit })
+      setState({ draft, result: hit, resultDraft: draft })
       return
     }
     const controller = new AbortController()
@@ -40,7 +45,7 @@ export function usePreview(draft: PathDraft, initial?: PathResult) {
         if (!controller.signal.aborted) accept(result)
       } catch (error) {
         if (!controller.signal.aborted) {
-          setState(prev => ({ draft, result: prev.result, error: (error as Error).message }))
+          setState(prev => ({ ...prev, draft, error: (error as Error).message }))
         }
       }
     }, retry?.draft === draft ? 0 : 110)
@@ -52,12 +57,14 @@ export function usePreview(draft: PathDraft, initial?: PathResult) {
 
   const current = state.draft === draft
   return {
-    result: current && !state.error ? state.result : undefined,
+    // A retry clears the error while the previous route is still on screen.
+    result: current && state.resultDraft === draft && !state.error ? state.result : undefined,
+    resultDraft: state.resultDraft,
     previous: draft.points.length >= 2 ? state.result : undefined,
     error: current ? state.error : undefined,
     accept,
     retry: () => {
-      setState(prev => ({ draft, result: prev.result }))
+      setState(prev => ({ ...prev, draft, error: undefined }))
       setRetry({ draft })
     },
   }

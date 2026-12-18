@@ -61,7 +61,7 @@ export type MapProps = {
   userLocation?: { latitude: number; longitude: number } | null
   livePoints?: Array<{ latitude: number; longitude: number }>
   recenterTrigger?: number
-  /** Crosshair mode: the next tap becomes the start point. */
+  /** Forward map taps to the active placement tool. */
   isPicking?: boolean
   onPickLocation?: (fix: { lat: number; lng: number }) => void
 }
@@ -488,6 +488,7 @@ export default function MapView({
         {editor?.points.map((point, index) => (
           <ViewAnnotation
             key={`${editor.reset}-${point.id ?? point.lat}-${pointLabel(index, editor.points.length, editor.closed)}-${isDark}`}
+            anchor="center" style={{ width: 44, height: 44 }}
             lngLat={[point.lng, point.lat]} draggable
             onPress={event => {
               event.stopPropagation()

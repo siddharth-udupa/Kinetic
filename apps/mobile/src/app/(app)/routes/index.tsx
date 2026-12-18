@@ -2,8 +2,9 @@ import { Ionicons } from "@expo/vector-icons"
 import type { RouteBatch } from "@repo/validation"
 import { useIsFocused, useRouter } from "expo-router"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
-import { ActivityIndicator, Alert, FlatList, Pressable, Text, View, type ViewToken } from "react-native"
+import { ActivityIndicator, FlatList, Pressable, Text, View, type ViewToken } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
+import ActionModal from "@/components/ui/ActionModal"
 import MapView from "@/components/map/Map"
 import { useRouteSession } from "@/components/map/RouteSession"
 import { Tool, useDistance } from "@/components/map/editor/Controls"
@@ -98,21 +99,29 @@ export default function Routes() {
     }
   }, [focused, load, libraryVersion])
 
-  const remove = useCallback((route: Summary) => {
-    Alert.alert(`Delete “${route.name}”?`, "This permanently removes the saved route.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: async () => {
-        try {
-          await routeRequest("", { method: "DELETE", body: { id: route.id, revision: route.revision } })
-          // A refresh may still be returning the snapshot from before deletion.
-          if (request.current) deleted.current.add(route.id)
-          setRoutes(rows => rows.filter(row => row.id !== route.id))
-        } catch (error) {
-          Alert.alert("Could not delete route", (error as Error).message)
-        }
-      } },
-    ])
-  }, [])
+  const [target, remove] = useState<Summary>()
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState("")
+  function closeDelete() {
+    remove(undefined)
+    setDeleteError("")
+  }
+
+  async function confirmDelete() {
+    if (!target || deleting) return
+    setDeleting(true)
+    try {
+      await routeRequest("", { method: "DELETE", body: { id: target.id, revision: target.revision } })
+      // A refresh may still be returning the snapshot from before deletion.
+      if (request.current) deleted.current.add(target.id)
+      setRoutes(rows => rows.filter(row => row.id !== target.id))
+      closeDelete()
+    } catch (error) {
+      setDeleteError((error as Error).message)
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   const refreshing = loading === "refresh" && routes.length > 0
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.page }}>
@@ -145,5 +154,12 @@ export default function Routes() {
           </Pressable>
         </View> : null}
     />
+    <ActionModal visible={!!target} title={deleteError ? "Could not delete route" : "Delete route?"}
+      description={deleteError || `“${target?.name}” will be permanently removed from your routes.`}
+      icon="trash-outline" iconVariant="danger" onClose={deleting ? undefined : closeDelete}
+      primaryButton={deleteError
+        ? { label: "Close", onPress: closeDelete }
+        : { label: "Delete", variant: "destructive", onPress: confirmDelete, isLoading: deleting }}
+      secondaryButton={deleteError ? undefined : { label: "Cancel", variant: "outline", onPress: closeDelete, disabled: deleting }} />
   </SafeAreaView>
 }
