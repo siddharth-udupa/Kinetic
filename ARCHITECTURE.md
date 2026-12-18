@@ -865,10 +865,27 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/dashboard` | `app/dashboard/page.tsx` | **Server RSC** | ⭐ **direct DB** |
 | `/onboarding` | `app/onboarding/page.tsx` | **Server RSC** | Reads preferences in Drizzle. The client saves through API handlers. |
 | `/maps` | `app/maps/page.tsx` | Server | none — full-bleed map |
+| `/maps/routes` | `app/maps/routes/page.tsx` | Server | Private, paginated route library |
+| `/maps/routes/new`, `/maps/routes/[id]` | `app/maps/routes/[id]/page.tsx` | Server + client editor | Owner-scoped plan and distance preference |
 | `/upload` | `app/upload/page.tsx` | Client | one screen, two tabs in state: `POST /api/activities` from either |
 | `/activities` | `app/activities/page.tsx` | Server | Owner-only activity log with a featured latest entry and paginated route previews. |
 | `/activities/[id]` | `app/activities/[id]/page.tsx` | **Server RSC** | ⭐ direct DB |
 | `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | Redirect to the consolidated activity detail page. |
+
+### Manual route planning
+
+The editor in `components/map/editor` keeps drafts and undo history in memory.
+Authenticated `POST /api/routes/preview` forwards ordered points to the engine's
+`POST /path`. Valhalla resolves each leg for bicycle or pedestrian travel. The
+engine verifies joins and snap distances and converts polyline6 to precision 1e-5.
+This flow is independent of the loop generator.
+
+`/api/routes` handles GET (list or id), POST (create at revision zero or update)
+and DELETE. Saves reroute the draft and require review if the preview changed.
+`packages/db/src/queries/plans.ts` scopes reads and writes to the session owner
+and checks revisions on mutations. Migration 0006 adds `planned_routes`.
+A saved plan is a versioned JSON snapshot with integer metre and second totals.
+It never contributes to activity history or streaks.
 
 ### Data fetching
 

@@ -23,6 +23,8 @@ import type { UserLocation } from '@/hooks/useUserLocation'
 import type { MapRoute } from './types'
 
 type MapClientProps = {
+  onMap?: (map: import("maplibre-gl").Map) => void
+  editing?: boolean
   encodedPolyline?: string
   /** A set of alternative routes. When present these replace `encodedPolyline`. */
   routes?: MapRoute[]
@@ -87,11 +89,13 @@ function syncRouteLayer(
   activeColor: string,
   arrowColor: string,
   showArrows: boolean,
+  editing?: boolean,
 ) {
   const source = map.getSource('routes') as maplibregl.GeoJSONSource | undefined
 
   if (collection.features.length === 0) {
     if (map.getLayer('routesArrow')) map.removeLayer('routesArrow')
+    if (map.getLayer('routesCasing')) map.removeLayer('routesCasing')
     if (map.getLayer('routesLine')) map.removeLayer('routesLine')
     if (source) map.removeSource('routes')
     return
@@ -114,6 +118,17 @@ function syncRouteLayer(
       data: collection,
     })
 
+    if (editing) map.addLayer({
+      id: 'routesCasing',
+      source: 'routes',
+      type: 'line',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': arrowColor,
+        'line-width': 8,
+        'line-opacity': ['case', ['get', 'active'], 0.85, 0.1],
+      },
+    })
     map.addLayer({
       id: 'routesLine',
       type: 'line',
@@ -243,6 +258,8 @@ function distanceMetres(
 const RECENTER_THRESHOLD_METRES = 100
 
 export default function MapClient({
+  onMap,
+  editing,
   encodedPolyline,
   routes,
   activeRouteId,
@@ -317,7 +334,7 @@ export default function MapClient({
         },
         properties: {
           id: route.id,
-          active: route.id === activeId,
+          active: editing ? activeRouteId !== "pending" : route.id === activeId,
         },
       }),
     )
@@ -330,7 +347,7 @@ export default function MapClient({
         ...features.filter((feature) => feature.properties.active),
       ],
     }
-  }, [decodedRoutes, activeId])
+  }, [decodedRoutes, activeId, editing, activeRouteId])
 
   /* Identifies the set, not the selection: switching cards must not move the
      camera, while a new request should frame its loops. */
@@ -381,13 +398,13 @@ export default function MapClient({
   )
 
   const drawRoutes = useCallback((map: maplibregl.Map) => {
-    syncRouteLayer(map, routeGeoJSON, colors.accent, colors.onAccent, showRouteArrows)
+    syncRouteLayer(map, routeGeoJSON, colors.accent, colors.onAccent, showRouteArrows, editing)
 
     if (!hasRoutes) {
       fittedRoutesRef.current = null
       return
     }
-    if (!cameraBounds || fittedRoutesRef.current === routesKey) return
+    if (editing || !cameraBounds || fittedRoutesRef.current === routesKey) return
 
     map.fitBounds(cameraBounds, {
       padding: 40,
@@ -395,7 +412,7 @@ export default function MapClient({
       animate: false,
     })
     fittedRoutesRef.current = routesKey
-  }, [routeGeoJSON, cameraBounds, routesKey, hasRoutes, colors.accent,
+  }, [editing, routeGeoJSON, cameraBounds, routesKey, hasRoutes, colors.accent,
     colors.onAccent, showRouteArrows, providerMaxZoom])
 
   const drawUserLocation = useCallback((map: maplibregl.Map) => {
@@ -435,6 +452,7 @@ export default function MapClient({
     appliedProviderRef.current = currentProviderId
     fittedRoutesRef.current = null
     setMapInstance(map)
+    onMap?.(map)
 
     return () => {
       map.off('style.load', handleStyleLoad)

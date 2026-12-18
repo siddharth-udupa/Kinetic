@@ -274,7 +274,8 @@ Optional:
 
 - [ ] Popular routes
 - [ ] Route discovery
-- [ ] Route creation/planning
+- [x] Web route creation and private saved routes ([plan](ROUTE-BUILDER.md))
+- [ ] Native route editor and saved routes
 
 ---
 

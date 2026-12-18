@@ -14,6 +14,8 @@ const MapClient = dynamic(() => import('./MapClient'), {
 export type { MapRoute }
 
 type MapProps = {
+  onMap?: (map: import("maplibre-gl").Map) => void
+  editing?: boolean
   encodedPolyline?: string
   /** A set of alternative routes. When present these replace `encodedPolyline`. */
   routes?: MapRoute[]
@@ -27,6 +29,8 @@ type MapProps = {
 }
 
 export default function MapView({
+  onMap,
+  editing,
   encodedPolyline,
   routes,
   activeRouteId,
@@ -38,6 +42,8 @@ export default function MapView({
 }: MapProps) {
   return (
     <MapClient
+      onMap={onMap}
+      editing={editing}
       encodedPolyline={encodedPolyline}
       routes={routes}
       activeRouteId={activeRouteId}
