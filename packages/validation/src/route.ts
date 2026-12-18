@@ -53,3 +53,32 @@ export const LoopResponseSchema = z.object({
   warnings: z.array(z.string()),
 })
 export type LoopResponse = z.infer<typeof LoopResponseSchema>
+
+export const WaypointSchema = z.object({
+  id: z.string().uuid().optional(),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+})
+export const PathSchema = z.object({
+  profile: RouteProfileSchema,
+  points: z.array(WaypointSchema).min(2).max(20),
+  closed: z.boolean(),
+}).refine(({ points, closed }) => !closed || points.length < 20)
+export type PathDraft = z.infer<typeof PathSchema>
+export type Waypoint = z.infer<typeof WaypointSchema>
+
+export const PathResultSchema = z.object({
+  distance: z.number().int().positive().max(100000),
+  duration: z.number().int().nonnegative(),
+  snapped: z.array(WaypointSchema).min(2).max(20),
+  legs: z.array(z.object({
+    shape: z.string().min(2).max(500000),
+    distance: z.number().int().positive(),
+  })).min(1).max(19),
+})
+export type PathResult = z.infer<typeof PathResultSchema>
+export const PlanSchema = z.object({
+  version: z.literal(1),
+  draft: PathSchema,
+  result: PathResultSchema,
+})

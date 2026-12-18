@@ -22,6 +22,7 @@ export type ValhallaRouteRequest = {
 }
 
 export type ValhallaLeg = {
+  summary?: { length: number }
   shape: string
   elevation?: number[]
 }
@@ -43,6 +44,7 @@ export type ValhallaStatus = {
 }
 
 export type CallOptions = {
+  signal?: AbortSignal
   /** Correlates the engine log line with the Valhalla call. */
   requestId?: string
   timeoutMs?: number
