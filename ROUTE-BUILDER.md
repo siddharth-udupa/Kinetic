@@ -1,6 +1,6 @@
 # Create a route
 
-Planning proposal for ROADMAP §8 · Web first · Native app in a later commit
+Route planning for ROADMAP §8 · Web and native app
 
 ## What a successful first minute looks like
 
@@ -124,6 +124,6 @@ These are acceptance targets for measurement, not current benchmarks.
 3. **Build the web interaction.** Deliver entry, editor layout and the two-point journey first. Add insertion, dragging, list alternatives, closure, history, error recovery and responsive layouts. Test delayed responses in reverse order, quick undo during routing, style switching, denied location and no accidental points while panning.
 4. **Complete private saving.** Add storage, owner checks, list, reopen, edit and delete. Test duplicate submits, stale tabs, cross-account access, changed graph and interrupted saves. Verify no activity records are created.
 5. **Polish and release web.** Test at 320, 390, 768 and 1440 px in both themes, keyboard only, touch, reduced motion and screen reader. Ask five first-time users to plan a crossing, change it and undo. Target four completing unaided within a minute before saving. Measure under throttled mobile data and concurrent loop load. Gate entry and deep links together for rollback. Run lint, both typechecks, focused tests and the repository review before commit. Update architecture and roadmap only when delivered.
-6. **Later native commit.** Review Expo SDK 57 guidance before writing mobile code. Add an entry in mobile MapScreen and a dedicated Expo Router screen. Reuse the same authenticated endpoints, edit rules, cached snapshots and fixtures. Adapt the existing native map and planner sheet patterns. Prototype a centre crosshair with **Add point**, large draggable pins and a tap-to-move alternative. Keep two-finger zoom available. Test sheet gestures against map pans, Android Back, iOS safe areas, background/resume during requests, connectivity loss and reopening a web-created plan on both platforms. Keep recording controls and location tracking independent.
+6. **Native editor and library.** Open **Create route** or **My routes** from Maps. Tap a road or pan beneath the centre crosshair and choose **Add point**. Hold and drag a pin to move it, or use **Points** to move, insert, reorder and remove stops. In Select mode, tap a line and then its new destination to reshape the route. The library and editor use the same private saves as web. Test sheet gestures against map pans, Android Back, iOS safe areas, background/resume during requests, connectivity loss and reopening a web-created plan on both platforms. Keep recording controls and location tracking independent.
 
-**Web release gate.** A person can create, correct, save and reopen a route with a keyboard or touch. Every solid segment comes from a validated current route. Failed edits never destroy the last good result. Existing loop generation remains available. Native delivery can follow independently.
+**Web release gate.** A person can create, correct, save and reopen a route with a keyboard or touch. Every solid segment comes from a validated current route. Failed edits never destroy the last good result. Existing loop generation remains available.

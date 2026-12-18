@@ -979,6 +979,8 @@ Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `5.0.0-rc
 | `/(auth)/auth` | `src/app/(auth)/auth.tsx` | Combined sign-in / sign-up + Google OAuth |
 | `/(onboarding)` | `src/app/(onboarding)/index.tsx` | 3-slide carousel |
 | `/(app)/dashboard` | `src/app/(app)/dashboard.tsx` | Feed + hand-rolled tab bar + FABs |
+| `/(app)/routes` | `…/routes/index.tsx` | Private saved routes with lazy map cards |
+| `/(app)/routes/new`, `/(app)/routes/[id]` | `…/routes/[id].tsx` | Create or edit a road route |
 | `/(app)/recorder/recorder` | `…/recorder/recorder.tsx` | Fullscreen GPS recording |
 | `/(app)/recorder/save` | `…/recorder/save.tsx` | Post-recording review + save |
 | `/(app)/upload/manual` | `…/upload/manual.tsx` | Manual entry (659 lines) |
@@ -1004,6 +1006,24 @@ flowchart TD
 Email and Google sign-ins both return to this gate. The theme provider applies the
 hydrated preference before the protected stack is displayed. The onboarding screen can
 preview a theme until the athlete leaves or commits it.
+
+### Native route planning
+
+Maps opens **Create route** or **My routes** alongside the loop planner.
+`RouteSession` carries the basemap choice and camera in memory for the signed-in
+stack. A saved plan opens with its full route in view. Edits leave the camera
+alone until the user taps Fit. `components/map/editor` handles the crosshair,
+road taps, draggable MapLibre annotations, the waypoint sheet and undo history.
+Select a leg and tap a new location to insert a stop. Drag either endpoint
+onto the other to join them and pull the joined marker away to split it.
+
+`lib/routes.ts` uses the authenticated client for the same endpoints as web.
+`usePreview` coalesces edits for 110 ms, cancels stale requests and retains up
+to 20 results within a two-million-character encoded shape budget. Pending
+routes are dimmed and cannot be saved. Activity selection preserves geometry.
+The library uses cursor pages of six, pull-to-refresh and FlatList viewability
+to defer map creation for 200 ms. Leaving the screen releases card maps.
+Saving invalidates the list on return. Recording state is independent.
 
 ### The activity detail bottom sheet
 

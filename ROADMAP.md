@@ -275,7 +275,7 @@ Optional:
 - [ ] Popular routes
 - [ ] Route discovery
 - [x] Web route creation and private saved routes ([plan](ROUTE-BUILDER.md))
-- [ ] Native route editor and saved routes
+- [x] Native route editor and saved routes
 
 ---
 
