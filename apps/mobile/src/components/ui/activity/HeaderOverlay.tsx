@@ -1,5 +1,6 @@
+import ActionModal from "@/components/ui/ActionModal"
 import { useState } from "react"
-import { View, Text, TouchableOpacity, Modal, TouchableWithoutFeedback, ActivityIndicator } from "react-native"
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native"
 import { Ionicons, Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 
@@ -66,60 +67,29 @@ export default function ActivityHeaderOverlay({
         </View>
       </View>
 
-      <Modal
-        visible={isMenuOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsMenuOpen(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setIsMenuOpen(false)}>
-          <View className="flex-1 bg-overlay justify-end">
-            <TouchableWithoutFeedback>
-              <View className="bg-surface rounded-t-3xl p-5 border-t border-line shadow-2xl">
-                <View className="items-center mb-4">
-                  <View className="w-10 h-1.5 rounded-full bg-line-strong mb-3" />
-                  <Text className="text-base font-bold text-ink">
-                    Activity Options
-                  </Text>
-                </View>
-
-                <View className="mb-4">
-                  <TouchableOpacity
-                    onPress={handleDeletePress}
-                    disabled={isDeleting}
-                    className="flex-row items-center px-4 py-3.5 rounded-xl bg-danger-soft border border-danger/50 active:opacity-75"
-                  >
-                    <View className="w-9 h-9 rounded-full bg-danger-soft items-center justify-center mr-3">
-                      {isDeleting ? (
-                        <ActivityIndicator size="small" color={colors.danger} />
-                      ) : (
-                        <Feather name="trash-2" size={18} color={colors.danger} />
-                      )}
-                    </View>
-                    <View className="flex-1">
-                      <Text className="text-base font-semibold text-danger-text">
-                        Delete Activity
-                      </Text>
-                      <Text className="text-xs text-danger-text">
-                        Permanently remove this activity from your account
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                </View>
-
-                <TouchableOpacity
-                  onPress={() => setIsMenuOpen(false)}
-                  className="w-full py-3.5 rounded-xl bg-surface-muted items-center active:opacity-80"
-                >
-                  <Text className="text-base font-semibold text-ink">
-                    Cancel
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableWithoutFeedback>
+      <ActionModal presentation="sheet" visible={isMenuOpen} title="Activity options" onClose={() => setIsMenuOpen(false)}>
+        <TouchableOpacity
+          onPress={handleDeletePress}
+          disabled={isDeleting}
+          className="flex-row items-center px-4 py-3.5 rounded-xl bg-danger-soft border border-danger/50 active:opacity-75"
+        >
+          <View className="w-9 h-9 rounded-full bg-danger-soft items-center justify-center mr-3">
+            {isDeleting ? (
+              <ActivityIndicator size="small" color={colors.danger} />
+            ) : (
+              <Feather name="trash-2" size={18} color={colors.danger} />
+            )}
           </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+          <View className="flex-1">
+            <Text className="text-base font-semibold text-danger-text">
+              Delete Activity
+            </Text>
+            <Text className="text-xs text-danger-text">
+              Permanently remove this activity from your account
+            </Text>
+          </View>
+        </TouchableOpacity>
+      </ActionModal>
     </>
   )
 }

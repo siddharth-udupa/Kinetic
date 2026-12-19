@@ -50,7 +50,7 @@ export async function requestJson<T>(
         "x-request-id": requestId,
         ...init.headers,
       },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     })
   } catch (error) {
     console.error(

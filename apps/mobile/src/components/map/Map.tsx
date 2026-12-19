@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, type Ref } from "react"
 import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from "react-native"
 import { MaterialCommunityIcons } from "@expo/vector-icons"
-import type { LngLatBounds } from "@maplibre/maplibre-react-native"
+import type { CameraRef, InitialViewState, LngLatBounds, MapRef, ViewAnnotationRef, ViewState } from "@maplibre/maplibre-react-native"
 import { decodePolyline } from "@repo/gpx"
 import {
   getMapLibreStyle,
@@ -14,6 +14,9 @@ import {
   tileProviders,
   type TileProviderId,
 } from "@repo/maps"
+import { COLORS } from "@repo/shared"
+import { hitLegs, type Waypoint } from "@repo/validation"
+import WaypointBadge, { pointLabel } from "./editor/WaypointBadge"
 import { useTheme } from "@/hooks/useTheme"
 
 let MapLibreModule: typeof import("@maplibre/maplibre-react-native") | null = null
@@ -32,6 +35,20 @@ export type MapRoute = {
 }
 
 export type MapProps = {
+  mapRef?: Ref<MapRef>
+  onCameraChange?: (view: Pick<ViewState, "center" | "zoom">) => void
+  editor?: {
+    camera: Ref<CameraRef>
+    initialView?: InitialViewState
+    points: Waypoint[]
+    closed: boolean
+    pending: boolean
+    reset: number
+    onMove?: (index: number, point: Waypoint) => void
+    onSelect?: (index: number) => void
+    onLegs?: (indices: number[]) => void
+    onMapError: (failed: boolean) => void
+  }
   encodedPolyline?: string
   /** A set of alternative routes. When present these replace `encodedPolyline`. */
   routes?: MapRoute[]
@@ -44,7 +61,7 @@ export type MapProps = {
   userLocation?: { latitude: number; longitude: number } | null
   livePoints?: Array<{ latitude: number; longitude: number }>
   recenterTrigger?: number
-  /** Crosshair mode: the next tap becomes the start point. */
+  /** Forward map taps to the active placement tool. */
   isPicking?: boolean
   onPickLocation?: (fix: { lat: number; lng: number }) => void
 }
@@ -61,7 +78,65 @@ const ROUTE_ARROW_IMAGE = "routeArrow"
    renderer rotates it into the direction of travel, forward from the start. */
 const routeArrowSource = require("../../../assets/images/route-arrow.png")
 
+export function routeBounds(points: Waypoint[], minDelta = 0.004): LngLatBounds | null {
+  if (!points.length) return null
+  let minLng = 180, minLat = 90, maxLng = -180, maxLat = -90
+  for (const { lat, lng } of points) {
+    minLng = Math.min(minLng, lng)
+    minLat = Math.min(minLat, lat)
+    maxLng = Math.max(maxLng, lng)
+    maxLat = Math.max(maxLat, lat)
+  }
+  // Default to ~400 m, with a closer view when inspecting nearby roads.
+  const lngDelta = maxLng - minLng
+  const latDelta = maxLat - minLat
+
+  if (lngDelta < minDelta) {
+    const midLng = (minLng + maxLng) / 2
+    minLng = midLng - minDelta / 2
+    maxLng = midLng + minDelta / 2
+  }
+
+  if (latDelta < minDelta) {
+    const midLat = (minLat + maxLat) / 2
+    minLat = midLat - minDelta / 2
+    maxLat = midLat + minDelta / 2
+  }
+
+  return [minLng, minLat, maxLng, maxLat]
+}
+
+function EditorPin({ editor, index }: { editor: NonNullable<MapProps["editor"]>, index: number }) {
+  const annotation = useRef<ViewAnnotationRef>(null)
+  if (!MapLibreModule) return null
+
+  const { Marker, ViewAnnotation } = MapLibreModule
+  const { points, closed, onMove } = editor
+  const { lat, lng } = points[index]
+  const badge = { index, count: points.length, closed }
+  const pin = {
+    lngLat: [lng, lat] as [number, number],
+    style: styles.pin,
+    onPress(event: { stopPropagation(): void }) {
+      event.stopPropagation()
+      editor.onSelect?.(index)
+    },
+  }
+
+  // A live view shows the first tap without waiting for a route or an Android
+  // annotation bitmap. Only Edit needs MapLibre's native drag handling.
+  if (!onMove) return <Marker {...pin}><WaypointBadge {...badge} /></Marker>
+
+  return <ViewAnnotation {...pin} ref={annotation} draggable
+    onDragEnd={({ nativeEvent: { lngLat: [lng, lat] } }) => onMove(index, { lat, lng })}>
+    <WaypointBadge {...badge} onLayout={() => annotation.current?.refresh()} />
+  </ViewAnnotation>
+}
+
 export default function MapView({
+  editor,
+  mapRef,
+  onCameraChange,
   encodedPolyline,
   routes,
   activeRouteId,
@@ -77,7 +152,7 @@ export default function MapView({
 }: MapProps) {
   // MapLibre paint props take literal colours, so the layer colours come from
   // the theme hook rather than a CSS var.
-  const { colors } = useTheme()
+  const { colors, isDark } = useTheme()
 
   const decodedRoutes = useMemo(() => {
     if (livePoints && livePoints.length > 0) {
@@ -110,10 +185,10 @@ export default function MapView({
     ? activeRouteId
     : decodedRoutes[0]?.id
 
-  /* Direction arrows belong to a loop the route engine proposed — an activity
-     trace is just a line to look at, so it stays plain. */
+  // Planned routes carry direction arrows. Recorded traces stay plain.
   const showRouteArrows = Boolean(routes && routes.length > 0)
 
+  const editing = Boolean(editor)
   const routeGeoJSON: GeoJSON.FeatureCollection<
     GeoJSON.LineString,
     RouteProperties
@@ -132,7 +207,7 @@ export default function MapView({
       },
       properties: {
         id: route.id,
-        active: route.id === activeId,
+        active: editing || route.id === activeId,
       },
     }))
 
@@ -144,7 +219,11 @@ export default function MapView({
         ...features.filter((feature) => feature.properties.active),
       ],
     }
-  }, [decodedRoutes, activeId])
+  }, [decodedRoutes, activeId, editing])
+
+  // GeoJSONSource stringifies objects on each render, including unrelated
+  // edits such as typing a name. Serialize a long route only when it changes.
+  const routeData = useMemo(() => routeGeoJSON && JSON.stringify(routeGeoJSON), [routeGeoJSON])
 
   const userLocationGeoJSON: GeoJSON.Feature<GeoJSON.Point> | null = useMemo(
     () =>
@@ -162,32 +241,10 @@ export default function MapView({
   )
 
   const cameraBounds = useMemo(() => {
-    const points = decodedRoutes.flatMap((route) => route.points)
-    if (points.length < 2) return null
-    let minLng = Math.min(...points.map((p) => p.lng))
-    let minLat = Math.min(...points.map((p) => p.lat))
-    let maxLng = Math.max(...points.map((p) => p.lng))
-    let maxLat = Math.max(...points.map((p) => p.lat))
-
-    // Floor of ~400m on the bounding box, or short movements over-zoom.
-    const MIN_DELTA = 0.004
-    const lngDelta = maxLng - minLng
-    const latDelta = maxLat - minLat
-
-    if (lngDelta < MIN_DELTA) {
-      const midLng = (minLng + maxLng) / 2
-      minLng = midLng - MIN_DELTA / 2
-      maxLng = midLng + MIN_DELTA / 2
-    }
-
-    if (latDelta < MIN_DELTA) {
-      const midLat = (minLat + maxLat) / 2
-      minLat = midLat - MIN_DELTA / 2
-      maxLat = midLat + MIN_DELTA / 2
-    }
-
-    return [minLng, minLat, maxLng, maxLat] as LngLatBounds
-  }, [decodedRoutes])
+    if (editing) return null
+    const points = decodedRoutes.flatMap(route => route.points)
+    return points.length < 2 ? null : routeBounds(points)
+  }, [decodedRoutes, editing])
 
   /* The Camera is declarative, so a cleared route would snap back to the
      provider default while the next loop is being built. Hold the last route
@@ -271,7 +328,11 @@ export default function MapView({
           <Text className="text-ink-secondary text-xs font-semibold mt-1">
             Map Route ({pointCount} points)
           </Text>
-          {userLocation ? (
+          {editor ? (
+            <Text className="text-center text-xs text-ink-secondary">
+              Use a native build with MapLibre to edit points on the map.
+            </Text>
+          ) : userLocation ? (
             <Text className="text-accent text-[11px] font-bold mt-1 bg-accent-soft px-2.5 py-1 rounded-full border border-accent/30">
               User Location: {userLocation.latitude.toFixed(5)}, {userLocation.longitude.toFixed(5)}
             </Text>
@@ -288,17 +349,23 @@ export default function MapView({
     )
   }
 
+  const casing = scheme === "dark" || providerId === "esriSatellite" ? COLORS.light.inkInverse : COLORS.light.ink
   const { Map: MapLibreView, Camera, GeoJSONSource, Images, Layer } =
     MapLibreModule
 
   return (
     <View style={containerStyles} className="bg-page overflow-hidden relative flex-1 w-full h-full">
       <MapLibreView
+        ref={mapRef}
+        onRegionDidChange={onCameraChange ? ({ nativeEvent: { center, zoom } }) => onCameraChange({ center, zoom }) : undefined}
+        onDidFailLoadingMap={editor ? () => editor.onMapError(true) : undefined}
+        onDidFinishLoadingStyle={editor ? () => editor.onMapError(false) : undefined}
         style={mapStyles}
         mapStyle={mapStyle}
+        androidView={isStatic ? "texture" : undefined}
         dragPan={!isStatic}
         touchZoom={!isStatic}
-        doubleTapZoom={!isStatic}
+        doubleTapZoom={!isStatic && !editor}
         doubleTapHoldZoom={!isStatic}
         touchPitch={false}
         attribution={false}
@@ -316,7 +383,12 @@ export default function MapView({
       >
         {/* Keep the world-view floor, but never go below a provider's own
             minimum (the local tiles start at z4). */}
-        <Camera
+        {editor ? <Camera
+          ref={editor.camera}
+          minZoom={Math.max(2, providerMinZoom)}
+          maxZoom={providerMaxZoom}
+          initialViewState={editor.initialView ?? defaultView}
+        /> : <Camera
           key={recenterTrigger ? `recenter-${recenterTrigger}` : undefined}
           maxZoom={providerMaxZoom}
           minZoom={Math.max(2, providerMinZoom)}
@@ -332,7 +404,7 @@ export default function MapView({
                 padding: boundsPadding || { top: 24, bottom: 24, left: 24, right: 24 },
               }
             : { center: defaultView.center, zoom: defaultView.zoom })}
-        />
+        />}
 
         {/* Basemap layers live here rather than inside `mapStyle`: their paint
             props update in place when the palette changes, so the tiles stay
@@ -369,15 +441,23 @@ export default function MapView({
           <Images images={{ [ROUTE_ARROW_IMAGE]: routeArrowSource }} />
         ) : null}
 
-        {routeGeoJSON && (
-          <GeoJSONSource id="routes" data={routeGeoJSON}>
+        {routeData && (
+          <GeoJSONSource id="routes" data={routeData}
+            onPress={editor?.onLegs ? event => {
+              event.stopPropagation()
+              const legs = hitLegs(event.nativeEvent.features.map(f => f.properties?.id), routes?.length ?? 0)
+              if (legs.length) editor.onLegs?.(legs)
+            } : undefined}>
+            {editor && <Layer id="routesCasing" type="line"
+              layout={{ "line-cap": "round", "line-join": "round" }}
+              paint={{ "line-color": casing, "line-width": 7.5, "line-opacity": editor.pending ? 0.25 : 1 }} />}
             <Layer
               id="routesLine"
               type="line"
               paint={{
                 "line-color": colors.accent,
                 "line-width": ["case", ["get", "active"], 4.5, 3],
-                "line-opacity": ["case", ["get", "active"], 0.95, 0.3],
+                "line-opacity": editor?.pending ? 0.35 : ["case", ["get", "active"], 0.95, 0.3],
               }}
               layout={{
                 "line-cap": "round",
@@ -387,7 +467,7 @@ export default function MapView({
 
             {/* Only the highlighted loop carries arrows: the faint
                 alternatives stay a plain hint of their shape. */}
-            {showRouteArrows ? (
+            {showRouteArrows && !editor?.pending ? (
               <Layer
                 id="routesArrow"
                 type="symbol"
@@ -429,12 +509,19 @@ export default function MapView({
             />
           </GeoJSONSource>
         )}
+        {editor?.points.map((point, index) => (
+          <EditorPin
+            key={`${editor.reset}-${point.id ?? point.lat}-${pointLabel(index, editor.points.length, editor.closed)}-${isDark}`}
+            editor={editor} index={index}
+          />
+        ))}
       </MapLibreView>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
+  pin: { width: 44, height: 44 },
   container: {
     width: "100%",
     height: "100%",

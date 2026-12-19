@@ -152,3 +152,14 @@ export const userRelations = relations(user, ({ many, one }) => ({
     references: [userPreferences.userId],
   }),
 }))
+
+export const plannedRoutes = pgTable("planned_routes", {
+  id: uuid("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  distance: integer("distance").notNull(),
+  duration: integer("duration").notNull(),
+  snapshot: jsonb("snapshot").notNull(),
+  revision: integer("revision").notNull().default(1),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, table => [index("planned_routes_owner_idx").on(table.userId, table.updatedAt)])

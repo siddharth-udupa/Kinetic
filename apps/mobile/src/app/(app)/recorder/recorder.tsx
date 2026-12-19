@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { type TileProviderId, tileProviders } from "@repo/maps";
+import { tileProviders } from "@repo/maps";
 import {
 	formatDurationShort,
 	metersToDistance,
@@ -10,16 +10,14 @@ import type { ActivityTypes } from "@repo/types";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
-	Alert,
-	Modal,
-	ScrollView,
 	Text,
 	TouchableOpacity,
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView from "@/components/map/Map";
-import MapStyleSchemeToggle from "@/components/map/MapStyleSchemeToggle";
+import { MapStyleModal } from "@/components/map/TileProviderPicker"
+import ActionModal from "@/components/ui/ActionModal"
 import ActivityTypeModal from "@/components/ui/recorder/ActivityTypeModal";
 import BottomControlPanel from "@/components/ui/recorder/BottomControlPanel";
 import FloatingMapControls from "@/components/ui/recorder/FloatingMapControls";
@@ -43,6 +41,7 @@ export default function RecorderScreen() {
 
 	const [activityType, setActivityType] = useState<ActivityTypes>("run");
 	const { providerId, selectProvider } = useMapProvider();
+	const [mapInfoOpen, setMapInfoOpen] = useState(false)
 	const [isLayerPickerOpen, setIsLayerPickerOpen] = useState(false);
 	const [isActivityTypeModalOpen, setIsActivityTypeModalOpen] = useState(false);
 	const [recenterTrigger, setRecenterTrigger] = useState(0);
@@ -169,12 +168,7 @@ export default function RecorderScreen() {
 				<FloatingMapControls
 					onOpenLayerPicker={() => setIsLayerPickerOpen(true)}
 					onRecenterLocation={handleRecenterLocation}
-					onOpenInfo={() =>
-						Alert.alert(
-							"Map Info",
-							`Active Style: ${tileProviders[providerId]?.name || providerId}`,
-						)
-					}
+					onOpenInfo={() => setMapInfoOpen(true)}
 				/>
 
 				{errorMsg && (
@@ -228,79 +222,12 @@ export default function RecorderScreen() {
 				elevationUnit={elevationUnitLabel}
 			/>
 
-			<Modal
-				visible={isLayerPickerOpen}
-				animationType="slide"
-				transparent={true}
-				onRequestClose={() => setIsLayerPickerOpen(false)}
-			>
-				<View className="flex-1 bg-overlay justify-end">
-					<View className="bg-surface rounded-t-3xl p-5 max-h-[70%] shadow-2xl">
-						<View className="flex-row items-center justify-between mb-4 border-b border-line pb-3">
-							<View className="flex-row items-center">
-								<Ionicons name="layers" size={20} color={colors.accent} />
-								<Text className="text-ink font-bold text-lg ml-2">
-									Choose Map Style
-								</Text>
-							</View>
-							<TouchableOpacity
-								onPress={() => setIsLayerPickerOpen(false)}
-								className="bg-surface-muted p-1.5 rounded-full"
-							>
-								<Ionicons name="close" size={20} color={colors.inkMuted} />
-							</TouchableOpacity>
-						</View>
+			<ActionModal visible={mapInfoOpen} title="Map info" icon="map-outline"
+				description={tileProviders[providerId].name} onClose={() => setMapInfoOpen(false)}
+				primaryText="Done" onPrimaryPress={() => setMapInfoOpen(false)} />
 
-						<MapStyleSchemeToggle
-							currentProviderId={providerId}
-							onSelectProvider={(id) => {
-								selectProvider(id);
-								setIsLayerPickerOpen(false);
-							}}
-						/>
-
-						<ScrollView className="space-y-2">
-							{(Object.keys(tileProviders) as TileProviderId[]).map((key) => {
-								const provider = tileProviders[key];
-								const isSelected = providerId === key;
-								return (
-									<TouchableOpacity
-										key={key}
-										onPress={() => {
-											selectProvider(key);
-											setIsLayerPickerOpen(false);
-										}}
-										className={`p-3.5 rounded-xl border flex-row items-center justify-between my-1 ${
-											isSelected
-												? "bg-accent-soft border-accent"
-												: "bg-surface-muted-hover border-line"
-										}`}
-									>
-										<View className="flex-1 mr-2">
-											<Text
-												className={`font-semibold text-sm ${
-													isSelected
-														? "text-accent"
-														: "text-ink"
-												}`}
-											>
-												{provider.name}
-											</Text>
-										</View>
-										{isSelected && (
-											<Ionicons
-												name="checkmark-circle"
-												size={22}
-												color={colors.accent}
-											/>
-										)}
-									</TouchableOpacity>
-								);
-							})}
-						</ScrollView>
-					</View>
-				</View>
-			</Modal>
+			<MapStyleModal visible={isLayerPickerOpen} currentProviderId={providerId}
+				onSelectProvider={selectProvider} onClose={() => setIsLayerPickerOpen(false)} />
 
 			<ActivityTypeModal
 				visible={isActivityTypeModalOpen}

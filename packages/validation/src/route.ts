@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { routeEditError } from "./route-edit"
 
 /** The two profiles the v1 loop engine supports. */
 export const RouteProfileSchema = z.enum(["bike", "foot"])
@@ -53,3 +54,57 @@ export const LoopResponseSchema = z.object({
   warnings: z.array(z.string()),
 })
 export type LoopResponse = z.infer<typeof LoopResponseSchema>
+
+export const WaypointSchema = z.object({
+  id: z.string().uuid().optional(),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+})
+export const PathSchema = z.object({
+  profile: RouteProfileSchema,
+  points: z.array(WaypointSchema).min(2).max(20),
+  closed: z.boolean(),
+}).refine(draft => !routeEditError(draft))
+export type PathDraft = z.infer<typeof PathSchema>
+export type Waypoint = z.infer<typeof WaypointSchema>
+
+// Only previews can opt into a proposed edit. A saved plan always requires a real path.
+export const PathPreviewSchema = PathSchema.safeExtend({ suggestNearby: z.boolean().optional() })
+export type PathPreview = z.infer<typeof PathPreviewSchema>
+export const MAX_NEARBY_METRES = 75
+export const NearbyPointsSchema = z.object({
+  nearby: z.array(WaypointSchema.omit({ id: true }).extend({
+    index: z.number().int().min(0).max(19),
+  })).min(1).max(20),
+  maxMove: z.number().int().positive().max(MAX_NEARBY_METRES),
+})
+export type NearbyPoints = z.infer<typeof NearbyPointsSchema>
+
+export const PathResultSchema = z.object({
+  distance: z.number().int().positive().max(100000),
+  duration: z.number().int().nonnegative(),
+  snapped: z.array(WaypointSchema).min(2).max(20),
+  legs: z.array(z.object({
+    shape: z.string().min(2).max(500000),
+    distance: z.number().int().positive(),
+  })).min(1).max(19),
+})
+export type PathResult = z.infer<typeof PathResultSchema>
+export const PlanSchema = z.object({
+  version: z.literal(1),
+  activity: z.enum(["ride", "run"]).optional(),
+  draft: PathSchema,
+  result: PathResultSchema,
+})
+
+export type RouteBatch = {
+  routes: {
+    id: string
+    name: string
+    distance: number
+    duration: number
+    revision: number
+    line: string | null
+  }[]
+  next: { updated: string, id: string } | null
+}

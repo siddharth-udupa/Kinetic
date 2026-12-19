@@ -7,6 +7,7 @@ import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 import { TileLayers } from './TileLayers'
 import { MapZoomControls } from './MapZoomControls'
 import { decodePolyline } from '@repo/gpx'
+import { COLORS } from '@repo/shared'
 import {
   applyMapLibrePaint,
   getMapLibreStyle,
@@ -20,21 +21,7 @@ import {
 import { useTheme } from '@/hooks/useTheme'
 import { useMapProvider } from '@/hooks/useMapProvider'
 import type { UserLocation } from '@/hooks/useUserLocation'
-import type { MapRoute } from './types'
-
-type MapClientProps = {
-  encodedPolyline?: string
-  /** A set of alternative routes. When present these replace `encodedPolyline`. */
-  routes?: MapRoute[]
-  /** Which route in `routes` is drawn at full strength; the rest stay faint. */
-  activeRouteId?: string
-  isStatic?: boolean
-  isChangeable: boolean
-  userLocation?: UserLocation | null
-  /** Crosshair mode: the next map click becomes the start point. */
-  isPicking?: boolean
-  onPickLocation?: (fix: { lat: number; lng: number }) => void
-}
+import type { MapProps, MapRoute } from "./Map"
 
 type RouteProperties = {
   id: string
@@ -87,11 +74,13 @@ function syncRouteLayer(
   activeColor: string,
   arrowColor: string,
   showArrows: boolean,
+  casingColor?: string,
 ) {
   const source = map.getSource('routes') as maplibregl.GeoJSONSource | undefined
 
   if (collection.features.length === 0) {
     if (map.getLayer('routesArrow')) map.removeLayer('routesArrow')
+    if (map.getLayer('routesCasing')) map.removeLayer('routesCasing')
     if (map.getLayer('routesLine')) map.removeLayer('routesLine')
     if (source) map.removeSource('routes')
     return
@@ -105,6 +94,9 @@ function syncRouteLayer(
 
   if (source) {
     source.setData(collection)
+    if (casingColor && map.getLayer('routesCasing')) {
+      map.setPaintProperty('routesCasing', 'line-color', casingColor)
+    }
     map.setPaintProperty('routesLine', 'line-color', paint['line-color'])
     map.setPaintProperty('routesLine', 'line-width', paint['line-width'])
     map.setPaintProperty('routesLine', 'line-opacity', paint['line-opacity'])
@@ -114,6 +106,17 @@ function syncRouteLayer(
       data: collection,
     })
 
+    if (casingColor) map.addLayer({
+      id: 'routesCasing',
+      source: 'routes',
+      type: 'line',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': casingColor,
+        'line-width': 8,
+        'line-opacity': ['case', ['get', 'active'], 1, 0.1],
+      },
+    })
     map.addLayer({
       id: 'routesLine',
       type: 'line',
@@ -243,6 +246,9 @@ function distanceMetres(
 const RECENTER_THRESHOLD_METRES = 100
 
 export default function MapClient({
+  onMap,
+  initialView,
+  editing,
   encodedPolyline,
   routes,
   activeRouteId,
@@ -251,7 +257,7 @@ export default function MapClient({
   userLocation,
   isPicking = false,
   onPickLocation,
-}: MapClientProps) {
+}: MapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null)
   /* Effects must key off the live map instance: React can
      mount, discard and re-create the map (Strict Mode does exactly this), and a
@@ -273,7 +279,7 @@ export default function MapClient({
   const styleReadyRef = useRef<maplibregl.Map | null>(null)
   /* The theme chooses the default palette; a manual Light/Dark choice lives in
      the hook and is discarded when the theme changes again. */
-  const { providerId: currentProviderId, selectProvider } = useMapProvider()
+  const { providerId: currentProviderId, selectProvider } = useMapProvider(initialView?.providerId)
   /* Which style the live map is actually painting. Lets a palette swap skip
      setStyle entirely — that would reload every tile for ~500 ms. */
   const appliedProviderRef = useRef<TileProviderId | null>(null)
@@ -317,7 +323,7 @@ export default function MapClient({
         },
         properties: {
           id: route.id,
-          active: route.id === activeId,
+          active: editing ? activeRouteId !== "pending" : route.id === activeId,
         },
       }),
     )
@@ -330,7 +336,7 @@ export default function MapClient({
         ...features.filter((feature) => feature.properties.active),
       ],
     }
-  }, [decodedRoutes, activeId])
+  }, [decodedRoutes, activeId, editing, activeRouteId])
 
   /* Identifies the set, not the selection: switching cards must not move the
      camera, while a new request should frame its loops. */
@@ -340,14 +346,20 @@ export default function MapClient({
   )
 
   const cameraBounds = useMemo<[[number, number], [number, number]] | null>(() => {
-    const points = decodedRoutes.flatMap((route) => route.points)
-    if (points.length < 2) return null
-    const lngs = points.map((p) => p.lng)
-    const lats = points.map((p) => p.lat)
-    const minLng = Math.min(...lngs)
-    const maxLng = Math.max(...lngs)
-    const minLat = Math.min(...lats)
-    const maxLat = Math.max(...lats)
+    if (!decodedRoutes.length) return null
+    // Avoid four temporary arrays and spreading long tracks into Math.min/max.
+    let minLng = Infinity
+    let maxLng = -Infinity
+    let minLat = Infinity
+    let maxLat = -Infinity
+    for (const route of decodedRoutes) {
+      for (const { lat, lng } of route.points) {
+        minLng = Math.min(minLng, lng)
+        maxLng = Math.max(maxLng, lng)
+        minLat = Math.min(minLat, lat)
+        maxLat = Math.max(maxLat, lat)
+      }
+    }
     return [
       [minLng, minLat],
       [maxLng, maxLat],
@@ -380,14 +392,19 @@ export default function MapClient({
     providerMaxZoom,
   )
 
+  // The basemap can override the shell theme. Satellite imagery keeps the
+  // white outline, while the standard OpenStreetMap raster is light.
+  const darkMap = getTileProviderScheme(currentProviderId) === 'dark' || currentProviderId === 'esriSatellite'
+  const casingColor = darkMap ? COLORS.light.inkInverse : COLORS.light.ink
+
   const drawRoutes = useCallback((map: maplibregl.Map) => {
-    syncRouteLayer(map, routeGeoJSON, colors.accent, colors.onAccent, showRouteArrows)
+    syncRouteLayer(map, routeGeoJSON, colors.accent, colors.onAccent, showRouteArrows, editing ? casingColor : undefined)
 
     if (!hasRoutes) {
       fittedRoutesRef.current = null
       return
     }
-    if (!cameraBounds || fittedRoutesRef.current === routesKey) return
+    if (editing || !cameraBounds || fittedRoutesRef.current === routesKey) return
 
     map.fitBounds(cameraBounds, {
       padding: 40,
@@ -395,7 +412,7 @@ export default function MapClient({
       animate: false,
     })
     fittedRoutesRef.current = routesKey
-  }, [routeGeoJSON, cameraBounds, routesKey, hasRoutes, colors.accent,
+  }, [editing, casingColor, routeGeoJSON, cameraBounds, routesKey, hasRoutes, colors.accent,
     colors.onAccent, showRouteArrows, providerMaxZoom])
 
   const drawUserLocation = useCallback((map: maplibregl.Map) => {
@@ -414,8 +431,14 @@ export default function MapClient({
     const map = new maplibregl.Map({
       container,
       style: initialStyle,
-      center: defaultCenter,
-      zoom: defaultZoom,
+      center: initialView?.center ?? defaultCenter,
+      zoom: initialView?.zoom ?? defaultZoom,
+      // Static cards can start on the final bounds and avoid fetching a second
+      // set of tiles for the default city zoom before the style loads.
+      ...(staticMap && cameraBounds ? {
+        bounds: cameraBounds,
+        fitBoundsOptions: { padding: 40, maxZoom: Math.min(16, maxZoom) },
+      } : {}),
       // Without these the camera reaches MapLibre's z22 default and keeps
       // overzooming past the last tile the provider can serve.
       minZoom,
@@ -433,7 +456,7 @@ export default function MapClient({
     map.on('style.load', handleStyleLoad)
 
     appliedProviderRef.current = currentProviderId
-    fittedRoutesRef.current = null
+    fittedRoutesRef.current = staticMap && cameraBounds ? routesKey : null
     setMapInstance(map)
 
     return () => {
@@ -446,6 +469,11 @@ export default function MapClient({
   useEffect(() => {
     if (mapContainerRef.current) return mountMap(mapContainerRef.current, isStatic)
   }, [isStatic])
+
+  const notifyMap = useEffectEvent((map: maplibregl.Map, id: TileProviderId) => onMap?.(map, id))
+  useEffect(() => {
+    if (mapInstance) notifyMap(mapInstance, currentProviderId)
+  }, [mapInstance, currentProviderId])
 
   useEffect(() => {
     if (mapInstance && styleReadyRef.current === mapInstance) drawRoutes(mapInstance)

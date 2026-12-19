@@ -1,3 +1,4 @@
+import { RouteSession } from "@/components/map/RouteSession"
 import { Redirect, Stack } from "expo-router"
 import { ActivityIndicator, View } from "react-native"
 import { usePreferences } from "@/lib/preferencesStore"
@@ -30,5 +31,7 @@ export default function AppLayout() {
 
   // Explicit, not "auto": react-native-screens falls back to light glyphs on
   // Android when this is unset (or "auto"), which vanishes on a light screen.
-  return <Stack key={session.user.id} screenOptions={{ headerShown: false, statusBarStyle }} />
+  return <RouteSession key={session.user.id}>
+    <Stack screenOptions={{ headerShown: false, statusBarStyle }} />
+  </RouteSession>
 }

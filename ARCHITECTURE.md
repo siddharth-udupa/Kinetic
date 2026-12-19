@@ -125,7 +125,7 @@ Strava-clone/
 | Path aliases | `apps/web/tsconfig.json` aliases only `@repo/db` and `@repo/validation`. Everything else resolves through pnpm's `node_modules` symlinks. |
 | `tsconfig` inheritance | `tsconfig.base.json` (strict) → `tsconfig.package.json` (Bundler) for packages, → `tsconfig.node.json` (NodeNext) for the Node services, → `tsconfig.react.json` (Bundler, ES2017) for web. Packages use Bundler because they ship raw TS into Next and Metro, where extensionless relative imports are the norm. |
 | Linting | Root and web package lint commands both run `biome lint`. |
-| Tests | **There are none.** `pnpm test` deliberately exits 1. |
+| Tests | `pnpm test` runs Node tests with the route engine's `tsx` loader. |
 | Build/Docker | `apps/web` is built (`next build` → `.next/standalone`) for the `web` target. The `tiles` target ships a `pnpm deploy` of the tile-provider and runs it through `tsx`. The `mobile` target runs Metro (`expo start --web`). `compose.yaml` starts all three. |
 
 ### TypeScript config chain
@@ -864,11 +864,50 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/auth` | `app/auth/page.tsx` | Client | Better Auth client |
 | `/dashboard` | `app/dashboard/page.tsx` | **Server RSC** | ⭐ **direct DB** |
 | `/onboarding` | `app/onboarding/page.tsx` | **Server RSC** | Reads preferences in Drizzle. The client saves through API handlers. |
-| `/maps` | `app/maps/page.tsx` | Server | none — full-bleed map |
+| `/maps` | `app/maps/page.tsx` | Server | Session-scoped map and planner |
+| `/maps/routes` | `app/maps/routes/page.tsx` | Server | Private, paginated route library |
+| `/maps/routes/new`, `/maps/routes/[id]` | `app/maps/routes/[id]/page.tsx` | Server + client editor | Owner-scoped plan and distance preference |
 | `/upload` | `app/upload/page.tsx` | Client | one screen, two tabs in state: `POST /api/activities` from either |
 | `/activities` | `app/activities/page.tsx` | Server | Owner-only activity log with a featured latest entry and paginated route previews. |
 | `/activities/[id]` | `app/activities/[id]/page.tsx` | **Server RSC** | ⭐ direct DB |
 | `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | Redirect to the consolidated activity detail page. |
+
+### Manual route planning
+
+The editor in `components/map/editor` keeps drafts and undo history in memory.
+The Maps layout passes the current camera and basemap to a new draft once,
+for the same account. Unsaved edits prompt before links, browser history
+navigation, sign-out and page unload. While routing or retrying, the previous
+line is dimmed and only a result for the current draft enables Save.
+Authenticated `POST /api/routes/preview` forwards ordered points to the engine's
+`POST /path`. Valhalla resolves each leg for bicycle or pedestrian travel.
+Custom rides use `bicycle.use_roads = 1` to reduce detours off busy roads
+while respecting bicycle access and one-way restrictions. Runs keep pedestrian defaults.
+The engine verifies joins and snap distances and converts polyline6 to precision 1e-5.
+This flow is independent of the loop generator.
+
+Both editors request `suggestNearby` on previews. Normal snaps remain limited to
+30 m. When Valhalla finds no accessible road for a pin (171), the engine checks
+the original locations and nearby alternatives in one `/locate` call. It verifies
+the proposed route under the same activity, deadline and distance limits. A
+proposal contains only the affected pin positions and maximum move (up to 75 m).
+Accepting it is an undoable edit and triggers a new preview. Save stays disabled
+until the edited draft has a route. Saved drafts omit the preview flag.
+
+`/api/routes` handles GET (list or id), POST (create at revision zero or update)
+and DELETE. New or edited geometry is routed again on save and requires review if the preview changed.
+Web clients send the page's account in `x-route-account`. A mismatch rejects
+the request before storage or routing. The session supplies the owner.
+Retries reuse a create ID. A revision or ID conflict offers a copy with a fresh ID.
+The shared route rules in `packages/validation/src/route-edit.ts` handle endpoint joins, splits and time estimates.
+Returning to an explicitly placed start reuses the final leg. Validation checks
+adjacent stops including the implicit closing leg, allowing later revisits.
+The Ride/Run selection is stored separately from the routing profile. Activity-only
+changes reuse the verified geometry. The next waypoint edit applies the new profile.
+`packages/db/src/queries/plans.ts` scopes reads and writes to the session owner
+and checks revisions on mutations. Migration 0006 adds `planned_routes`.
+A saved plan is a versioned JSON snapshot with integer metre and second totals.
+It never contributes to activity history or streaks.
 
 ### Data fetching
 
@@ -959,6 +998,8 @@ Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `5.0.0-rc
 | `/(auth)/auth` | `src/app/(auth)/auth.tsx` | Combined sign-in / sign-up + Google OAuth |
 | `/(onboarding)` | `src/app/(onboarding)/index.tsx` | 3-slide carousel |
 | `/(app)/dashboard` | `src/app/(app)/dashboard.tsx` | Feed + hand-rolled tab bar + FABs |
+| `/(app)/routes` | `…/routes/index.tsx` | Private saved routes with lazy map cards |
+| `/(app)/routes/new`, `/(app)/routes/[id]` | `…/routes/[id].tsx` | Create or edit a road route |
 | `/(app)/recorder/recorder` | `…/recorder/recorder.tsx` | Fullscreen GPS recording |
 | `/(app)/recorder/save` | `…/recorder/save.tsx` | Post-recording review + save |
 | `/(app)/upload/manual` | `…/upload/manual.tsx` | Manual entry (659 lines) |
@@ -984,6 +1025,34 @@ flowchart TD
 Email and Google sign-ins both return to this gate. The theme provider applies the
 hydrated preference before the protected stack is displayed. The onboarding screen can
 preview a theme until the athlete leaves or commits it.
+
+### Mobile dialogs
+
+`src/components/ui/ActionModal.tsx` hosts native modals. Cards handle confirmations
+and short forms, sheets handle lists and pickers, and the fullscreen presentation
+lets the recorder animate its own metrics view.
+
+### Native route planning
+
+Maps opens **Create route** or **My routes** alongside the loop planner.
+`RouteSession` carries the basemap choice and camera in memory for the signed-in
+stack. A saved plan opens with its full route in view. Edits leave the camera
+alone until the user taps Fit. In `components/map/editor`, Add shows each
+tap as a MapLibre marker before routing finishes. Edit uses draggable
+annotations and ignores empty map taps. The waypoint sheet and undo history
+work in both modes. The bottom panel groups editing tools above My routes and Save,
+with extra padding beyond the device safe area.
+Select a leg and tap a new location to insert a stop. If several legs share
+the tapped road, a sheet offers each leg once in travel order. Drag either endpoint
+onto the other to join them and pull the joined marker away to split it.
+
+`lib/routes.ts` uses the authenticated client for the same endpoints as web.
+`usePreview` coalesces edits for 110 ms, cancels stale requests and retains up
+to 20 results within a two-million-character encoded shape budget. Pending
+routes are dimmed and cannot be saved. Activity selection preserves geometry.
+The library uses cursor pages of six, pull-to-refresh and FlatList viewability
+to defer map creation for 200 ms. Leaving the screen releases card maps.
+Saving invalidates the list on return. Recording state is independent.
 
 ### The activity detail bottom sheet
 
@@ -1219,7 +1288,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | `pnpm engine` | `pnpm --filter route-engine dev` → `tsx watch src/index.ts` |
 | `pnpm lint` | `biome lint` (the only real linter) |
 | `pnpm dbg` / `dbm` / `dbp` | `drizzle-kit generate` / `migrate` / `push` |
-| `pnpm test` | deliberately exits 1 — **no tests exist** |
+| `pnpm test` | Route engine, shared route edits and web navigation |
 
 ### Local dev order
 
@@ -1408,6 +1477,15 @@ inlines them.
 | 5 | `packages/validation/src/zodSchema.ts` | The input contract |
 | 6 | `packages/gpx/src/{parser,verify,haversine,simplify,polyline,stats,streams}.ts` | The math |
 | 7 | `packages/db/src/queries/activities.ts` | `CreateActivity` — the transaction |
+
+### "How does the route library load?"
+
+`/maps/routes` renders six summaries at a time. The server page and authenticated
+`GET /api/routes/feed` share `apps/web/lib/route-feed.ts`. Omit the cursor for the first batch. The cursor uses the
+exact PostgreSQL update time and route ID, scoped to the signed-in owner.
+Only the preview copy of the joined legs is simplified. The editor keeps the
+original snapshot. `RouteFeed.tsx` fetches near the end of the list and mounts
+static maps only for cards that stay visible for 200 ms.
 
 ### "How does the map work?"
 

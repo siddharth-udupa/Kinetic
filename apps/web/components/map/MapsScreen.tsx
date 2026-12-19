@@ -1,9 +1,11 @@
 "use client"
 
 import { useCallback, useMemo, useRef, useState } from "react"
-import { Route } from "lucide-react"
+import Link from "next/link"
+import { Pencil, Route } from "lucide-react"
 import type { LoopResponse, LoopRoute } from "@repo/validation"
 import MapView from "./Map"
+import { useMapLaunch, type MapViewState } from "./MapLaunch"
 import RouteOptions from "./RouteOptions"
 import RoutePlanner from "./RoutePlanner"
 import { isApproximateFix, useUserLocation } from "@/hooks/useUserLocation"
@@ -15,9 +17,11 @@ import { isApproximateFix, useUserLocation } from "@/hooks/useUserLocation"
  *  in the wrong city can be corrected by tapping the map, because a desk-bound
  *  laptop often has no better answer than an IP guess. */
 export default function MapsScreen({
+  accountId,
   /** Open the loop builder as soon as the page lands, for the nav's shortcut. */
   openPlanner = false,
 }: {
+  accountId: string
   openPlanner?: boolean
 }) {
   const [routeOptions, setRouteOptions] = useState<LoopRoute[]>([])
@@ -81,9 +85,14 @@ export default function MapsScreen({
     [setManualLocation, stopPicking],
   )
 
+  const { setLaunch } = useMapLaunch()
+  const camera = useRef<(() => MapViewState) | null>(null)
   return (
     <main className="relative h-[calc(100dvh-var(--shell-header-h))] w-full font-(family-name:--font-geist-sans)">
       <MapView
+        onMap={(map, providerId) => {
+          camera.current = () => ({ center: map.getCenter().toArray(), zoom: map.getZoom(), providerId })
+        }}
         routes={mapRoutes}
         activeRouteId={activeRouteId}
         isChangeable
@@ -113,6 +122,13 @@ export default function MapsScreen({
           />
         </div>
         {!isPlannerOpen ? (
+          <div className="divide-y divide-line rounded-2xl bg-surface">
+          <Link href="/maps/routes/new" onNavigate={() => {
+            if (camera.current) setLaunch({ accountId, view: camera.current() })
+          }} className="flex items-center gap-3 rounded-t-2xl py-2 pl-2 pr-5 font-bold tracking-tight hover:bg-surface-hover">
+            <span className="grid size-10 place-items-center rounded-xl bg-accent text-on-accent"><Pencil size={20} /></span>
+            <span>Create a route<span className="hidden text-xs font-medium tracking-normal text-ink-secondary sm:block">Choose points along the way</span></span>
+          </Link>
           <button
             type="button"
             onClick={() => setIsPlannerOpen(true)}
@@ -123,6 +139,8 @@ export default function MapsScreen({
             </span>
             <span>Plan a loop<span className="hidden text-xs font-medium tracking-normal text-ink-secondary sm:block">Ride or walk from a starting point</span></span>
           </button>
+          <Link href="/maps/routes" className="block p-3 text-center text-sm font-semibold text-accent-text">My routes</Link>
+          </div>
         ) : null}
       </div>
       <RouteOptions routes={routeOptions} activeRouteId={activeRouteId} onSelect={route => setActiveRouteId(String(route.rank))} className="pointer-events-none absolute bottom-7 left-3 right-3 z-10 flex justify-center" />

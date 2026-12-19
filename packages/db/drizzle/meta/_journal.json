@@ -43,6 +43,13 @@
       "when": 1797490309411,
       "tag": "0005_weekly_streak",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797579276350,
+      "tag": "0006_planned_routes",
+      "breakpoints": true
     }
   ]
 }

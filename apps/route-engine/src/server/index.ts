@@ -1,3 +1,4 @@
+import { path } from "./path.js"
 import express from "express"
 import { errorHandler } from "./error-handler.js"
 import { health } from "./health.js"
@@ -15,6 +16,7 @@ export function buildServer() {
 
   app.get("/health", health)
   app.post("/loop", loop)
+  app.post("/path", path)
 
   app.use((_request, response) => {
     response.status(404).json({ error: "Not found" })

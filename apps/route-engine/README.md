@@ -1,7 +1,7 @@
 # Route engine
 
-Express 5 service that owns loop generation: a health endpoint, a typed Valhalla
-client, the geometry primitives and `POST /loop`.
+Express 5 service for custom routes and generated loops. Both endpoints use
+the same typed Valhalla client and geometry primitives.
 
 Valhalla is the routing graph in `services/valhalla`. This service is the only
 thing that calls it; web and mobile reach it through the BFF, never Valhalla
@@ -49,6 +49,7 @@ a local graph; the engine has no public fallback.
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/health` | Proxies Valhalla `/status`; `200` when reachable, `503` when not |
+| `POST` | `/path` | Routes ordered waypoints for a custom ride or run |
 | `POST` | `/loop` | Builds a loop; `400` invalid body, `422` no candidate, `502` Valhalla failure |
 
 ```bash
@@ -72,6 +73,22 @@ Every response carries an `x-request-id`. An incoming `x-request-id` is reused
 when it is 128 characters or fewer of `[A-Za-z0-9._:-]`, otherwise a UUID is
 generated. The same id is sent to Valhalla and appears in the engine's
 `[valhalla]` log line.
+
+### `POST /path`
+
+Custom rides use Valhalla's bicycle profile with `use_roads: 1` so a busy
+road attracts less of a penalty when connecting waypoints. Bicycle access
+rules still apply. Runs and generated loops keep their default profiles.
+
+An editor can send `suggestNearby: true` to request a correction when Valhalla
+reports no suitable road within 30 m. A successful correction response contains
+`nearby` (zero-based pin indices with new coordinates) and `maxMove` in metres.
+The engine searches up to 75 m for non-motorway alternatives and checks the
+whole proposed route. The editor asks before applying the moves. A regular
+request returns a path or an error and never applies a correction.
+
+With the local South India graph running, include the NH66, NICE Road and
+short-leg regression tests by running `TEST_VALHALLA=1 pnpm test` at the root.
 
 ### `POST /loop`
 

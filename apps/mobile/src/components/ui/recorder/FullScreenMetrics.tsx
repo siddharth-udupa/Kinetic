@@ -1,7 +1,7 @@
+import ActionModal from "@/components/ui/ActionModal"
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Dimensions,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -159,15 +159,7 @@ export default function FullScreenMetrics({
   }))
 
   return (
-    <Modal
-      visible={isMounted}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onShow={handleShow}
-      onRequestClose={onMinimize}
-    >
+    <ActionModal presentation="fullscreen" visible={isMounted} onShow={handleShow} onClose={onMinimize}>
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <Animated.View
           style={[{ position: "absolute", overflow: "hidden" }, windowStyle]}
@@ -281,6 +273,6 @@ export default function FullScreenMetrics({
           </Animated.View>
         </Animated.View>
       </View>
-    </Modal>
+    </ActionModal>
   )
 }

@@ -115,6 +115,7 @@ export default function Navbar() {
   }
 
   async function handleSignOut() {
+    if (!window.dispatchEvent(new Event("before-sign-out", { cancelable: true }))) return
     setOpenPanel(null)
     setMobileOpen(false)
     await signOut()

@@ -23,7 +23,7 @@ Run these before declaring work done:
 pnpm lint                                  # biome lint — the real linter (lint only, not format; 2-space, no trailing semicolons, double quotes)
 pnpm --filter web exec tsc --noEmit       # typecheck web
 pnpm --filter mobile exec tsc --noEmit    # typecheck mobile
-pnpm test                                  # exits 1 — no tests exist yet
+pnpm test                                  # route engine, shared edits and web navigation
 
 pnpm dev        # all four apps + valhalla
 pnpm web        # next dev --webpack (turbopack off)
@@ -118,6 +118,13 @@ A native component cannot take a `var()` string, which is what those call sites
 need it for.
 
 ### Mobile (`apps/mobile`)
+
+Use `apps/mobile/src/components/ui/ActionModal.tsx` for **all mobile modals**,
+including alerts, confirmations, forms, pickers, bottom sheets and full-screen
+overlays. Use its card, sheet or fullscreen presentation. Keep React Native
+`Modal` inside that component and avoid system `Alert.alert` dialogs. Use
+`react-native-safe-area-context` for screen controls and leave extra space
+between touch targets and system navigation.
 
 Use the same named utilities: `bg-surface`, `text-ink-muted`, `border-line`,
 `bg-accent-soft`. They are wired to the same shared tokens, so a component writes
