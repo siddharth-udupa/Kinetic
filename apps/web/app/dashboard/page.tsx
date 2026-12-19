@@ -45,7 +45,7 @@ export default async function Dashboard() {
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           {initialActivities ? (
             <ActivityFeed initialActivities={initialActivities} userPreferences={userPreferences} userName={userName} userImage={userImage} />
-          ) : <p>Couldn’t load your feed. Refresh the page to try again.</p>}
+          ) : <p>Couldn't load your feed. Refresh the page to try again.</p>}
         </div>
       </div>
     </main>

@@ -180,7 +180,7 @@ function PlaceholderTab({ tab }: { tab: TabKey }) {
         {label}
       </Text>
       <Text className="mt-1.5 text-[14px] text-center" style={{ color: colors.inkMuted }}>
-        Group activities aren’t available yet.
+        Group activities aren't available yet.
       </Text>
     </View>
   )

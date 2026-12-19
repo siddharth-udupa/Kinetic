@@ -136,25 +136,25 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
 
   const instruction = tileError ? "Map unavailable. Choose another map style."
     : mode === "move" ? "Tap the new position for this point."
-    : mode === "insert" ? "Tap the road where the route should pass."
-    : changeProfile ? `Try these points with ${activity === "ride" ? "cycling" : "running"} directions?`
-    : suggestion ? nearbyPrompt(draft, suggestion, unit === "imperial")
-    : error ? error
-    : pending ? "Finding a road…"
-    : closed ? "Drag the joined pin to separate the finish."
-    : result && activityFor(draft) !== activity
-      ? `Route unchanged. The next edit uses ${activity === "run" ? "running" : "cycling"} directions.`
-    : editing && points.length === 1 ? "Drag the start pin to move it. Choose Add to set your finish."
-    : editing && full ? "Tap a pin for options or drag it to move it."
-    : editing ? "Tap or drag a pin. Tap the route to insert a point."
-    : full ? "20 points reached. Remove a point to add another."
-    : !points.length ? "Tap a road to set your start."
-    : points.length === 1 ? "Tap another road to set your finish."
-    : "Tap a road to extend the route. Choose Edit to move pins."
+      : mode === "insert" ? "Tap the road where the route should pass."
+        : changeProfile ? `Try these points with ${activity === "ride" ? "cycling" : "running"} directions?`
+          : suggestion ? nearbyPrompt(draft, suggestion, unit === "imperial")
+            : error ? error
+              : pending ? "Finding a road…"
+                : closed ? "Drag the joined pin to separate the finish."
+                  : result && activityFor(draft) !== activity
+                    ? `Route unchanged. The next edit uses ${activity === "run" ? "running" : "cycling"} directions.`
+                    : editing && points.length === 1 ? "Drag the start pin to move it. Choose Add to set your finish."
+                      : editing && full ? "Tap a pin for options or drag it to move it."
+                        : editing ? "Tap or drag a pin. Tap the route to insert a point."
+                          : full ? "20 points reached. Remove a point to add another."
+                            : !points.length ? "Tap a road to set your start."
+                              : points.length === 1 ? "Tap another road to set your finish."
+                                : "Tap a road to extend the route. Choose Edit to move pins."
 
   function dialog() {
     if (discard) return <ActionModal visible title="Discard changes?" icon="warning-outline" iconVariant="warning"
-      description="You’ll lose your unsaved route edits." onClose={() => setDiscard(undefined)}
+      description="You'll lose your unsaved route edits." onClose={() => setDiscard(undefined)}
       secondaryText="Keep editing" onSecondaryPress={() => setDiscard(undefined)}
       primaryText="Discard" primaryVariant="destructive" onPrimaryPress={() => {
         setDiscard(undefined)
@@ -219,8 +219,10 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
     return null
   }
 
-  return <View className="flex-1 bg-surface" style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16,
-    paddingLeft: insets.left, paddingRight: insets.right }}>
+  return <View className="flex-1 bg-surface" style={{
+    paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16,
+    paddingLeft: insets.left, paddingRight: insets.right
+  }}>
     <View className="flex-row items-center gap-2 px-3 pb-2">
       <Tool icon="arrow-back" label="Back" onPress={() => router.canGoBack() ? router.back() : router.replace("/routes")} />
       <Text numberOfLines={1} className="flex-1 text-base font-bold text-ink">{saved?.name ?? "New route"}</Text>
@@ -277,7 +279,7 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
       <View className="flex-row items-center gap-1 border-t border-line py-2">
         {closed ? <Tool icon="return-up-back-outline" label="Reopen route" caption="Reopen"
           onPress={() => { state.edit({ ...draft, closed: false }); choose("add") }} />
-        : <Tool icon="add-circle-outline" label="Add points" caption="Add" active={mode === "add"} onPress={() => choose("add")} />}
+          : <Tool icon="add-circle-outline" label="Add points" caption="Add" active={mode === "add"} onPress={() => choose("add")} />}
         <Tool icon="create-outline" label="Edit points and route" caption="Edit" active={editing}
           disabled={!points.length} onPress={() => choose("edit")} />
         <Tool icon="arrow-undo-outline" label="Undo" caption="Undo" disabled={!state.canUndo} onPress={() => state.history(false)} />

@@ -44,6 +44,6 @@ export async function findNearby(
     nearby.push({ index: i, ...choice.point })
     maxMove = Math.max(maxMove, Math.ceil(choice.distance))
   }
-  if (!nearby.length) return { error: "Couldn’t match the pins to roads. Move a pin and try again." }
+  if (!nearby.length) return { error: "Couldn't match the pins to roads. Move a pin and try again." }
   return { nearby, maxMove }
 }

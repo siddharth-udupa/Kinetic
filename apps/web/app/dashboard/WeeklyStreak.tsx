@@ -33,7 +33,7 @@ export default function WeeklyStreak() {
   }, [])
 
   if (streak === undefined) return <p className="h-36 text-ink-muted">Loading this week…</p>
-  if (!streak) return <p className="text-ink-secondary">Couldn’t load your streak.</p>
+  if (!streak) return <p className="text-ink-secondary">Couldn't load your streak.</p>
 
   const { now, weeks, workouts } = streak
   const today = (now.getDay() + 6) % 7

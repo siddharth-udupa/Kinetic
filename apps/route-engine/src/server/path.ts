@@ -127,7 +127,7 @@ export async function path(req: Request, res: Response) {
     if (!(error instanceof ValhallaError)) throw error
     const code = routingCode(error)
     if (code === 171) return reject(`No mapped ${profile === "bike" ? "cycling" : "pedestrian"} access near a pin. Try a side road.`)
-    if (code === 170 || code === 441 || code === 442) return reject("These roads don’t connect for this activity. Try another crossing.")
+    if (code === 170 || code === 441 || code === 442) return reject("These roads don't connect for this activity. Try another crossing.")
     if (code === 154) return reject("Shorten the route to 100 km or less.")
     return res.status(error.code === "timeout" ? 504 : 502).json({ error: "Routing unavailable. Try again." })
   } finally {

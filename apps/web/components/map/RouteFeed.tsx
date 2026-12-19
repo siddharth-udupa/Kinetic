@@ -126,7 +126,7 @@ export default function RouteFeed({ accountId, initial, unit }: { accountId: str
     {!routes.length && !next && <p className="text-ink-secondary">Your private routes appear here when you save them.</p>}
     {routes.map(route => <RouteCard key={route.id} accountId={accountId} route={route} unit={unit} onDelete={remove} />)}
     {next && <div ref={sentinel} className="text-center text-sm" aria-live="polite">
-      {status === "error" && <p className="text-danger-text">Couldn’t load more routes.</p>}
+      {status === "error" && <p className="text-danger-text">Couldn't load more routes.</p>}
       <button type="button" disabled={status === "loading"} onClick={loadMore}
         className="p-3 font-semibold text-accent-text disabled:text-ink-secondary">
         {status === "loading" ? "Loading routes…" : status === "error" ? "Try again" : "Load more routes"}

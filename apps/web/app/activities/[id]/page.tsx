@@ -2,6 +2,7 @@ import ActivityChartWrapper from "@/components/charts/ActivityChartWrapper"
 import { auth } from "@/lib/auth"
 import { getActivityDetails } from "@repo/db"
 import { formatDateAndTime, SYSTEM_DEFAULTS } from "@repo/units"
+import { z } from "@repo/validation"
 import { ChevronLeft, User } from "lucide-react"
 import { headers } from "next/headers"
 import Image from "next/image"
@@ -17,6 +18,7 @@ export default async function Activity({ params, searchParams }: {
   if (!session) redirect("/auth")
 
   const { id } = await params
+  if (!z.uuid().safeParse(id).success) notFound()
   const activity = await getActivityDetails(id, session.user.id)
   if (!activity) notFound()
 

@@ -916,16 +916,24 @@ It never contributes to activity history or streaks.
    Mobile uses authenticated `GET /api/activities/streak?timeZone=…` with the same query. The home feed header refreshes after feed invalidation, on foreground and at local midnight.
 2. **Client component → route handler `fetch`.** Uploads, feed pagination, onboarding, settings and route planning.
 
-> [!warning] There are **no** `loading.tsx`, `error.tsx`, `not-found.tsx`, or `template.tsx` anywhere
-> Every navigation to `/dashboard` or `/activities/[id]` blocks on a full round-trip with no
-> streaming shell. The `Suspense` boundaries that do exist are **client-side code splitting**,
-> not route-level loading UI.
+### Page errors
+
+`app/error.tsx` keeps the shared navigation available and retries the failed page
+with fresh server data. If the root layout itself fails, `app/global-error.tsx`
+provides an independent document with a full reload. Both use `RecoveryPage`
+and show only a numeric error reference when available. Next.js still handles
+developer diagnostics.
+
+`app/not-found.tsx` handles unknown URLs. Activity and route detail pages have
+their own `not-found.tsx` files linking back to the corresponding list. Invalid
+IDs, missing records and records outside the signed-in account all use the
+same response for each type.
 
 ### API surface
 
 | Method · Path | Auth | Validation | Notes |
 |---|---|---|---|
-| `GET /api/activities` | ✅ 401 | Integer page and limit | Returns the signed-in user’s activities as a bare array. Defaults to page 0 and limit 5. Limit is 1–100. Legacy clients can still send `userId`. |
+| `GET /api/activities` | ✅ 401 | Integer page and limit | Returns the signed-in user's activities as a bare array. Defaults to page 0 and limit 5. Limit is 1–100. Legacy clients can still send `userId`. |
 | `POST /api/activities` | ✅ 401 | ✅ Zod ×3 sources | 12 MB streamed body cap. Owner comes from the session. `201 {success, data}` |
 | `GET /api/activities/[activityId]` | ✅ 401 | — | Looks up the activity by ID and session owner. Returns `{ data: activity }` or 404. |
 | `DELETE /api/activities/[activityId]` | ✅ 401 | — | Deletes the activity by ID and session owner. Returns 404 on no match. |
