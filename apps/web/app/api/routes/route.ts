@@ -8,7 +8,7 @@ const save = identity.extend({ name: z.string().trim().min(1).max(100), snapshot
 
 export async function GET(request: Request) {
   const userId = await owner(request)
-  if (!userId) return failure("Sign in again.", 401)
+  if (userId instanceof Response) return userId
   const params = new URL(request.url).searchParams
   const id = params.get("id")
   if (id) {
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const userId = await owner(request)
-  if (!userId) return failure("Sign in again.", 401)
+  if (userId instanceof Response) return userId
   const parsed = save.safeParse(await readJson(request, 1_100_000))
   if (!parsed.success) return failure("Check your name and route.", 400)
   const { id, revision, snapshot, name } = parsed.data
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   const userId = await owner(request)
-  if (!userId) return failure("Sign in again.", 401)
+  if (userId instanceof Response) return userId
   const parsed = identity.safeParse(await readJson(request))
   if (!parsed.success) return failure("Invalid route.", 400)
   const { id, revision } = parsed.data

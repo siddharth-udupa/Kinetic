@@ -23,7 +23,7 @@ Run these before declaring work done:
 pnpm lint                                  # biome lint — the real linter (lint only, not format; 2-space, no trailing semicolons, double quotes)
 pnpm --filter web exec tsc --noEmit       # typecheck web
 pnpm --filter mobile exec tsc --noEmit    # typecheck mobile
-pnpm test                                  # exits 1 — no tests exist yet
+pnpm test                                  # route engine, shared edits and web navigation
 
 pnpm dev        # all four apps + valhalla
 pnpm web        # next dev --webpack (turbopack off)

@@ -27,6 +27,9 @@ export async function routeRequest<T>(path: string, options: {
   try {
     const { data, error } = await authClient.$fetch<T>(`${API_URL}/api/routes${path}`, {
       method: options.method ?? "GET",
+      // Better Auth's default parser revives ISO-shaped strings as Date objects,
+      // including free-form route names. A successful DELETE has no body.
+      jsonParser: text => text ? JSON.parse(text) : null,
       signal: controller.signal,
       ...(options.body ? {
         headers: { "Content-Type": "application/json" },

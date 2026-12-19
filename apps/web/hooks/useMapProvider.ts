@@ -16,11 +16,11 @@ type Choice = { forScheme: TileStyleScheme; providerId: TileProviderId }
  * manual Light/Dark choice overrides it until the theme changes again; picking
  * a raster style keeps that provider across theme changes.
  */
-export function useMapProvider() {
+export function useMapProvider(initial?: TileProviderId) {
   const { isDark } = useTheme()
   const scheme: TileStyleScheme = isDark ? "dark" : "light"
-  const [familyId, setFamilyId] = useState<TileProviderId>(DEFAULT_TILE_PROVIDER)
-  const [choice, setChoice] = useState<Choice | null>(null)
+  const [familyId, setFamilyId] = useState(() => getTileProviderForScheme(initial ?? DEFAULT_TILE_PROVIDER, "light"))
+  const [choice, setChoice] = useState<Choice | null>(initial ? { forScheme: scheme, providerId: initial } : null)
 
   const isManual = choice?.forScheme === scheme
   const providerId = isManual

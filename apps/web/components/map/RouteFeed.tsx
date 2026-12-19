@@ -5,6 +5,7 @@ import { ChevronRight, Route } from "lucide-react"
 import Link from "next/link"
 import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { RouteBatch } from "@repo/validation"
+import { useSession } from "@/lib/auth-client"
 import DeleteRoute from "./editor/DeleteRoute"
 
 const PreviewMap = lazy(() => import("./Map"))
@@ -41,8 +42,8 @@ function RoutePreview({ line }: { line: string }) {
   </div>
 }
 
-const RouteCard = memo(function RouteCard({ route, unit, onDelete }: {
-  route: Summary, unit: Unit, onDelete: (id: string) => void
+const RouteCard = memo(function RouteCard({ route, unit, onDelete, accountId }: {
+  route: Summary, unit: Unit, onDelete: (id: string) => void, accountId: string
 }) {
   const minutes = Math.ceil(route.duration / 60)
   return <article className="relative rounded-2xl border border-line bg-surface shadow-card">
@@ -67,12 +68,14 @@ const RouteCard = memo(function RouteCard({ route, unit, onDelete }: {
       {route.line && <RoutePreview line={route.line} />}
     </Link>
     <div className="absolute right-2 top-1 sm:right-3 sm:top-3">
-      <DeleteRoute id={route.id} name={route.name} revision={route.revision} onDelete={onDelete} />
+      <DeleteRoute accountId={accountId} id={route.id} name={route.name} revision={route.revision} onDelete={onDelete} />
     </div>
   </article>
 })
 
-export default function RouteFeed({ initial, unit }: { initial: RouteBatch, unit: Unit }) {
+export default function RouteFeed({ accountId, initial, unit }: { accountId: string, initial: RouteBatch, unit: Unit }) {
+  const { data: session, isPending } = useSession()
+  const switched = !isPending && session?.user.id !== accountId
   const [routes, setRoutes] = useState(initial.routes)
   const [next, setNext] = useState(initial.next)
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle")
@@ -90,6 +93,7 @@ export default function RouteFeed({ initial, unit }: { initial: RouteBatch, unit
     setStatus("loading")
     try {
       const response = await fetch(`/api/routes/feed?${new URLSearchParams(next)}`, {
+        headers: { "x-route-account": accountId },
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
       })
       if (!response.ok) throw new Error("Route request failed")
@@ -103,22 +107,24 @@ export default function RouteFeed({ initial, unit }: { initial: RouteBatch, unit
     } finally {
       if (request.current === controller) request.current = null
     }
-  }, [next])
+  }, [accountId, next])
 
   useEffect(() => () => request.current?.abort(), [])
 
   useEffect(() => {
-    if (!sentinel.current || !next || status !== "idle") return
+    if (switched || !sentinel.current || !next || status !== "idle") return
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) void loadMore()
     }, { rootMargin: "0px 0px 400px" })
     observer.observe(sentinel.current)
     return () => observer.disconnect()
-  }, [next, status, loadMore])
+  }, [next, status, loadMore, switched])
+
+  if (switched) return <p role="alert">Account changed. Reload to see your routes.</p>
 
   return <div className="space-y-5">
     {!routes.length && !next && <p className="text-ink-secondary">Your private routes appear here when you save them.</p>}
-    {routes.map(route => <RouteCard key={route.id} route={route} unit={unit} onDelete={remove} />)}
+    {routes.map(route => <RouteCard key={route.id} accountId={accountId} route={route} unit={unit} onDelete={remove} />)}
     {next && <div ref={sentinel} className="text-center text-sm" aria-live="polite">
       {status === "error" && <p className="text-danger-text">Couldn’t load more routes.</p>}
       <button type="button" disabled={status === "loading"} onClick={loadMore}

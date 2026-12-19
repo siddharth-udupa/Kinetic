@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic'
 import type { UserLocation } from '@/hooks/useUserLocation'
 import type { MapRoute } from './types'
+import type { MapViewState } from "./MapLaunch"
 
 const MapClient = dynamic(() => import('./MapClient'), {
   ssr: false,
@@ -13,8 +14,9 @@ const MapClient = dynamic(() => import('./MapClient'), {
  *  the set, so the engine's rank is enough. */
 export type { MapRoute }
 
-type MapProps = {
-  onMap?: (map: import("maplibre-gl").Map) => void
+export type MapProps = {
+  onMap?: (map: import("maplibre-gl").Map, providerId: MapViewState["providerId"]) => void
+  initialView?: MapViewState
   editing?: boolean
   encodedPolyline?: string
   /** A set of alternative routes. When present these replace `encodedPolyline`. */
@@ -28,30 +30,6 @@ type MapProps = {
   onPickLocation?: (fix: { lat: number; lng: number }) => void
 }
 
-export default function MapView({
-  onMap,
-  editing,
-  encodedPolyline,
-  routes,
-  activeRouteId,
-  isStatic,
-  isChangeable,
-  userLocation,
-  isPicking,
-  onPickLocation,
-}: MapProps) {
-  return (
-    <MapClient
-      onMap={onMap}
-      editing={editing}
-      encodedPolyline={encodedPolyline}
-      routes={routes}
-      activeRouteId={activeRouteId}
-      isStatic={isStatic}
-      isChangeable={isChangeable}
-      userLocation={userLocation}
-      isPicking={isPicking}
-      onPickLocation={onPickLocation}
-    />
-  )
+export default function MapView(props: MapProps) {
+  return <MapClient {...props} />
 }

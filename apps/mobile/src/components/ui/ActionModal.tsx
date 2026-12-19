@@ -272,7 +272,8 @@ function ActionCard({
   }
 
   return (
-    <View style={styles.modalCard} className={`bg-surface/95 rounded-3xl w-full max-w-sm border border-line-muted shadow-2xl ${className}`}>
+    <View style={{ backgroundColor: colors.surface, maxHeight: "100%" }}
+      className={`rounded-3xl w-full max-w-sm border border-line-muted shadow-2xl ${className}`}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22 }} bounces={false}>
         {onClose && (
           <TouchableOpacity
@@ -324,13 +325,4 @@ export default ActionModal
 
 const styles = StyleSheet.create({
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  modalCard: {
-    maxHeight: "100%",
-    ...Platform.select({
-      web: {
-        backdropFilter: "blur(16px)",
-        WebkitBackdropFilter: "blur(16px)",
-      },
-    }),
-  },
 })

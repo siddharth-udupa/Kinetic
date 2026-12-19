@@ -9,7 +9,7 @@ const cursor = z.object({
 
 export async function GET(request: Request) {
   const userId = await owner(request)
-  if (!userId) return failure("Sign in again.", 401)
+  if (userId instanceof Response) return userId
   const params = new URL(request.url).searchParams
   const after = cursor.optional().safeParse(params.size ? Object.fromEntries(params) : undefined)
   if (!after.success) return failure("Invalid route cursor.", 400)

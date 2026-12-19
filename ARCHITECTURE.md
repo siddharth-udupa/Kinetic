@@ -125,7 +125,7 @@ Strava-clone/
 | Path aliases | `apps/web/tsconfig.json` aliases only `@repo/db` and `@repo/validation`. Everything else resolves through pnpm's `node_modules` symlinks. |
 | `tsconfig` inheritance | `tsconfig.base.json` (strict) → `tsconfig.package.json` (Bundler) for packages, → `tsconfig.node.json` (NodeNext) for the Node services, → `tsconfig.react.json` (Bundler, ES2017) for web. Packages use Bundler because they ship raw TS into Next and Metro, where extensionless relative imports are the norm. |
 | Linting | Root and web package lint commands both run `biome lint`. |
-| Tests | **There are none.** `pnpm test` deliberately exits 1. |
+| Tests | `pnpm test` runs Node tests with the route engine's `tsx` loader. |
 | Build/Docker | `apps/web` is built (`next build` → `.next/standalone`) for the `web` target. The `tiles` target ships a `pnpm deploy` of the tile-provider and runs it through `tsx`. The `mobile` target runs Metro (`expo start --web`). `compose.yaml` starts all three. |
 
 ### TypeScript config chain
@@ -864,7 +864,7 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/auth` | `app/auth/page.tsx` | Client | Better Auth client |
 | `/dashboard` | `app/dashboard/page.tsx` | **Server RSC** | ⭐ **direct DB** |
 | `/onboarding` | `app/onboarding/page.tsx` | **Server RSC** | Reads preferences in Drizzle. The client saves through API handlers. |
-| `/maps` | `app/maps/page.tsx` | Server | none — full-bleed map |
+| `/maps` | `app/maps/page.tsx` | Server | Session-scoped map and planner |
 | `/maps/routes` | `app/maps/routes/page.tsx` | Server | Private, paginated route library |
 | `/maps/routes/new`, `/maps/routes/[id]` | `app/maps/routes/[id]/page.tsx` | Server + client editor | Owner-scoped plan and distance preference |
 | `/upload` | `app/upload/page.tsx` | Client | one screen, two tabs in state: `POST /api/activities` from either |
@@ -875,14 +875,25 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 ### Manual route planning
 
 The editor in `components/map/editor` keeps drafts and undo history in memory.
+The Maps layout passes the current camera and basemap to a new draft once,
+for the same account. Unsaved edits prompt before links, browser history
+navigation, sign-out and page unload. While routing or retrying, the previous
+line is dimmed and only a result for the current draft enables Save.
 Authenticated `POST /api/routes/preview` forwards ordered points to the engine's
-`POST /path`. Valhalla resolves each leg for bicycle or pedestrian travel. The
-engine verifies joins and snap distances and converts polyline6 to precision 1e-5.
+`POST /path`. Valhalla resolves each leg for bicycle or pedestrian travel.
+Custom rides use `bicycle.use_roads = 1` to reduce detours off busy roads
+while respecting bicycle access and one-way restrictions. Runs keep pedestrian defaults.
+The engine verifies joins and snap distances and converts polyline6 to precision 1e-5.
 This flow is independent of the loop generator.
 
 `/api/routes` handles GET (list or id), POST (create at revision zero or update)
 and DELETE. New or edited geometry is routed again on save and requires review if the preview changed.
+Web clients send the page's account in `x-route-account`. A mismatch rejects
+the request before storage or routing. The session supplies the owner.
+Retries reuse a create ID. A revision or ID conflict offers a copy with a fresh ID.
 The shared route rules in `packages/validation/src/route-edit.ts` handle endpoint joins, splits and time estimates.
+Returning to an explicitly placed start reuses the final leg. Validation checks
+adjacent stops including the implicit closing leg, allowing later revisits.
 The Ride/Run selection is stored separately from the routing profile. Activity-only
 changes reuse the verified geometry. The next waypoint edit applies the new profile.
 `packages/db/src/queries/plans.ts` scopes reads and writes to the session owner
@@ -1022,7 +1033,8 @@ alone until the user taps Fit. `components/map/editor` handles direct
 map taps in Draw mode, draggable MapLibre annotations, the waypoint sheet and
 undo history. The bottom panel groups editing tools above My routes and Save,
 with extra padding beyond the device safe area.
-Select a leg and tap a new location to insert a stop. Drag either endpoint
+Select a leg and tap a new location to insert a stop. If several legs share
+the tapped road, a sheet offers each leg once in travel order. Drag either endpoint
 onto the other to join them and pull the joined marker away to split it.
 
 `lib/routes.ts` uses the authenticated client for the same endpoints as web.
@@ -1267,7 +1279,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | `pnpm engine` | `pnpm --filter route-engine dev` → `tsx watch src/index.ts` |
 | `pnpm lint` | `biome lint` (the only real linter) |
 | `pnpm dbg` / `dbm` / `dbp` | `drizzle-kit generate` / `migrate` / `push` |
-| `pnpm test` | deliberately exits 1 — **no tests exist** |
+| `pnpm test` | Route engine, shared route edits and web navigation |
 
 ### Local dev order
 

@@ -23,6 +23,38 @@ export function estimatedSeconds(activity: RouteActivity, draft: PathDraft, resu
 // Match the visible marker, independent of map zoom or device pixel density.
 export const snapRadius = 18
 
+function samePosition(a: Waypoint, b: Waypoint) {
+  return a.lat === b.lat && a.lng === b.lng
+}
+
+// A closed route spends one stop on the implicit trip back to its start.
+// A single joined pin is a valid local edit until the finish is pulled free.
+export function routeEditError({ points, closed }: { points: Waypoint[], closed: boolean }) {
+  if (points.length + Number(closed) > 20) return "Limit reached. Remove a point first."
+  if (points.length < 2) return
+  const legs = closed ? points.length : points.length - 1
+  for (let i = 0; i < legs; i++) {
+    if (samePosition(points[i], points[(i + 1) % points.length])) return "Choose a different position."
+  }
+}
+
+// A leg can be hit multiple times across tiles, line layers and direction arrows.
+export function hitLegs(ids: unknown[], count: number) {
+  const hits = new Set(ids)
+  const legs: number[] = []
+  for (let i = 0; i < count; i++) {
+    if (hits.has(i) || hits.has(String(i))) legs.push(i)
+  }
+  return legs
+}
+
+export function toggleReturn(draft: PathDraft): PathDraft {
+  const { points, closed } = draft
+  // An explicitly placed return already supplies the last leg.
+  const returned = !closed && points.length > 2 && samePosition(points[0], points[points.length - 1])
+  return { ...draft, closed: !closed, points: returned ? points.slice(0, -1) : points }
+}
+
 export function movePoint(draft: PathDraft, index: number, target: Waypoint, overlaps: boolean, newId: () => string): PathDraft {
   const { points, closed } = draft
   const last = points.length - 1

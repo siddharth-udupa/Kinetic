@@ -1,12 +1,19 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { activityFor, estimatedSeconds, forActivity, movePoint } from "../src/route-edit.ts"
+import { activityFor, estimatedSeconds, forActivity, hitLegs, movePoint, routeEditError, toggleReturn } from "../src/route-edit.ts"
+import { PathSchema } from "../src/route.ts"
 
 const a = { lat: 12, lng: 77 }
 const b = { lat: 12.1, lng: 77 }
 const c = { lat: 12, lng: 77.1 }
 const ride = { profile: "bike", points: [a, b, c], closed: false }
 const id = () => "new"
+
+test("overlapping road layers resolve to distinct legs in travel order", () => {
+  assert.deepEqual(hitLegs(["1", 1, "0", "1", 0, null, "2"], 2), [0, 1])
+  assert.deepEqual(hitLegs([0, "0", "0"], 1), [0])
+  assert.deepEqual(hitLegs([null, undefined, "", "1", -1], 1), [])
+})
 
 test("merge either end, preserve stops, and pull the finish free", () => {
   for (const [index, anchor] of [[0, c], [2, a]]) {
@@ -22,7 +29,35 @@ test("merge either end, preserve stops, and pull the finish free", () => {
 test("two overlapping ends can still be separated", () => {
   const joined = movePoint({ ...ride, points: [a, b] }, 1, a, true, id)
   assert.deepEqual(joined.points, [a])
+  assert.equal(routeEditError(joined), undefined)
+  assert.equal(PathSchema.safeParse(joined).success, false)
   assert.deepEqual(movePoint(joined, 0, b, false, id).points, [a, { ...b, id: "new" }])
+})
+
+test("return to start reuses an explicit finish, even at the stop limit", () => {
+  const full = [a, ...Array.from({ length: 18 }, (_, i) => i % 2 ? b : c), { ...a }]
+  for (const points of [[a, b, { ...a }], full]) {
+    const open = { ...ride, points }
+    const closed = toggleReturn(open)
+    assert.deepEqual(closed, { ...ride, closed: true, points: points.slice(0, -1) })
+    assert.ok(PathSchema.safeParse(closed).success)
+    assert.equal(open.points.length, points.length)
+    assert.equal(toggleReturn(closed).closed, false)
+  }
+})
+
+test("reject zero length legs including implicit closure, but allow revisits", () => {
+  const revisit = { ...ride, points: [a, b, { ...a }] }
+  assert.ok(PathSchema.safeParse(revisit).success)
+  assert.ok(PathSchema.safeParse({ ...revisit, points: [a, b, a, c], closed: true }).success)
+  for (const draft of [
+    { ...ride, points: [a, { ...a }, b] },
+    { ...revisit, closed: true },
+    toggleReturn({ ...ride, points: Array.from({ length: 20 }, (_, i) => i % 2 ? b : a) }),
+  ]) {
+    assert.ok(routeEditError(draft))
+    assert.equal(PathSchema.safeParse(draft).success, false)
+  }
 })
 
 test("changing the estimate leaves the draft intact until the next edit", () => {

@@ -19,7 +19,7 @@
     "dbg": "pnpm --filter db dbg",
     "dbm": "pnpm --filter db dbm",
     "dbp": "pnpm --filter db dbp",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "pnpm --filter route-engine test ../../packages/validation/test/route-edit.test.mjs ../../apps/web/test/route-editor.test.mjs"
   },
   "keywords": [],
   "author": "",

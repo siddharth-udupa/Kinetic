@@ -15,7 +15,7 @@ import {
   type TileProviderId,
 } from "@repo/maps"
 import { COLORS } from "@repo/shared"
-import type { Waypoint } from "@repo/validation"
+import { hitLegs, type Waypoint } from "@repo/validation"
 import WaypointBadge, { pointLabel } from "./editor/WaypointBadge"
 import { useTheme } from "@/hooks/useTheme"
 
@@ -46,7 +46,7 @@ export type MapProps = {
     reset: number
     onMove: (index: number, point: Waypoint) => void
     onSelect: (index: number) => void
-    onLeg?: (index: number) => void
+    onLegs?: (indices: number[]) => void
     onMapError: (failed: boolean) => void
   }
   encodedPolyline?: string
@@ -417,10 +417,10 @@ export default function MapView({
 
         {routeData && (
           <GeoJSONSource id="routes" data={routeData}
-            onPress={editor?.onLeg ? event => {
+            onPress={editor?.onLegs ? event => {
               event.stopPropagation()
-              const leg = Number(event.nativeEvent.features[0]?.properties?.id)
-              if (Number.isInteger(leg)) editor.onLeg?.(leg)
+              const legs = hitLegs(event.nativeEvent.features.map(f => f.properties?.id), routes?.length ?? 0)
+              if (legs.length) editor.onLegs?.(legs)
             } : undefined}>
             {editor && <Layer id="routesCasing" type="line"
               layout={{ "line-cap": "round", "line-join": "round" }}

@@ -19,6 +19,6 @@ export default async function MyRoutes() {
       <h1 className="text-2xl font-bold">My routes</h1>
       <Link href="/maps/routes/new" className="rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-on-accent">Create a route</Link>
     </div>
-    <RouteFeed key={session.user.id} initial={initial} unit={unit} />
+    <RouteFeed key={session.user.id} accountId={session.user.id} initial={initial} unit={unit} />
   </main>
 }

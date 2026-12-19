@@ -3,7 +3,7 @@
 import { decodePolyline } from "@repo/gpx"
 import { distanceUnitLabel, metersToDistance } from "@repo/units"
 import {
-  activityFor, estimatedSeconds, forActivity, movePoint, snapRadius, WaypointSchema,
+  activityFor, estimatedSeconds, forActivity, movePoint, routeEditError, snapRadius, toggleReturn, WaypointSchema,
   type PathDraft, type PathResult, type RouteActivity, type Waypoint,
 } from "@repo/validation"
 import { ArrowDown, ArrowLeft, ArrowUp, Bike, ChevronDown, ChevronUp, Footprints, Maximize, MousePointer2, Pencil, Redo2, RotateCcw, Trash2, Undo2 } from "lucide-react"
@@ -12,8 +12,11 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useSession } from "@/lib/auth-client"
 import MapView from "../Map"
+import { useMapLaunch } from "../MapLaunch"
 import { WaypointBadge } from "./WaypointBadge"
+import { guardDraft } from "./guardDraft"
 import { usePreview } from "./usePreview"
 
 const Handles = dynamic(() => import("./Handles"), { ssr: false })
@@ -34,8 +37,15 @@ function fit(map: MapLibre, points: Waypoint[]) {
   map.fitBounds(bounds, { padding: Math.min(76, map.getCanvas().clientHeight / 4), maxZoom: 17, animate: false })
 }
 
-export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" | "imperial" }) {
+export default function Editor({ accountId, saved: initial, unit }: { accountId: string, saved?: Saved, unit: "metric" | "imperial" }) {
   const router = useRouter()
+  const { data: session, isPending } = useSession()
+  const switched = !isPending && session?.user.id !== accountId
+  // A server refresh must not advance the revision under an unsaved draft.
+  const [saved] = useState(initial)
+  const { launch, setLaunch } = useMapLaunch()
+  const [initialView] = useState(!saved && launch?.accountId === accountId ? launch.view : undefined)
+  useEffect(() => setLaunch(undefined), [setLaunch])
   const [map, setMap] = useState<MapLibre>()
   const [tileError, setTileError] = useState(false)
   const [draft, setDraft] = useState(saved?.draft ?? empty)
@@ -48,27 +58,28 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
   const [expanded, expand] = useState(false)
   const [message, tell] = useState("")
   const [saving, setSaving] = useState(false)
-  const [conflict, setConflict] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const createId = useRef("")
+  const [copyId, setCopyId] = useState<string>()
+  const saveLabel = copyId ? "Save a copy" : "Save route"
   const [name, setName] = useState(saved?.name ?? "")
-  const preview = usePreview(draft, saved?.result)
+  const preview = usePreview(accountId, draft, saved?.result)
   const { result, previous, error } = preview
   const { points, closed, profile } = draft
   const full = points.length + Number(closed) >= 20
+  const toggled = toggleReturn(draft)
   const dirty = activity !== initialActivity || draft !== (saved?.draft ?? empty) || name !== (saved?.name ?? "")
   const routes = useMemo(() => previous?.legs.map(({ shape }, i) => ({ id: String(i), polyline: shape })), [previous])
   const distance = (m: number) => `${metersToDistance(m, unit).toFixed(2)} ${distanceUnitLabel(unit)}`
   const pins = useMemo(() => result ? points.map((p, i) => ({ ...result.snapped[i], id: p.id })) : points, [points, result])
 
   useEffect(() => {
-    if (!map) return
-    const camera = sessionStorage.getItem("route-camera")
-    if (saved) fit(map, saved.result.legs.flatMap(leg => decodePolyline(leg.shape)))
-    else if (camera) {
-      const [center, zoom] = JSON.parse(camera)
-      map.jumpTo({ center, zoom })
+    if (switched) {
+      setMap(undefined)
+      return
     }
+    if (!map) return
+    if (saved) fit(map, saved.result.legs.flatMap(leg => decodePolyline(leg.shape)))
     const failed = (event: { error: Error }) => {
       if ("tile" in event || "sourceId" in event) setTileError(true)
     }
@@ -84,24 +95,9 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
       map.off("error", failed)
       map.off("sourcedata", loaded)
     }
-  }, [map, saved])
+  }, [map, saved, switched])
 
-  useEffect(() => {
-    if (!dirty) return
-    function leave(event: BeforeUnloadEvent) { event.preventDefault() }
-    function navigate(event: MouseEvent) {
-      if (!event.metaKey && !event.ctrlKey && event.target instanceof Element && event.target.closest("a[href]") && !confirm("Leave without saving this route?")) {
-        event.preventDefault()
-        event.stopPropagation()
-      }
-    }
-    window.addEventListener("beforeunload", leave)
-    document.addEventListener("click", navigate, true)
-    return () => {
-      window.removeEventListener("beforeunload", leave)
-      document.removeEventListener("click", navigate, true)
-    }
-  }, [dirty])
+  useEffect(() => dirty ? guardDraft() : undefined, [dirty])
 
   function resetSelection() {
     select(-1)
@@ -111,14 +107,13 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
 
   function edit(next: PathDraft) {
     if (saving) return
-    if (next.points.length + Number(next.closed) > 20) return tell("Limit reached. Remove a point first.")
-    if (next.points.some((p, i) => i && p.lat === next.points[i-1].lat && p.lng === next.points[i-1].lng)) {
-      return tell("Choose a different position.")
-    }
+    const error = routeEditError(next)
+    if (error) return tell(error)
     setPast([...past.slice(-49), draft])
     setFuture([])
     setDraft(forActivity(next, activity))
     resetSelection()
+    return true
   }
 
   function history(redo: boolean) {
@@ -133,7 +128,7 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
 
   useEffect(() => {
     function key(event: KeyboardEvent) {
-      if (dialog.current?.open || event.target instanceof HTMLInputElement) return
+      if (switched || dialog.current?.open || event.target instanceof HTMLInputElement) return
       if (event.key === "Escape") resetSelection()
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
         event.preventDefault()
@@ -168,29 +163,29 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
   function reorder(index: number, delta: number) {
     const next = [...points]
     next.splice(index + delta, 0, ...next.splice(index, 1))
-    edit({ ...draft, points: next })
-    select(index + delta)
+    if (edit({ ...draft, points: next })) select(index + delta)
   }
 
-  async function save(copy: boolean) {
+  async function save() {
     if (!result || !name.trim() || saving) return
     setSaving(true)
     tell("")
     createId.current ||= crypto.randomUUID()
     try {
       const response = await fetch("/api/routes", {
-        method: "POST", headers: { "content-type": "application/json" },
+        method: "POST", headers: { "content-type": "application/json", "x-route-account": accountId },
         body: JSON.stringify({
-          id: copy ? createId.current : saved?.id ?? createId.current,
-          revision: copy ? 0 : saved?.revision ?? 0,
+          id: copyId ?? saved?.id ?? createId.current,
+          revision: copyId ? 0 : saved?.revision ?? 0,
           name, snapshot: { version: 1, activity, draft, result },
         }),
         signal: AbortSignal.timeout(10000),
       })
       const data = await response.json()
       if (!response.ok) {
+        // Only a definitive conflict retires this ID. Retry timeouts with the same one.
         if (data.result) preview.accept(data.result)
-        setConflict(response.status === 409 && !data.result)
+        else if (response.status === 409) setCopyId(crypto.randomUUID())
         tell(data.error)
         dialog.current?.close()
         return
@@ -204,6 +199,10 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
       setSaving(false)
     }
   }
+
+  if (switched) return <p role="alert" className="p-6 text-ink">
+    Account changed. Sign back in to the original account in another tab to resume this draft.
+  </p>
 
   const activityMenu = (
     <label className="relative flex h-11 items-center gap-2 rounded-xl border border-line bg-surface pl-3 pr-2 focus-within:ring-2 focus-within:ring-focus-ring">
@@ -240,8 +239,8 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
         <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-3 tabular-nums">
           {previous && !result && <span className="w-full text-xs text-ink-muted">Previous route</span>}
           <strong className="text-lg tracking-tight min-[880px]:text-2xl">{previous ? distance(previous.distance) : "—"}</strong>
-          <span className="text-ink-secondary">{previous ? `${Math.ceil(estimatedSeconds(activity, draft, previous) / 60)} min est.` : "Distance"}</span>
-          {previous && estimateBasis && <span className="text-xs text-ink-muted">at {estimateBasis}</span>}
+          <span className="text-ink-secondary">{result ? `${Math.ceil(estimatedSeconds(activity, draft, result) / 60)} min est.` : "Distance"}</span>
+          {result && estimateBasis && <span className="text-xs text-ink-muted">at {estimateBasis}</span>}
         </div>
         <button type="button" className={`${tool} min-[880px]:hidden`} aria-expanded={expanded} onClick={() => expand(!expanded)}>Points ({points.length}) <ChevronUp size={16} className={expanded ? "rotate-180" : ""}/></button>
       </div>
@@ -249,7 +248,6 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
         {status}
         {result && activityFor(draft) !== activity && <p className="mt-1">Route unchanged. The next point edit will use {activity === "run" ? "running" : "cycling"} directions.</p>}
         {error && <button type="button" onClick={() => activityFor(draft) === activity ? preview.retry() : setDraft(forActivity(draft, activity))} className="underline">Retry</button>}
-        {conflict && <button type="button" onClick={() => save(true)} className="underline">Save a copy</button>}
         {(mode === "move" || mode === "insert") && <button type="button" className="underline" onClick={resetSelection}>Cancel</button>}
       </div>
       <div className={`min-h-0 flex-1 overflow-y-auto border-t border-line px-3 ${expanded ? "" : "max-[879px]:hidden"}`}>
@@ -282,22 +280,22 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
           </div>}
         </div>)}
         <div className="flex items-center justify-between py-2">
-          <button type="button" className={tool} disabled={!closed && (points.length < 2 || full)} onClick={() => edit({ ...draft, closed: !closed })}><RotateCcw size={16}/>{closed ? "Reopen" : "Return to start"}</button>
+          <button type="button" className={tool} disabled={!closed && (points.length < 2 || !!routeEditError(toggled))} onClick={() => edit(toggled)}><RotateCcw size={16}/>{closed ? "Reopen" : "Return to start"}</button>
           <button type="button" className={tool} disabled={!points.length} onClick={() => { if (confirm("Clear all points?")) edit({ ...empty, profile }) }}>Clear</button>
         </div>
       </div>
       <div className="border-t border-line p-4 max-[879px]:hidden">
-        <button type="button" className={`${action} w-full`} disabled={!result || saving} onClick={() => dialog.current?.showModal()}>Save route</button>
+        <button type="button" className={`${action} w-full`} disabled={!result || saving} onClick={() => dialog.current?.showModal()}>{saveLabel}</button>
       </div>
     </aside>
     <div className="flex items-center justify-between p-2 min-[880px]:hidden">
       <Link href="/maps" className={tool} aria-label="Back to maps"><ArrowLeft size={18}/></Link>
       <Link href="/maps/routes" className="text-xs font-semibold text-accent-text max-[360px]:hidden">My routes</Link>
       <div className="w-26 shrink-0">{activityMenu}</div>
-      <button type="button" className={action} disabled={!result || saving} onClick={() => dialog.current?.showModal()}>Save route</button>
+      <button type="button" className={action} disabled={!result || saving} onClick={() => dialog.current?.showModal()}>{saveLabel}</button>
     </div>
     <section aria-label="Route map" className="group relative min-h-0 min-w-0 flex-1">
-      <MapView onMap={setMap} editing isChangeable routes={routes} activeRouteId={result ? undefined : "pending"}/>
+      <MapView onMap={setMap} initialView={initialView} editing isChangeable routes={routes} activeRouteId={result ? undefined : "pending"}/>
       {tileError && <div className="absolute bottom-8 left-3 z-10 max-w-[70%] rounded-xl bg-surface p-3 shadow-card" role="alert">
         Map tiles unavailable. <button type="button" className="underline" onClick={() => {
           setTileError(false)
@@ -316,13 +314,13 @@ export default function Editor({ saved, unit }: { saved?: Saved, unit: "metric" 
       </div>
       <button type="button" aria-label="Fit route" className={`${tool} absolute bottom-9 right-3 border border-line bg-surface shadow-card`} disabled={!points.length} onClick={() => map && fit(map, result ? result.legs.flatMap(leg => decodePolyline(leg.shape)) : points)}><Maximize size={17}/></button>
     </section>
-    <dialog ref={dialog} aria-label="Save route" className="m-auto w-88 max-w-[94vw] rounded-2xl border border-line bg-surface p-6 text-ink backdrop:bg-overlay">
-      <form onSubmit={e => { e.preventDefault(); save(false) }}>
-        <label className="block text-base font-semibold">Route name<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder={activity === "run" ? "Morning run" : "Morning ride"} className="my-3 w-full rounded-lg border border-line-strong bg-surface p-3 font-normal"/></label>
+    <dialog ref={dialog} aria-label={saveLabel} onCancel={event => { if (saving) event.preventDefault() }} className="m-auto w-88 max-w-[94vw] rounded-2xl border border-line bg-surface p-6 text-ink backdrop:bg-overlay">
+      <form onSubmit={e => { e.preventDefault(); save() }}>
+        <label className="block text-base font-semibold">Route name<input required disabled={saving} maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder={activity === "run" ? "Morning run" : "Morning ride"} className="my-3 w-full rounded-lg border border-line-strong bg-surface p-3 font-normal"/></label>
         <p className="text-xs text-ink-secondary">Only you can see this route.</p>
         <div className="mt-5 flex justify-end gap-3">
           <button type="button" className={tool} disabled={saving} onClick={() => dialog.current?.close()}>Cancel</button>
-          <button type="submit" className={action} disabled={saving || !name.trim()}>{saving ? "Saving…" : "Save route"}</button>
+          <button type="submit" className={action} disabled={saving || !name.trim()}>{saving ? "Saving…" : saveLabel}</button>
         </div>
       </form>
     </dialog>

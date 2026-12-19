@@ -3,6 +3,7 @@ import { test } from "node:test"
 import { decodePolyline, encodePolyline } from "@repo/gpx"
 import { PathResultSchema, type Waypoint } from "@repo/validation"
 import type { Request, Response as ExpressResponse } from "express"
+import { distanceToShape } from "../geo/shape.js"
 import { path } from "./path.js"
 
 const a = { lat: 12, lng: 77 }
@@ -37,6 +38,7 @@ test("preserves ordered road legs and converts precision and units", async t => 
   t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
     const body = JSON.parse(String(options.body))
     assert.equal(body.costing, "pedestrian")
+    assert.equal(body.costing_options, undefined)
     assert.equal(body.locations.length, 3)
     return trip([a,b],[b,c])
   })
@@ -47,6 +49,32 @@ test("preserves ordered road legs and converts precision and units", async t => 
   assert.equal(result.duration, 120)
   assert.deepEqual(result.snapped, [a,b,c])
   assert.deepEqual(decodePolyline(result.legs[1].shape), [b,c])
+})
+
+test("custom rides reduce the penalty for busy roads while retaining bicycle routing", async t => {
+  t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+    const body = JSON.parse(String(options.body))
+    assert.equal(body.costing, "bicycle")
+    assert.deepEqual(body.costing_options, { bicycle: { use_roads: 1 } })
+    return trip([a,b])
+  })
+  assert.equal((await submit({ ...request, profile: "bike" })).status, 200)
+})
+
+test("northbound ride stays on NH66 from Maravante to Navunda", {
+  skip: process.env.TEST_VALHALLA !== "1",
+}, async () => {
+  const points = [
+    { lat: 13.71727, lng: 74.64174 },
+    { lat: 13.72252, lng: 74.64295 },
+    { lat: 13.74549, lng: 74.63849 },
+  ]
+  const { status, data } = await submit({ points, profile: "bike", closed: false })
+  assert.equal(status, 200)
+  const { legs } = PathResultSchema.parse(data)
+  // Check the carriageway between the two junctions, without adding a shaping point.
+  const highway = { lat: 13.730016, lng: 74.64151 }
+  assert.ok(distanceToShape(highway, decodePolyline(legs[1].shape)) < 20)
 })
 
 test("never draws a missing leg, a gap, or a distant snap", async t => {

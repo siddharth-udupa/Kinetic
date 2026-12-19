@@ -29,7 +29,13 @@ export async function readJson(input: Request | Response, limit = 16384): Promis
 
 export async function owner(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers })
-  return session?.user.id
+  if (!session) return failure("Sign in again.", 401)
+  // A tab can outlive its sign-in. The header can veto a request, never grant access.
+  const expected = request.headers.get("x-route-account")
+  if (expected !== null && expected !== session.user.id) {
+    return failure("Account changed. Sign back in to the original account to continue.", 403)
+  }
+  return session.user.id
 }
 
 export async function routeDraft(draft: PathDraft, request: Request) {

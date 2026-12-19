@@ -1,11 +1,11 @@
 import type { PathDraft, PathResult } from "@repo/validation"
 import { useCallback, useEffect, useState } from "react"
 
-export function usePreview(draft: PathDraft, initial?: PathResult) {
+export function usePreview(accountId: string, draft: PathDraft, initial?: PathResult) {
   const [cache] = useState(() => new Map<PathDraft, PathResult>(initial ? [[draft, initial]] : []))
-  const [state, setState] = useState<{ draft: PathDraft, result?: PathResult, error?: string }>({ draft, result: initial })
-  const current = state.draft === draft
-  const result = current && !state.error ? state.result : undefined
+  const [state, setState] = useState<{ draft: PathDraft, result?: PathResult }>({ draft, result: initial })
+  const [failure, setFailure] = useState<{ draft: PathDraft, message: string }>()
+  const error = failure?.draft === draft ? failure.message : undefined
 
   const accept = useCallback((value: PathResult) => {
     const entries = cache
@@ -14,13 +14,12 @@ export function usePreview(draft: PathDraft, initial?: PathResult) {
     setState({ draft, result: value })
   }, [draft, cache])
 
-  const failed = current && Boolean(state.error)
   useEffect(() => {
     if (draft.points.length < 2) {
       setState({ draft })
       return
     }
-    if (failed) return
+    if (error) return
     const hit = cache.get(draft)
     if (hit) {
       setState({ draft, result: hit })
@@ -30,26 +29,26 @@ export function usePreview(draft: PathDraft, initial?: PathResult) {
     const timer = setTimeout(async () => {
       try {
         const response = await fetch("/api/routes/preview", {
-          method: "POST", headers: { "content-type": "application/json" },
+          method: "POST", headers: { "content-type": "application/json", "x-route-account": accountId },
           body: JSON.stringify(draft), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
         })
         const data = await response.json()
         if (controller.signal.aborted) return
         if (response.ok) accept(data)
-        else setState(prev => ({ draft, result: prev.result, error: data.error }))
+        else setFailure({ draft, message: data.error || "Routing unavailable. Try again." })
       } catch {
-        if (!controller.signal.aborted) setState(prev => ({ draft, result: prev.result, error: "Connection lost or timed out." }))
+        if (!controller.signal.aborted) setFailure({ draft, message: "Connection lost or timed out." })
       }
     }, 110)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [draft, accept, cache, failed])
+  }, [accountId, draft, accept, cache, error])
 
   return {
-    result, previous: draft.points.length >= 2 ? state.result : undefined,
-    error: current ? state.error : undefined, accept,
-    retry: () => setState({ draft }),
+    result: state.draft === draft && !error ? state.result : undefined,
+    previous: draft.points.length >= 2 ? state.result : undefined,
+    error, accept, retry: () => setFailure(undefined),
   }
 }

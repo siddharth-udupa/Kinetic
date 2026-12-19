@@ -1,6 +1,6 @@
 import type { MapRef } from "@maplibre/maplibre-react-native"
 import {
-  activityFor, forActivity, movePoint, snapRadius, type PathDraft, type Waypoint,
+  activityFor, forActivity, movePoint, routeEditError, snapRadius, type PathDraft, type Waypoint,
 } from "@repo/validation"
 import { useMemo, useRef, useState } from "react"
 import type { SavedRoute } from "@/lib/routes"
@@ -43,14 +43,11 @@ export function useDraft(saved?: SavedRoute) {
   }
 
   function edit(next: PathDraft) {
-    if (next.points.length + Number(next.closed) > 20) {
-      tell("Limit reached. Remove a point first.")
-      return
-    }
-    if (next.points.some((p, i, list) => i && p.lat === list[i-1].lat && p.lng === list[i-1].lng)) {
+    const error = routeEditError(next)
+    if (error) {
       resetMarkers(n => n + 1)
-      tell("Choose a different position.")
-      return
+      tell(error)
+      return error
     }
     setPast([...past.slice(-49), draft])
     setFuture([])

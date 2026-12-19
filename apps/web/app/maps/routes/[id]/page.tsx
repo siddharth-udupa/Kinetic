@@ -15,7 +15,7 @@ export default async function RoutePage({ params }: { params: Promise<{ id: stri
     getUserPreferences(userId), id === "new" ? undefined : readPlan(userId, id),
   ])
   if (!row && id !== "new") notFound()
-  return <Editor key={id} unit={prefs?.distanceUnit ?? "metric"} saved={row && {
+  return <Editor key={`${userId}:${id}`} accountId={userId} unit={prefs?.distanceUnit ?? "metric"} saved={row && {
     id, name: row.name, revision: row.revision, ...PlanSchema.parse(row.snapshot),
   }} />
 }

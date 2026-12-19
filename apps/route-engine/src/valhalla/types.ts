@@ -13,6 +13,10 @@ export type ValhallaLocation = {
 export type ValhallaRouteRequest = {
   locations: ValhallaLocation[]
   costing: Costing
+  costing_options?: {
+    /** Willingness to ride alongside motor traffic, from 0 to 1. */
+    bicycle: { use_roads: number }
+  }
   units?: "kilometers" | "miles"
   directions_type?: "none" | "maneuvers" | "instructions"
   /** Return elevation samples at this interval, in metres. */

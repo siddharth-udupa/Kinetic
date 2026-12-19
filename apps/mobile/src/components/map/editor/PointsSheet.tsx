@@ -1,4 +1,4 @@
-import type { PathDraft, PathResult } from "@repo/validation"
+import { routeEditError, toggleReturn, type PathDraft, type PathResult } from "@repo/validation"
 import { useState } from "react"
 import { Pressable, ScrollView, Text, View } from "react-native"
 import { Tool, useDistance } from "./Controls"
@@ -10,20 +10,27 @@ export default function PointsSheet({ draft, result, initial, close, clear, edit
   initial: number
   close: () => void
   clear: () => void
-  edit: (next: PathDraft) => void
+  edit: (next: PathDraft) => string | undefined
   position: (mode: "move" | "insert", index: number) => void
   coordinates: () => void
 }) {
   const distance = useDistance()
   const [selected, select] = useState(initial)
+  const [error, setError] = useState<string>()
   const { points, closed } = draft
   const full = points.length + Number(closed) >= 20
+  const toggled = toggleReturn(draft)
+
+  function update(next: PathDraft, selection: number) {
+    const reason = edit(next)
+    setError(reason)
+    if (!reason) select(selection)
+  }
 
   function reorder(index: number, delta: number) {
     const next = [...points]
     next.splice(index + delta, 0, ...next.splice(index, 1))
-    edit({ ...draft, points: next })
-    select(index + delta)
+    update({ ...draft, points: next }, index + delta)
   }
 
   return <>
@@ -41,7 +48,7 @@ export default function PointsSheet({ draft, result, initial, close, clear, edit
         const selectedRow = selected === index
         return <View key={point.id ?? index} className="border-b border-line">
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: selectedRow }}
-            onPress={() => select(selectedRow ? -1 : index)}
+            onPress={() => { setError(undefined); select(selectedRow ? -1 : index) }}
             className={`min-h-[52px] flex-row items-center gap-2 rounded-xl pr-3 ${selectedRow ? "bg-accent-soft" : ""}`}>
             <WaypointBadge index={index} count={points.length} closed={closed} />
             <Text className="flex-1 font-semibold text-ink">{label}</Text>
@@ -59,15 +66,15 @@ export default function PointsSheet({ draft, result, initial, close, clear, edit
             <Tool icon="arrow-up" label={`Move ${label} up`} disabled={!index} onPress={() => reorder(index, -1)} />
             <Tool icon="arrow-down" label={`Move ${label} down`} disabled={index === points.length - 1} onPress={() => reorder(index, 1)} />
             <Tool icon="trash-outline" label={`Remove ${label}`} danger onPress={() => {
-              edit({ ...draft, points: points.filter((_, i) => i !== index), closed: closed && points.length > 2 })
-              select(-1)
+              update({ ...draft, points: points.filter((_, i) => i !== index), closed: closed && points.length > 2 }, -1)
             }} />
           </View>}
         </View>
       })}
     </ScrollView>
-    <Pressable disabled={!closed && (points.length < 2 || full)} className="items-center pt-4 pb-2 disabled:opacity-30"
-      onPress={() => { edit({ ...draft, closed: !closed }); close() }}>
+    {error && <Text accessibilityRole="alert" className="pt-2 text-sm text-danger-text">{error}</Text>}
+    <Pressable disabled={!closed && (points.length < 2 || !!routeEditError(toggled))} className="items-center pt-4 pb-2 disabled:opacity-30"
+      onPress={() => { edit(toggled); close() }}>
       <Text className="font-semibold text-accent-text">{closed ? "Reopen route" : "Return to start"}</Text>
     </Pressable>
   </>

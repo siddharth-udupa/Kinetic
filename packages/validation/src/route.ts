@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { routeEditError } from "./route-edit"
 
 /** The two profiles the v1 loop engine supports. */
 export const RouteProfileSchema = z.enum(["bike", "foot"])
@@ -63,7 +64,7 @@ export const PathSchema = z.object({
   profile: RouteProfileSchema,
   points: z.array(WaypointSchema).min(2).max(20),
   closed: z.boolean(),
-}).refine(({ points, closed }) => !closed || points.length < 20)
+}).refine(draft => !routeEditError(draft))
 export type PathDraft = z.infer<typeof PathSchema>
 export type Waypoint = z.infer<typeof WaypointSchema>
 

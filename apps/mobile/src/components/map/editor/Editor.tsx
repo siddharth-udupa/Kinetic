@@ -5,7 +5,7 @@ import { activityFor, estimatedSeconds, WaypointSchema, type PathResult } from "
 import { useNavigation, useRouter } from "expo-router"
 import { usePreventRemove } from "expo-router/react-navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native"
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native"
 import { useReducedMotion } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
@@ -16,9 +16,10 @@ import TileProviderPicker from "../TileProviderPicker"
 import ActionModal from "@/components/ui/ActionModal"
 import { Tool, useDistance } from "./Controls"
 import PointsSheet from "./PointsSheet"
+import { pointLabel } from "./WaypointBadge"
 import { useDraft } from "./useDraft"
 
-type Panel = "activity" | "points" | "save" | "coordinates" | "clear"
+type Panel = "activity" | "points" | "save" | "coordinates" | "clear" | "legs"
 const padding = { left: 42, right: 42, top: 86, bottom: 45 }
 
 function boundsFor(result: PathResult) {
@@ -42,12 +43,13 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
   })
   const [panel, open] = useState<Panel>()
   const [selected, select] = useState(-1)
+  const [legs, setLegs] = useState<number[]>([])
   const [coordinates, setCoordinates] = useState("")
   const [name, setName] = useState(saved?.name ?? "")
   const [saving, setSaving] = useState(false)
   const submitting = useRef(false)
   const [done, setDone] = useState(false)
-  const [copy, setCopy] = useState(false)
+  const [copyId, setCopyId] = useState<string>()
   const [tileError, setTileError] = useState(false)
   const [createId] = useState(() => globalThis.expo.uuidv4())
   const state = useDraft(saved)
@@ -76,6 +78,13 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
     open("points")
   }
 
+  function selectLegs(indices: number[]) {
+    if (full) return showPoints()
+    if (indices.length === 1) return choose("insert", indices[0])
+    setLegs(indices)
+    open("legs")
+  }
+
   function fit() {
     const bounds = result ? boundsFor(result) : routeBounds(points)
     if (bounds) camera.current?.fitBounds(bounds, { padding, duration: reduced ? 0 : 280, easing: "ease" })
@@ -100,8 +109,8 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
       await routeRequest("", {
         method: "POST",
         body: {
-          id: copy ? createId : saved?.id ?? createId,
-          revision: copy ? 0 : saved?.revision ?? 0,
+          id: copyId ?? saved?.id ?? createId,
+          revision: copyId ? 0 : saved?.revision ?? 0,
           name: name.trim(), snapshot: { version: 1, activity, draft, result },
         },
       })
@@ -109,7 +118,7 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
       setDone(true)
     } catch (err) {
       if (err instanceof RouteError && err.result) preview.accept(err.result)
-      else if (err instanceof RouteError && err.status === 409) setCopy(true)
+      else if (err instanceof RouteError && err.status === 409) setCopyId(globalThis.expo.uuidv4())
       tell((err as Error).message)
       submitting.current = false
       setSaving(false)
@@ -156,6 +165,19 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
         {activity === value && <Ionicons name="checkmark" size={21} color={colors.accentText} />}
       </Pressable>)}
     </ActionModal>
+    if (panel === "legs") return <ActionModal visible presentation="sheet" title="Choose a leg to reshape" onClose={close}>
+      <ScrollView>
+        {legs.map(i => {
+          const start = i === 0 ? "Start" : pointLabel(i, points.length, closed)
+          const end = i + 1 === points.length ? "Finish" : pointLabel(i + 1, points.length, closed)
+          return <Pressable key={i} accessibilityRole="button"
+            className="min-h-14 justify-center border-t border-line active:bg-surface-muted"
+            onPress={() => { choose("insert", i); close() }}>
+            <Text className="font-semibold text-ink">{start} to {end}</Text>
+          </Pressable>
+        })}
+      </ScrollView>
+    </ActionModal>
     if (panel === "points") return <ActionModal visible presentation="sheet" title={`Waypoints (${points.length})`} onClose={close}>
       <PointsSheet draft={draft} result={result} initial={selected} close={close}
         edit={state.edit} position={(tool, i) => { choose(tool, i); close() }}
@@ -172,9 +194,9 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
           Enter a valid latitude and longitude separated by a comma.
         </Text>}
       </>} primaryText="Place point" onPrimaryPress={enterCoordinates} />
-    if (panel === "save") return <ActionModal visible title={copy ? "Save a copy" : "Save route"}
+    if (panel === "save") return <ActionModal visible title={copyId ? "Save a copy" : "Save route"}
       onClose={saving ? undefined : close}
-      primaryButton={{ label: copy ? "Save a copy" : "Save route", onPress: save, disabled: !name.trim(), isLoading: saving }}
+      primaryButton={{ label: copyId ? "Save a copy" : "Save route", onPress: save, disabled: !name.trim(), isLoading: saving }}
       description={<>
         <TextInput autoFocus value={name} editable={!saving} maxLength={100} onChangeText={setName}
           accessibilityLabel="Route name" placeholder={activity === "ride" ? "Morning ride" : "Morning run"}
@@ -204,7 +226,7 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
           camera, initialView, points: pins, closed, pending, reset: state.reset,
           onSelect: i => mode === "move" ? state.pick(pins[i]) : showPoints(i),
           onMove: state.move, onMapError: setTileError,
-          onLeg: result && mode === "select" ? i => full ? showPoints(i) : choose("insert", i) : undefined,
+          onLegs: result && mode === "select" ? selectLegs : undefined,
         }} />
       <TileProviderPicker currentProviderId={session.providerId} onSelectProvider={session.selectProvider}
         triggerStyle={{ minHeight: 44 }} />
@@ -254,7 +276,7 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
         <Pressable accessibilityRole="button" disabled={!result || saving} onPress={() => open("save")}
           style={{ minHeight: 50, opacity: !result || saving ? 0.45 : 1 }}
           className="flex-1 items-center justify-center rounded-2xl bg-accent active:opacity-80">
-          <Text className="text-base font-bold text-on-accent">{copy ? "Save copy" : "Save"}</Text>
+          <Text className="text-base font-bold text-on-accent">{copyId ? "Save copy" : "Save"}</Text>
         </Pressable>
       </View>
     </View>

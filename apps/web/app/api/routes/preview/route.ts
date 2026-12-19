@@ -2,7 +2,8 @@ import { PathSchema } from "@repo/validation"
 import { failure, owner, readJson, routeDraft } from "../routing"
 
 export async function POST(request: Request) {
-  if (!await owner(request)) return failure("Sign in again to continue.", 401)
+  const userId = await owner(request)
+  if (userId instanceof Response) return userId
   const input = PathSchema.safeParse(await readJson(request))
   if (!input.success) return failure("Check your points.", 400)
   const result = await routeDraft(input.data, request)

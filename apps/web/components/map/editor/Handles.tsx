@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { createPortal } from "react-dom"
 import { WaypointBadge } from "./WaypointBadge"
 import { Marker, type Map as MapLibre, type MapMouseEvent } from "maplibre-gl"
-import { snapRadius, type Waypoint } from "@repo/validation"
+import { hitLegs, snapRadius, type Waypoint } from "@repo/validation"
 
 type Props = {
   map: MapLibre
@@ -98,7 +98,7 @@ export default function Handles({ map, points, selected, closed, pending, pickin
     const legsAt = ({ point: { x, y } }: MapMouseEvent) => {
       if (pending || !map.getLayer("routesLine")) return []
       const hits = map.queryRenderedFeatures([[x-8, y-8], [x+8, y+8]], { layers: ["routesLine"] })
-      return [...new Set(hits.map(f => Number(f.properties.id)))]
+      return hitLegs(hits.map(f => f.properties.id), closed ? points.length : points.length - 1)
     }
     const button = document.createElement("button")
     button.type = "button"
@@ -157,7 +157,7 @@ export default function Handles({ map, points, selected, closed, pending, pickin
       map.off("click", click)
       map.off("mousemove", hover)
     }
-  }, [map, pending, picking, generation])
+  }, [map, pending, picking, generation, closed, points.length])
   return points.map((point, index) => <Pin key={`${generation}-${point.id ?? `${point.lat},${point.lng}`}`}
     index={index} map={map} points={points} selected={selected} closed={closed}
     pending={pending} onMove={onMove} onSelect={onSelect} />)

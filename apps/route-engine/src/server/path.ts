@@ -28,6 +28,8 @@ export async function path(req: Request, res: Response) {
           ? { lat: anchor.lat, lon: anchor.lng, type: "break", radius: 1, search_cutoff: 2 }
           : { lat, lon: lng, type: "break", radius: 30, search_cutoff: 30 }),
       costing: profile === "bike" ? "bicycle" : "pedestrian",
+      // The default bicycle profile can leave a highway for a slower parallel road.
+      costing_options: profile === "bike" ? { bicycle: { use_roads: 1 } } : undefined,
       directions_type: "none",
       units: "kilometers",
     }, { requestId: requestIdOf(res), timeoutMs: 3000, signal: deadline })

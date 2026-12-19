@@ -21,23 +21,7 @@ import {
 import { useTheme } from '@/hooks/useTheme'
 import { useMapProvider } from '@/hooks/useMapProvider'
 import type { UserLocation } from '@/hooks/useUserLocation'
-import type { MapRoute } from './types'
-
-type MapClientProps = {
-  onMap?: (map: import("maplibre-gl").Map) => void
-  editing?: boolean
-  encodedPolyline?: string
-  /** A set of alternative routes. When present these replace `encodedPolyline`. */
-  routes?: MapRoute[]
-  /** Which route in `routes` is drawn at full strength; the rest stay faint. */
-  activeRouteId?: string
-  isStatic?: boolean
-  isChangeable: boolean
-  userLocation?: UserLocation | null
-  /** Crosshair mode: the next map click becomes the start point. */
-  isPicking?: boolean
-  onPickLocation?: (fix: { lat: number; lng: number }) => void
-}
+import type { MapProps, MapRoute } from "./Map"
 
 type RouteProperties = {
   id: string
@@ -263,6 +247,7 @@ const RECENTER_THRESHOLD_METRES = 100
 
 export default function MapClient({
   onMap,
+  initialView,
   editing,
   encodedPolyline,
   routes,
@@ -272,7 +257,7 @@ export default function MapClient({
   userLocation,
   isPicking = false,
   onPickLocation,
-}: MapClientProps) {
+}: MapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null)
   /* Effects must key off the live map instance: React can
      mount, discard and re-create the map (Strict Mode does exactly this), and a
@@ -294,7 +279,7 @@ export default function MapClient({
   const styleReadyRef = useRef<maplibregl.Map | null>(null)
   /* The theme chooses the default palette; a manual Light/Dark choice lives in
      the hook and is discarded when the theme changes again. */
-  const { providerId: currentProviderId, selectProvider } = useMapProvider()
+  const { providerId: currentProviderId, selectProvider } = useMapProvider(initialView?.providerId)
   /* Which style the live map is actually painting. Lets a palette swap skip
      setStyle entirely — that would reload every tile for ~500 ms. */
   const appliedProviderRef = useRef<TileProviderId | null>(null)
@@ -446,8 +431,8 @@ export default function MapClient({
     const map = new maplibregl.Map({
       container,
       style: initialStyle,
-      center: defaultCenter,
-      zoom: defaultZoom,
+      center: initialView?.center ?? defaultCenter,
+      zoom: initialView?.zoom ?? defaultZoom,
       // Static cards can start on the final bounds and avoid fetching a second
       // set of tiles for the default city zoom before the style loads.
       ...(staticMap && cameraBounds ? {
@@ -473,7 +458,6 @@ export default function MapClient({
     appliedProviderRef.current = currentProviderId
     fittedRoutesRef.current = staticMap && cameraBounds ? routesKey : null
     setMapInstance(map)
-    onMap?.(map)
 
     return () => {
       map.off('style.load', handleStyleLoad)
@@ -485,6 +469,11 @@ export default function MapClient({
   useEffect(() => {
     if (mapContainerRef.current) return mountMap(mapContainerRef.current, isStatic)
   }, [isStatic])
+
+  const notifyMap = useEffectEvent((map: maplibregl.Map, id: TileProviderId) => onMap?.(map, id))
+  useEffect(() => {
+    if (mapInstance) notifyMap(mapInstance, currentProviderId)
+  }, [mapInstance, currentProviderId])
 
   useEffect(() => {
     if (mapInstance && styleReadyRef.current === mapInstance) drawRoutes(mapInstance)
