@@ -78,7 +78,7 @@ const ROUTE_ARROW_IMAGE = "routeArrow"
    renderer rotates it into the direction of travel, forward from the start. */
 const routeArrowSource = require("../../../assets/images/route-arrow.png")
 
-export function routeBounds(points: Waypoint[]): LngLatBounds | null {
+export function routeBounds(points: Waypoint[], minDelta = 0.004): LngLatBounds | null {
   if (!points.length) return null
   let minLng = 180, minLat = 90, maxLng = -180, maxLat = -90
   for (const { lat, lng } of points) {
@@ -87,21 +87,20 @@ export function routeBounds(points: Waypoint[]): LngLatBounds | null {
     maxLng = Math.max(maxLng, lng)
     maxLat = Math.max(maxLat, lat)
   }
-  // Floor of ~400m on the bounding box, or short movements over-zoom.
-  const MIN_DELTA = 0.004
+  // Default to ~400 m, with a closer view when inspecting nearby roads.
   const lngDelta = maxLng - minLng
   const latDelta = maxLat - minLat
 
-  if (lngDelta < MIN_DELTA) {
+  if (lngDelta < minDelta) {
     const midLng = (minLng + maxLng) / 2
-    minLng = midLng - MIN_DELTA / 2
-    maxLng = midLng + MIN_DELTA / 2
+    minLng = midLng - minDelta / 2
+    maxLng = midLng + minDelta / 2
   }
 
-  if (latDelta < MIN_DELTA) {
+  if (latDelta < minDelta) {
     const midLat = (minLat + maxLat) / 2
-    minLat = midLat - MIN_DELTA / 2
-    maxLat = midLat + MIN_DELTA / 2
+    minLat = midLat - minDelta / 2
+    maxLat = midLat + minDelta / 2
   }
 
   return [minLng, minLat, maxLng, maxLat]

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { decodePolyline, encodePolyline } from "@repo/gpx"
-import { PathResultSchema, type Waypoint } from "@repo/validation"
+import { applyNearby, NearbyPointsSchema, PathResultSchema, type Waypoint } from "@repo/validation"
 import type { Request, Response as ExpressResponse } from "express"
 import { distanceToShape } from "../geo/shape.js"
 import { path } from "./path.js"
@@ -10,6 +10,20 @@ const a = { lat: 12, lng: 77 }
 const b = { lat: 12.001, lng: 77.001 }
 const c = { lat: 12.002, lng: 77.002 }
 const request = { points: [a,b], closed: false, profile: "foot" }
+const crossing = {
+  points: [{ lat: 12.903398, lng: 77.470032 }, { lat: 12.903301, lng: 77.469875 }],
+  closed: false, profile: "bike" as const,
+}
+
+function failure(error_code: number, status = 400) {
+  return Response.json({ error_code, error: "Valhalla error" }, { status })
+}
+
+function located(...positions: Waypoint[][]) {
+  return Response.json(positions.map(edges => ({
+    edges: edges.map(p => ({ correlated_lat: p.lat, correlated_lon: p.lng })),
+  })))
+}
 
 function trip(...lines: Waypoint[][]) {
   return Response.json({ trip: {
@@ -75,6 +89,97 @@ test("northbound ride stays on NH66 from Maravante to Navunda", {
   // Check the carriageway between the two junctions, without adding a shaping point.
   const highway = { lat: 13.730016, lng: 74.64151 }
   assert.ok(distanceToShape(highway, decodePolyline(legs[1].shape)) < 20)
+})
+
+test("a nearby road is offered only after verifying distinct stops with the same bicycle profile", async t => {
+  const start = { lat: 12.903019, lng: 77.469709 }
+  const finish = { lat: 12.903156, lng: 77.469464 }
+  const responses = [
+    failure(171),
+    located([], [], [finish, start], [start, { ...start, lng: 77.469708 }, finish]),
+    trip([start, finish]),
+  ]
+  const calls: { url: string, body: Record<string, unknown> }[] = []
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    calls.push({ url: new URL(url).pathname, body: JSON.parse(String(options.body)) })
+    return responses.shift()
+  })
+  const { status, data } = await submit({ ...crossing, suggestNearby: true })
+  assert.equal(status, 200)
+  assert.deepEqual(calls.map(call => call.url), ["/route", "/locate", "/route"])
+  for (const { body } of calls) {
+    assert.equal(body.costing, "bicycle")
+    assert.deepEqual(body.costing_options, { bicycle: { use_roads: 1 } })
+  }
+  assert.equal(PathResultSchema.safeParse(data).success, false)
+  const suggestion = NearbyPointsSchema.parse(data)
+  assert.equal(suggestion.maxMove, 55)
+  assert.deepEqual(applyNearby(crossing, suggestion).points, [start, finish])
+})
+
+test("leave accessible pins in place and verify the proposed closing leg", async t => {
+  const moved = { ...a, lat: 12.0004 }
+  const responses = [failure(171), located([], [b], [moved], [c]), trip([moved,b],[b,moved])]
+  t.mock.method(globalThis, "fetch", async () => responses.shift())
+  const { status, data } = await submit({ ...request, closed: true, suggestNearby: true })
+  assert.equal(status, 200)
+  assert.deepEqual(NearbyPointsSchema.parse(data).nearby, [{ ...moved, index: 0 }])
+})
+
+test("never offer an unreachable, distant, or collapsed alternative", async t => {
+  const moved = { ...a, lat: 12.0004 }
+  const responses = [
+    failure(171), located([], [b], [c], [b]),
+    failure(171), located([], [b], [moved], [b]), failure(442),
+    failure(171), located([], [b], [moved], [b]), trip([{ ...a, lat: 12.00069 },b]),
+    failure(171), located([], [], [moved], [moved]),
+    failure(171), located([]),
+  ]
+  t.mock.method(globalThis, "fetch", async () => responses.shift())
+  const preview = { ...request, suggestNearby: true }
+  assert.equal((await submit(preview)).status, 422)
+  assert.equal((await submit(preview)).status, 422)
+  assert.equal((await submit(preview)).status, 422)
+  assert.equal((await submit({ ...preview, points: [a, { ...a, lat: 11.99998 }] })).status, 422)
+  assert.equal((await submit(preview)).status, 502)
+  assert.equal(responses.length, 0)
+})
+
+test("no suggestions for saves, disconnected roads or upstream failures", async t => {
+  const responses = [failure(171), failure(442), failure(171, 500), failure(130)]
+  const calls = t.mock.method(globalThis, "fetch", async () => responses.shift())
+  const preview = { ...request, suggestNearby: true }
+  assert.equal((await submit(request)).status, 422)
+  assert.equal((await submit(preview)).status, 422)
+  assert.equal((await submit(preview)).status, 502)
+  assert.equal((await submit(preview)).status, 502)
+  assert.equal(calls.mock.callCount(), 4)
+})
+
+test("NICE Road crossing offers two usable service-road positions for Ride and Run", {
+  skip: process.env.TEST_VALHALLA !== "1",
+}, async () => {
+  for (const profile of ["bike", "foot"] as const) {
+    const draft = { ...crossing, profile }
+    const preview = await submit({ ...draft, suggestNearby: true })
+    assert.equal(preview.status, 200)
+    const suggestion = NearbyPointsSchema.parse(preview.data)
+    assert.equal(suggestion.nearby.length, 2)
+    const accepted = applyNearby(draft, suggestion)
+    const result = await submit(accepted)
+    assert.equal(result.status, 200)
+    const { distance } = PathResultSchema.parse(result.data)
+    assert.ok(distance >= 20 && distance <= 50)
+  }
+})
+
+test("distinct pins near a service-road junction survive the default 5 m node snap", {
+  skip: process.env.TEST_VALHALLA !== "1",
+}, async () => {
+  const points = [{ lat: 12.903019, lng: 77.469709 }, { lat: 12.90303, lng: 77.469683 }]
+  const { status, data } = await submit({ points, profile: "bike", closed: false })
+  assert.equal(status, 200)
+  assert.ok(PathResultSchema.parse(data).distance >= 2)
 })
 
 test("never draws a missing leg, a gap, or a distant snap", async t => {

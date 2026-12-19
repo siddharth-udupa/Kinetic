@@ -7,9 +7,14 @@ import { useTheme } from "@/hooks/useTheme"
 import { usePreferences } from "@/lib/preferencesStore"
 
 export function useDistance() {
+  return useRouteUnits().distance
+}
+
+export function useRouteUnits() {
   const { preferences } = usePreferences()
   const unit = preferences?.distanceUnit ?? "metric"
-  return (m: number) => `${metersToDistance(m, unit).toFixed(2)} ${distanceUnitLabel(unit)}`
+  const distance = (m: number) => `${metersToDistance(m, unit).toFixed(2)} ${distanceUnitLabel(unit)}`
+  return { distance, unit }
 }
 
 export function Tool({ icon, label, onPress, active, disabled, danger, caption }: {

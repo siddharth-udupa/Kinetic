@@ -1,4 +1,4 @@
-import type { PathDraft, PathResult } from "@repo/validation"
+import type { NearbyPoints, PathDraft, PathResult } from "@repo/validation"
 import { useCallback, useEffect, useState } from "react"
 import { routeRequest } from "@/lib/routes"
 
@@ -6,6 +6,7 @@ type Preview = {
   draft: PathDraft
   result?: PathResult
   error?: string
+  suggestion?: NearbyPoints
   resultDraft?: PathDraft
 }
 
@@ -39,13 +40,15 @@ export function usePreview(draft: PathDraft, initial?: PathResult) {
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
-        const result = await routeRequest<PathResult>("/preview", {
-          method: "POST", body: draft, signal: controller.signal,
+        const result = await routeRequest<PathResult | NearbyPoints>("/preview", {
+          method: "POST", body: { ...draft, suggestNearby: true }, signal: controller.signal,
         })
-        if (!controller.signal.aborted) accept(result)
+        if (controller.signal.aborted) return
+        if ("nearby" in result) setState(prev => ({ ...prev, draft, error: undefined, suggestion: result }))
+        else accept(result)
       } catch (error) {
         if (!controller.signal.aborted) {
-          setState(prev => ({ ...prev, draft, error: (error as Error).message }))
+          setState(prev => ({ ...prev, draft, error: (error as Error).message, suggestion: undefined }))
         }
       }
     }, retry?.draft === draft ? 0 : 110)
@@ -58,13 +61,14 @@ export function usePreview(draft: PathDraft, initial?: PathResult) {
   const current = state.draft === draft
   return {
     // A retry clears the error while the previous route is still on screen.
-    result: current && state.resultDraft === draft && !state.error ? state.result : undefined,
+    result: current && state.resultDraft === draft && !state.error && !state.suggestion ? state.result : undefined,
     resultDraft: state.resultDraft,
     previous: draft.points.length >= 2 ? state.result : undefined,
     error: current ? state.error : undefined,
+    suggestion: current ? state.suggestion : undefined,
     accept,
     retry: () => {
-      setState(prev => ({ ...prev, draft, error: undefined }))
+      setState(prev => ({ ...prev, draft, error: undefined, suggestion: undefined }))
       setRetry({ draft })
     },
   }

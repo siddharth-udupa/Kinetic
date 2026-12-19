@@ -1,4 +1,5 @@
-import { PathResultSchema, type PathDraft } from "@repo/validation"
+import { haversineDistance } from "@repo/gpx"
+import { NearbyPointsSchema, PathResultSchema, type PathPreview } from "@repo/validation"
 import { auth } from "@/lib/auth"
 
 export const failure = (error: string, status: number) => Response.json({ error }, { status })
@@ -38,7 +39,7 @@ export async function owner(request: Request) {
   return session.user.id
 }
 
-export async function routeDraft(draft: PathDraft, request: Request) {
+export async function routeDraft(draft: PathPreview, request: Request) {
   const engine = (process.env.ROUTE_ENGINE_URL ?? "http://localhost:8003").replace(/\/+$/, "")
   const deadline = AbortSignal.timeout(4000)
   try {
@@ -52,6 +53,19 @@ export async function routeDraft(draft: PathDraft, request: Request) {
     const data = await readJson(response, 1_000_000)
     if ([422, 429, 504].includes(response.status) && data && typeof data === "object"
       && "error" in data && typeof data.error === "string") return failure(data.error, response.status)
+    if (response.ok && draft.suggestNearby && data && typeof data === "object" && "nearby" in data) {
+      const suggestion = NearbyPointsSchema.safeParse(data)
+      if (suggestion.success) {
+        const { nearby, maxMove } = suggestion.data
+        const valid = nearby.every(({ index, lat, lng }, i) => {
+          const original = draft.points[index]
+          return original && (!i || index > nearby[i - 1].index)
+            && haversineDistance(original.lat, original.lng, lat, lng) <= maxMove
+        })
+        if (valid) return Response.json(suggestion.data)
+      }
+      return failure("Invalid road suggestions. Try again.", 502)
+    }
     const result = PathResultSchema.safeParse(data)
     if (response.ok && result.success && result.data.legs.length === draft.points.length - (draft.closed ? 0 : 1)
       && result.data.snapped.length === result.data.legs.length + 1) return result.data

@@ -68,6 +68,18 @@ export const PathSchema = z.object({
 export type PathDraft = z.infer<typeof PathSchema>
 export type Waypoint = z.infer<typeof WaypointSchema>
 
+// Only previews can opt into a proposed edit. A saved plan always requires a real path.
+export const PathPreviewSchema = PathSchema.safeExtend({ suggestNearby: z.boolean().optional() })
+export type PathPreview = z.infer<typeof PathPreviewSchema>
+export const MAX_NEARBY_METRES = 75
+export const NearbyPointsSchema = z.object({
+  nearby: z.array(WaypointSchema.omit({ id: true }).extend({
+    index: z.number().int().min(0).max(19),
+  })).min(1).max(20),
+  maxMove: z.number().int().positive().max(MAX_NEARBY_METRES),
+})
+export type NearbyPoints = z.infer<typeof NearbyPointsSchema>
+
 export const PathResultSchema = z.object({
   distance: z.number().int().positive().max(100000),
   duration: z.number().int().nonnegative(),

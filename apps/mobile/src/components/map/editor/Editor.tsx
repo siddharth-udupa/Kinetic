@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons"
 import type { CameraRef } from "@maplibre/maplibre-react-native"
 import { decodePolyline } from "@repo/gpx"
-import { activityFor, estimatedSeconds, WaypointSchema, type PathResult } from "@repo/validation"
+import { activityFor, applyNearby, estimatedSeconds, nearbyPrompt, WaypointSchema, type PathResult } from "@repo/validation"
 import { useNavigation, useRouter } from "expo-router"
 import { usePreventRemove } from "expo-router/react-navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -14,7 +14,7 @@ import MapView, { routeBounds } from "../Map"
 import { useRouteSession } from "../RouteSession"
 import TileProviderPicker from "../TileProviderPicker"
 import ActionModal from "@/components/ui/ActionModal"
-import { Tool, useDistance } from "./Controls"
+import { Tool, useRouteUnits } from "./Controls"
 import PointsSheet from "./PointsSheet"
 import { pointLabel } from "./WaypointBadge"
 import { useDraft } from "./useDraft"
@@ -29,7 +29,7 @@ function boundsFor(result: PathResult) {
 export default function Editor({ saved }: { saved?: SavedRoute }) {
   const { colors } = useTheme()
   const session = useRouteSession()
-  const distance = useDistance()
+  const { distance, unit } = useRouteUnits()
   const router = useRouter()
   const navigation = useNavigation()
   const reduced = useReducedMotion()
@@ -55,7 +55,8 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
   const state = useDraft(saved)
   const { draft, preview, pins, activity, mode, choose, message, tell } = state
   const { closed, points } = draft
-  const { previous, result, error } = preview
+  const { previous, result, error, suggestion } = preview
+  const changeProfile = (error || suggestion) && activityFor(draft) !== activity
   const routes = useMemo(() => previous?.legs.map(({ shape }, i) => ({
     id: String(i), polyline: shape,
   })), [previous])
@@ -88,6 +89,12 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
 
   function fit() {
     const bounds = result ? boundsFor(result) : routeBounds(points)
+    if (bounds) camera.current?.fitBounds(bounds, { padding, duration: reduced ? 0 : 280, easing: "ease" })
+  }
+
+  function moveToRoad() {
+    if (!suggestion || state.edit(applyNearby(draft, suggestion))) return
+    const bounds = routeBounds(suggestion.nearby, 0.001)
     if (bounds) camera.current?.fitBounds(bounds, { padding, duration: reduced ? 0 : 280, easing: "ease" })
   }
 
@@ -130,6 +137,9 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
   const instruction = tileError ? "Map unavailable. Choose another map style."
     : mode === "move" ? "Tap the new position for this point."
     : mode === "insert" ? "Tap the road where the route should pass."
+    : changeProfile ? `Try these points with ${activity === "ride" ? "cycling" : "running"} directions?`
+    : suggestion ? nearbyPrompt(draft, suggestion, unit === "imperial")
+    : error ? error
     : pending ? "Finding a road…"
     : closed ? "Drag the joined pin to separate the finish."
     : result && activityFor(draft) !== activity
@@ -251,13 +261,16 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
         </Pressable>
       </View>
       <View style={{ minHeight: 44 }} className="flex-row items-center gap-2 py-1">
-        {pending && !error && <ActivityIndicator size="small" color={colors.accent} />}
+        {pending && !error && !suggestion && <ActivityIndicator size="small" color={colors.accent} />}
         <Text accessibilityLiveRegion="polite" className={`flex-1 text-sm leading-5 ${error || message || tileError ? "text-danger-text" : "text-ink-secondary"}`}>
-          {message || error || instruction}
+          {message || instruction}
         </Text>
         {placing ? <Pressable onPress={() => choose("edit")} hitSlop={8}>
           <Text className="font-bold text-accent-text">Cancel</Text>
-        </Pressable> : error && <Pressable onPress={preview.retry} hitSlop={8}>
+        </Pressable> : suggestion && !changeProfile && !message && !tileError ? <Pressable accessibilityRole="button" onPress={moveToRoad} className="min-h-11 justify-center">
+          <Text className="font-bold text-accent-text">{suggestion.nearby.length === 1 ? "Move pin" : "Move pins"}</Text>
+        </Pressable> : (error || changeProfile) && <Pressable accessibilityRole="button"
+          onPress={() => changeProfile ? state.edit(draft) : preview.retry()} className="min-h-11 justify-center">
           <Text className="font-bold text-accent-text">Retry</Text>
         </Pressable>}
       </View>

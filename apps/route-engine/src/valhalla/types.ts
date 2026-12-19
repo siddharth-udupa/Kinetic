@@ -8,6 +8,10 @@ export type ValhallaLocation = {
   radius?: number
   /** Give up rather than snap further than this, in metres. */
   search_cutoff?: number
+  /** Maximum distance in metres for merging a snap with a junction. */
+  node_snap_tolerance?: number
+  minimum_reachability?: number
+  search_filter?: { max_road_class: "trunk" }
 }
 
 export type ValhallaRouteRequest = {

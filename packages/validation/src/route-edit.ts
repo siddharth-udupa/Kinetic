@@ -1,4 +1,4 @@
-import type { PathDraft, PathResult, Waypoint } from "./route"
+import type { NearbyPoints, PathDraft, PathResult, Waypoint } from "./route"
 
 export type RouteActivity = "ride" | "run"
 
@@ -11,6 +11,23 @@ export function activityFor(draft: PathDraft): RouteActivity {
 export function forActivity(draft: PathDraft, activity: RouteActivity): PathDraft {
   if (activityFor(draft) === activity) return draft
   return { ...draft, profile: activity === "run" ? "foot" : "bike" }
+}
+
+// Apply all proposed moves as a single undoable edit, preserving untouched pins and IDs.
+export function applyNearby(draft: PathDraft, { nearby }: NearbyPoints): PathDraft {
+  const points = [...draft.points]
+  for (const { index, lat, lng } of nearby) points[index] = { ...points[index], lat, lng }
+  return { ...draft, points }
+}
+
+export function nearbyPrompt(draft: PathDraft, { nearby, maxMove }: NearbyPoints, imperial: boolean) {
+  const access = draft.profile === "bike" ? "cycling" : "pedestrian"
+  const index = nearby[0].index
+  const pin = index === 0 ? "the start" : !draft.closed && index === draft.points.length - 1
+    ? "the finish" : `point ${index + 1}`
+  const target = nearby.length === 1 ? pin : `${nearby.length} pins`
+  const distance = imperial ? `${Math.ceil(maxMove / 0.3048)} ft` : `${maxMove} m`
+  return `No mapped ${access} access. Move ${target} up to ${distance} to a nearby road?`
 }
 
 export function estimatedSeconds(activity: RouteActivity, draft: PathDraft, result: PathResult) {

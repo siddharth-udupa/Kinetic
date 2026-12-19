@@ -886,6 +886,14 @@ while respecting bicycle access and one-way restrictions. Runs keep pedestrian d
 The engine verifies joins and snap distances and converts polyline6 to precision 1e-5.
 This flow is independent of the loop generator.
 
+Both editors request `suggestNearby` on previews. Normal snaps remain limited to
+30 m. When Valhalla finds no accessible road for a pin (171), the engine checks
+the original locations and nearby alternatives in one `/locate` call. It verifies
+the proposed route under the same activity, deadline and distance limits. A
+proposal contains only the affected pin positions and maximum move (up to 75 m).
+Accepting it is an undoable edit and triggers a new preview. Save stays disabled
+until the edited draft has a route. Saved drafts omit the preview flag.
+
 `/api/routes` handles GET (list or id), POST (create at revision zero or update)
 and DELETE. New or edited geometry is routed again on save and requires review if the preview changed.
 Web clients send the page's account in `x-route-account`. A mismatch rejects

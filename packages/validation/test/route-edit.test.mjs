@@ -1,13 +1,29 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { activityFor, estimatedSeconds, forActivity, hitLegs, movePoint, routeEditError, toggleReturn } from "../src/route-edit.ts"
-import { PathSchema } from "../src/route.ts"
+import { activityFor, applyNearby, estimatedSeconds, forActivity, hitLegs, movePoint, nearbyPrompt, routeEditError, toggleReturn } from "../src/route-edit.ts"
+import { PathPreviewSchema, PathSchema } from "../src/route.ts"
 
 const a = { lat: 12, lng: 77 }
 const b = { lat: 12.1, lng: 77 }
 const c = { lat: 12, lng: 77.1 }
 const ride = { profile: "bike", points: [a, b, c], closed: false }
 const id = () => "new"
+
+test("nearby points require a preview opt-in and preserve the original draft for undo", () => {
+  const draft = { ...ride, closed: true, points: [{ ...a, id: "838a2429-6211-4896-9053-bfa8eed78420" }, b, c] }
+  const preview = { ...draft, suggestNearby: true }
+  assert.deepEqual(PathPreviewSchema.parse(preview), preview)
+  assert.deepEqual(PathSchema.parse(preview), draft)
+  assert.equal(PathPreviewSchema.safeParse({ ...preview, points: [b, b] }).success, false)
+  const suggestion = { nearby: [{ index: 0, lat: 12.0004, lng: 77 }], maxMove: 45 }
+  const moved = applyNearby(draft, suggestion)
+  assert.equal(moved.closed, true)
+  assert.deepEqual(moved.points[0], { ...draft.points[0], lat: 12.0004 })
+  assert.equal(moved.points[1], b)
+  assert.equal(draft.points[0].lat, 12)
+  assert.match(nearbyPrompt(draft, suggestion, false), /45 m/)
+  assert.match(nearbyPrompt(draft, suggestion, true), /148 ft/)
+})
 
 test("overlapping road layers resolve to distinct legs in travel order", () => {
   assert.deepEqual(hitLegs(["1", 1, "0", "1", 0, null, "2"], 2), [0, 1])

@@ -80,8 +80,15 @@ Custom rides use Valhalla's bicycle profile with `use_roads: 1` so a busy
 road attracts less of a penalty when connecting waypoints. Bicycle access
 rules still apply. Runs and generated loops keep their default profiles.
 
-With the local South India graph running, include the NH66 regression test
-in the suite from the repository root with `TEST_VALHALLA=1 pnpm test`.
+An editor can send `suggestNearby: true` to request a correction when Valhalla
+reports no suitable road within 30 m. A successful correction response contains
+`nearby` (zero-based pin indices with new coordinates) and `maxMove` in metres.
+The engine searches up to 75 m for non-motorway alternatives and checks the
+whole proposed route. The editor asks before applying the moves. A regular
+request returns a path or an error and never applies a correction.
+
+With the local South India graph running, include the NH66, NICE Road and
+short-leg regression tests by running `TEST_VALHALLA=1 pnpm test` at the root.
 
 ### `POST /loop`
 

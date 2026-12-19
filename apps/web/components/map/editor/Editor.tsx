@@ -3,7 +3,7 @@
 import { decodePolyline } from "@repo/gpx"
 import { distanceUnitLabel, metersToDistance } from "@repo/units"
 import {
-  activityFor, estimatedSeconds, forActivity, movePoint, routeEditError, snapRadius, toggleReturn, WaypointSchema,
+  activityFor, applyNearby, estimatedSeconds, forActivity, movePoint, nearbyPrompt, routeEditError, snapRadius, toggleReturn, WaypointSchema,
   type PathDraft, type PathResult, type RouteActivity, type Waypoint,
 } from "@repo/validation"
 import { ArrowDown, ArrowLeft, ArrowUp, Bike, ChevronDown, ChevronUp, Footprints, Maximize, MousePointer2, Pencil, Redo2, RotateCcw, Trash2, Undo2 } from "lucide-react"
@@ -64,7 +64,8 @@ export default function Editor({ accountId, saved: initial, unit }: { accountId:
   const saveLabel = copyId ? "Save a copy" : "Save route"
   const [name, setName] = useState(saved?.name ?? "")
   const preview = usePreview(accountId, draft, saved?.result)
-  const { result, previous, error } = preview
+  const { result, previous, error, suggestion } = preview
+  const changeProfile = (error || suggestion) && activityFor(draft) !== activity
   const { points, closed, profile } = draft
   const full = points.length + Number(closed) >= 20
   const toggled = toggleReturn(draft)
@@ -220,12 +221,15 @@ export default function Editor({ accountId, saved: initial, unit }: { accountId:
     : profile === "foot" ? (unit === "metric" ? "18 km/h" : "11.2 mph") : undefined
 
   const instruction = mode === "move" ? "Tap a new position" : mode === "insert" ? "Tap to insert a point"
+    : changeProfile ? `Try these points with ${activity === "ride" ? "cycling" : "running"} directions?`
+    : suggestion ? nearbyPrompt(draft, suggestion, unit === "imperial")
+    : error ? error
     : closed ? "Drag the combined pin to separate the finish"
     : mode === "select" && points.length < 2 ? "Choose Add point to continue"
     : !points.length ? "Tap a road to start" : points.length === 1 ? "Choose the next point"
     : !result ? "Finding a road…" : full ? "20 point limit reached. Remove a point to add another."
     : mode === "select" ? "Select a pin or drag the line" : "Tap to extend or drag the line to reshape"
-  const status = message || error || instruction
+  const status = message || instruction
 
   return <main className="flex h-[calc(100dvh-var(--shell-header-h))] min-h-0 flex-col overflow-hidden bg-surface text-sm text-ink min-[880px]:flex-row">
     <aside className={`order-last flex min-h-0 flex-col border-line bg-surface pb-[env(safe-area-inset-bottom)] min-[880px]:order-first min-[880px]:w-80 min-[880px]:border-r ${expanded ? "max-[879px]:h-[52%]" : ""}`}>
@@ -247,8 +251,11 @@ export default function Editor({ accountId, saved: initial, unit }: { accountId:
       <div role="status" className={`px-4 pb-3 text-xs ${error || message ? "text-danger-text" : "text-ink-secondary"}`}>
         {status}
         {result && activityFor(draft) !== activity && <p className="mt-1">Route unchanged. The next point edit will use {activity === "run" ? "running" : "cycling"} directions.</p>}
-        {error && <button type="button" onClick={() => activityFor(draft) === activity ? preview.retry() : setDraft(forActivity(draft, activity))} className="underline">Retry</button>}
-        {(mode === "move" || mode === "insert") && <button type="button" className="underline" onClick={resetSelection}>Cancel</button>}
+        {mode === "move" || mode === "insert" ? <button type="button" className="ml-2 underline" onClick={resetSelection}>Cancel</button>
+        : suggestion && !changeProfile && !message && !tileError ? <button type="button" className="ml-2 min-h-11 font-semibold text-accent-text underline" onClick={() => {
+          if (edit(applyNearby(draft, suggestion)) && map) fit(map, suggestion.nearby)
+        }}>{suggestion.nearby.length === 1 ? "Move pin" : "Move pins"}</button>
+        : (error || changeProfile) && <button type="button" onClick={() => changeProfile ? edit(draft) : preview.retry()} className="ml-2 underline">Retry</button>}
       </div>
       <div className={`min-h-0 flex-1 overflow-y-auto border-t border-line px-3 ${expanded ? "" : "max-[879px]:hidden"}`}>
         <div className="flex items-center justify-between px-1 pt-2">
