@@ -1029,9 +1029,10 @@ lets the recorder animate its own metrics view.
 Maps opens **Create route** or **My routes** alongside the loop planner.
 `RouteSession` carries the basemap choice and camera in memory for the signed-in
 stack. A saved plan opens with its full route in view. Edits leave the camera
-alone until the user taps Fit. `components/map/editor` handles direct
-map taps in Draw mode, draggable MapLibre annotations, the waypoint sheet and
-undo history. The bottom panel groups editing tools above My routes and Save,
+alone until the user taps Fit. In `components/map/editor`, Add shows each
+tap as a MapLibre marker before routing finishes. Edit uses draggable
+annotations and ignores empty map taps. The waypoint sheet and undo history
+work in both modes. The bottom panel groups editing tools above My routes and Save,
 with extra padding beyond the device safe area.
 Select a leg and tap a new location to insert a stop. If several legs share
 the tapped road, a sheet offers each leg once in travel order. Drag either endpoint

@@ -60,6 +60,7 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
     id: String(i), polyline: shape,
   })), [previous])
   const dirty = state.dirty || name !== (saved?.name ?? "")
+  const editing = mode === "edit"
   const placing = mode === "move" || mode === "insert"
   const pending = !result && points.length >= 2
   const full = points.length + Number(closed) >= 20
@@ -131,14 +132,15 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
     : mode === "insert" ? "Tap the road where the route should pass."
     : pending ? "Finding a road…"
     : closed ? "Drag the joined pin to separate the finish."
-    : mode === "select" && points.length < 2 ? "Choose Draw to add points."
     : result && activityFor(draft) !== activity
       ? `Route unchanged. The next edit uses ${activity === "run" ? "running" : "cycling"} directions.`
-    : mode === "select" ? "Tap a pin to edit or a line to insert a point."
+    : editing && points.length === 1 ? "Drag the start pin to move it. Choose Add to set your finish."
+    : editing && full ? "Tap a pin for options or drag it to move it."
+    : editing ? "Tap or drag a pin. Tap the route to insert a point."
     : full ? "20 points reached. Remove a point to add another."
     : !points.length ? "Tap a road to set your start."
     : points.length === 1 ? "Tap another road to set your finish."
-    : "Tap to extend. Hold and drag a pin to move it."
+    : "Tap a road to extend the route. Choose Edit to move pins."
 
   function dialog() {
     if (discard) return <ActionModal visible title="Discard changes?" icon="warning-outline" iconVariant="warning"
@@ -221,12 +223,13 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
     </View>
     <View className="flex-1 overflow-hidden">
       <MapView providerId={session.providerId} routes={routes} mapRef={state.map}
-        isPicking={mode !== "select" && !tileError} onPickLocation={state.pick}
+        isPicking={!editing && !tileError} onPickLocation={state.pick}
         editor={{
           camera, initialView, points: pins, closed, pending, reset: state.reset,
-          onSelect: i => mode === "move" ? state.pick(pins[i]) : showPoints(i),
-          onMove: state.move, onMapError: setTileError,
-          onLegs: result && mode === "select" ? selectLegs : undefined,
+          onSelect: mode === "add" ? undefined : mode === "move" ? i => state.pick(pins[i]) : showPoints,
+          onMove: editing ? state.move : undefined,
+          onMapError: setTileError,
+          onLegs: result && editing ? selectLegs : undefined,
         }} />
       <TileProviderPicker currentProviderId={session.providerId} onSelectProvider={session.selectProvider}
         triggerStyle={{ minHeight: 44 }} />
@@ -252,7 +255,7 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
         <Text accessibilityLiveRegion="polite" className={`flex-1 text-sm leading-5 ${error || message || tileError ? "text-danger-text" : "text-ink-secondary"}`}>
           {message || error || instruction}
         </Text>
-        {placing ? <Pressable onPress={() => choose("select")} hitSlop={8}>
+        {placing ? <Pressable onPress={() => choose("edit")} hitSlop={8}>
           <Text className="font-bold text-accent-text">Cancel</Text>
         </Pressable> : error && <Pressable onPress={preview.retry} hitSlop={8}>
           <Text className="font-bold text-accent-text">Retry</Text>
@@ -261,8 +264,9 @@ export default function Editor({ saved }: { saved?: SavedRoute }) {
       <View className="flex-row items-center gap-1 border-t border-line py-2">
         {closed ? <Tool icon="return-up-back-outline" label="Reopen route" caption="Reopen"
           onPress={() => { state.edit({ ...draft, closed: false }); choose("add") }} />
-        : <Tool icon="pencil" label="Draw route" caption="Draw" active={mode === "add"} onPress={() => choose("add")} />}
-        <Tool icon="navigate-outline" label="Select" caption="Select" active={mode === "select"} onPress={() => choose("select")} />
+        : <Tool icon="add-circle-outline" label="Add points" caption="Add" active={mode === "add"} onPress={() => choose("add")} />}
+        <Tool icon="create-outline" label="Edit points and route" caption="Edit" active={editing}
+          disabled={!points.length} onPress={() => choose("edit")} />
         <Tool icon="arrow-undo-outline" label="Undo" caption="Undo" disabled={!state.canUndo} onPress={() => state.history(false)} />
         <Tool icon="arrow-redo-outline" label="Redo" caption="Redo" disabled={!state.canRedo} onPress={() => state.history(true)} />
         <Tool icon="expand-outline" label="Fit route" caption="Fit" disabled={!points.length} onPress={fit} />

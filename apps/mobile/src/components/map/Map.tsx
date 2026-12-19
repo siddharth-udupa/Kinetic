@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type Ref } from "react"
 import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from "react-native"
 import { MaterialCommunityIcons } from "@expo/vector-icons"
-import type { CameraRef, InitialViewState, LngLatBounds, MapRef, ViewState } from "@maplibre/maplibre-react-native"
+import type { CameraRef, InitialViewState, LngLatBounds, MapRef, ViewAnnotationRef, ViewState } from "@maplibre/maplibre-react-native"
 import { decodePolyline } from "@repo/gpx"
 import {
   getMapLibreStyle,
@@ -44,8 +44,8 @@ export type MapProps = {
     closed: boolean
     pending: boolean
     reset: number
-    onMove: (index: number, point: Waypoint) => void
-    onSelect: (index: number) => void
+    onMove?: (index: number, point: Waypoint) => void
+    onSelect?: (index: number) => void
     onLegs?: (indices: number[]) => void
     onMapError: (failed: boolean) => void
   }
@@ -105,6 +105,33 @@ export function routeBounds(points: Waypoint[]): LngLatBounds | null {
   }
 
   return [minLng, minLat, maxLng, maxLat]
+}
+
+function EditorPin({ editor, index }: { editor: NonNullable<MapProps["editor"]>, index: number }) {
+  const annotation = useRef<ViewAnnotationRef>(null)
+  if (!MapLibreModule) return null
+
+  const { Marker, ViewAnnotation } = MapLibreModule
+  const { points, closed, onMove } = editor
+  const { lat, lng } = points[index]
+  const badge = { index, count: points.length, closed }
+  const pin = {
+    lngLat: [lng, lat] as [number, number],
+    style: styles.pin,
+    onPress(event: { stopPropagation(): void }) {
+      event.stopPropagation()
+      editor.onSelect?.(index)
+    },
+  }
+
+  // A live view shows the first tap without waiting for a route or an Android
+  // annotation bitmap. Only Edit needs MapLibre's native drag handling.
+  if (!onMove) return <Marker {...pin}><WaypointBadge {...badge} /></Marker>
+
+  return <ViewAnnotation {...pin} ref={annotation} draggable
+    onDragEnd={({ nativeEvent: { lngLat: [lng, lat] } }) => onMove(index, { lat, lng })}>
+    <WaypointBadge {...badge} onLayout={() => annotation.current?.refresh()} />
+  </ViewAnnotation>
 }
 
 export default function MapView({
@@ -324,7 +351,7 @@ export default function MapView({
   }
 
   const casing = scheme === "dark" || providerId === "esriSatellite" ? COLORS.light.inkInverse : COLORS.light.ink
-  const { Map: MapLibreView, Camera, GeoJSONSource, Images, Layer, ViewAnnotation } =
+  const { Map: MapLibreView, Camera, GeoJSONSource, Images, Layer } =
     MapLibreModule
 
   return (
@@ -483,21 +510,11 @@ export default function MapView({
             />
           </GeoJSONSource>
         )}
-        {/* Android snapshots annotations into bitmaps. Refresh only when the
-            badge changes or a rejected drag must restore the anchor. */}
         {editor?.points.map((point, index) => (
-          <ViewAnnotation
+          <EditorPin
             key={`${editor.reset}-${point.id ?? point.lat}-${pointLabel(index, editor.points.length, editor.closed)}-${isDark}`}
-            anchor="center" style={{ width: 44, height: 44 }}
-            lngLat={[point.lng, point.lat]} draggable
-            onPress={event => {
-              event.stopPropagation()
-              editor.onSelect(index)
-            }}
-            onDragEnd={({ nativeEvent: { lngLat: [lng, lat] } }) => editor.onMove(index, { lat, lng })}
-          >
-            <WaypointBadge index={index} count={editor.points.length} closed={editor.closed} />
-          </ViewAnnotation>
+            editor={editor} index={index}
+          />
         ))}
       </MapLibreView>
     </View>
@@ -505,6 +522,7 @@ export default function MapView({
 }
 
 const styles = StyleSheet.create({
+  pin: { width: 44, height: 44 },
   container: {
     width: "100%",
     height: "100%",

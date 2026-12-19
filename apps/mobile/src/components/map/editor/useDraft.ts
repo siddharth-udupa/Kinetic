@@ -7,7 +7,7 @@ import type { SavedRoute } from "@/lib/routes"
 import { usePreview } from "./usePreview"
 
 const empty: PathDraft = { profile: "bike", points: [], closed: false }
-type Mode = "add" | "select" | "move" | "insert"
+type Mode = "add" | "edit" | "move" | "insert"
 
 export function useDraft(saved?: SavedRoute) {
   const map = useRef<MapRef>(null)
@@ -17,7 +17,7 @@ export function useDraft(saved?: SavedRoute) {
   const [draft, setDraft] = useState(original)
   const [past, setPast] = useState<PathDraft[]>([])
   const [future, setFuture] = useState<PathDraft[]>([])
-  const [mode, setMode] = useState<Mode>(saved ? "select" : "add")
+  const [mode, setMode] = useState<Mode>(saved ? "edit" : "add")
   const [index, setIndex] = useState(-1)
   const [message, tell] = useState("")
   const [reset, resetMarkers] = useState(0)
@@ -42,6 +42,11 @@ export function useDraft(saved?: SavedRoute) {
     tell("")
   }
 
+  function applyDraft(next: PathDraft) {
+    setDraft(next)
+    choose(!next.points.length || (mode === "add" && !next.closed) ? "add" : "edit")
+  }
+
   function edit(next: PathDraft) {
     const error = routeEditError(next)
     if (error) {
@@ -51,8 +56,7 @@ export function useDraft(saved?: SavedRoute) {
     }
     setPast([...past.slice(-49), draft])
     setFuture([])
-    setDraft(forActivity(next, activity))
-    choose(!next.points.length || (mode === "add" && !next.closed) ? "add" : "select")
+    applyDraft(forActivity(next, activity))
   }
 
   function history(redo: boolean) {
@@ -60,8 +64,7 @@ export function useDraft(saved?: SavedRoute) {
     if (!next) return
     setPast(redo ? [...past, draft] : past.slice(0, -1))
     setFuture(redo ? future.slice(0, -1) : [...future, draft])
-    setDraft(next)
-    choose(next.closed ? "select" : "add")
+    applyDraft(next)
   }
 
   async function move(i: number, target: Waypoint) {
