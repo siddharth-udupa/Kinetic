@@ -1,6 +1,3 @@
-export { default as ActivityNotFound } from "./NotFound"
-export type { ActivityNotFoundProps } from "./NotFound"
-
 export { default as ActivityHeaderOverlay } from "./HeaderOverlay"
 export type { ActivityHeaderOverlayProps } from "./HeaderOverlay"
 

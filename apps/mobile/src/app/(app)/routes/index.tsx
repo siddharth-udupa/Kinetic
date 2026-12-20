@@ -78,8 +78,10 @@ export default function Routes() {
       })
       loaded.current = version
       setNext(batch.next)
-    } catch (error) {
-      if (!controller.signal.aborted) setFailure({ message: (error as Error).message, cursor })
+    } catch {
+      if (!controller.signal.aborted) {
+        setFailure({ message: "We couldn't load your routes. Check your connection and try again.", cursor })
+      }
     } finally {
       if (request.current === controller) {
         request.current = null

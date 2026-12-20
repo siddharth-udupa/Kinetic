@@ -15,10 +15,10 @@ function ChartErrorPanel() {
     <View className="bg-danger-soft border border-danger/40 rounded-2xl p-6 items-center justify-center my-2">
       <Ionicons name="alert-circle-outline" size={36} color={colors.warning} />
       <Text className="text-warning font-bold text-sm mt-2 text-center">
-        Unable to render chart
+        We couldn't show this chart
       </Text>
       <Text className="text-warning-text text-xs mt-1 text-center leading-5">
-        The native chart views are not available in this build. Rebuild the app to enable chart rendering.
+        You can still see your stats in Overview. Switch back to Analysis to try again.
       </Text>
     </View>
   )

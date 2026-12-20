@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react"
-import { View, useWindowDimensions, ActivityIndicator } from "react-native"
+import { useState, useRef } from "react"
+import { View, useWindowDimensions } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
@@ -16,10 +16,9 @@ import type { ActivityDetailsType } from "@repo/types"
 import { authClient, useSession } from "@/lib/auth-client"
 import { API_URL } from "@/lib/env"
 import { removeActivityFromCache } from "@/hooks/useActivities"
-import { useTheme } from "@/hooks/useTheme"
+import DetailLoader from "@/components/ui/DetailLoader"
 import { useMapProvider } from "@/hooks/useMapProvider"
 import {
-  ActivityNotFound,
   ActivityHeaderOverlay,
   ActivityAthleteHeader,
   ActivityTabNavigation,
@@ -41,15 +40,29 @@ function formatSpeed(metersPerSecond: number | null | undefined, unit: string) {
   return (metersPerSecond * 3.6).toFixed(1)
 }
 
+async function loadActivity(id: string, signal: AbortSignal) {
+  const response = await authClient.$fetch<{ data: ActivityDetailsType }>(
+    `${API_URL}/api/activities/${id}`, { signal }
+  )
+  if (response.error) throw response.error
+  return response.data.data
+}
+
 export default function ActivityDetailScreen() {
   const { data: session } = useSession()
   const { id } = useLocalSearchParams<{ id: string }>()
+  if (!session) return <Redirect href="/(auth)/auth" />
+
+  return (
+    <DetailLoader key={id} kind="activity" id={id} load={loadActivity}>
+      {data => <ActivityDetail id={id} userId={session.user.id} data={data} />}
+    </DetailLoader>
+  )
+}
+
+function ActivityDetail({ id, userId, data }: { id: string, userId: string, data: ActivityDetailsType }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { colors } = useTheme()
-
-  const [data, setdata] = useState<ActivityDetailsType | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(true)
   const [isDeleting, setIsDeleting] = useState(false)
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -115,29 +128,6 @@ export default function ActivityDetailScreen() {
     }
   })
 
-  useEffect(() => {
-    async function fetchActivityData() {
-      if (!id) {
-        setIsLoading(false)
-        return
-      }
-      try {
-        const res = await authClient.$fetch<{ data: ActivityDetailsType }>(
-          `${API_URL}/api/activities/${id}`
-        )
-        if (res?.data) {
-          setdata(res.data.data)
-        }
-      } catch (err) {
-        console.error("Fetch error:", err)
-        setdata(null)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-    fetchActivityData()
-  }, [id])
-
   const handleBack = () => {
     if (router.canGoBack()) {
       router.back()
@@ -147,42 +137,24 @@ export default function ActivityDetailScreen() {
   }
 
   const handleDeleteActivity = async () => {
-    if (!id || !session || deleting.current) return
+    if (deleting.current) return
     deleting.current = true
     setIsDeleting(true)
     setDeleteError(null)
 
     try {
       const response = await authClient.$fetch(`${API_URL}/api/activities/${id}`, { method: "DELETE" })
-      if (response.error) throw new Error(response.error.message || "Failed to delete activity.")
+      if (response.error) throw response.error
 
-      removeActivityFromCache(session.user.id, id)
+      removeActivityFromCache(userId, id)
       setShowDeleteConfirmation(false)
       handleBack()
-    } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : "Failed to delete activity. Please try again.")
+    } catch {
+      setDeleteError("We couldn't confirm the deletion. Check your feed before trying again.")
     } finally {
       deleting.current = false
       setIsDeleting(false)
     }
-  }
-
-  if (!session) {
-    return <Redirect href="/(auth)/auth" />
-  }
-
-  if (isLoading) {
-    // The activity tier, not the app tier: this screen replaces the route.
-    return (
-      <View className="flex-1 bg-activity-page items-center justify-center">
-        <ThemeStatusBar />
-        <ActivityIndicator size="large" color={colors.accent} />
-      </View>
-    )
-  }
-
-  if (!data) {
-    return <ActivityNotFound onBack={handleBack} />
   }
 
   const distanceUnit = data.user?.preferences?.distanceUnit ?? "metric"

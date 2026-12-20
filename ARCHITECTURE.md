@@ -1034,6 +1034,18 @@ Email and Google sign-ins both return to this gate. The theme provider applies t
 hydrated preference before the protected stack is displayed. The onboarding screen can
 preview a theme until the athlete leaves or commits it.
 
+### Mobile error recovery
+
+The root `Slot` uses Expo Router's `unstable_screenErrorBoundary` to retry a failed
+screen while keeping the navigation stack mounted. The root layout also exports
+an `ErrorBoundary` that works without the app's theme or navigation providers.
+`src/app/+not-found.tsx` sends unknown links back through the routing gate.
+Expo's development diagnostics remain enabled.
+
+Activity and saved route details use `DetailLoader` to validate IDs and distinguish
+unavailable items from retryable request failures. Retries repeat the read only.
+The shared `RecoveryScreen` shows guidance without exposing exception messages.
+
 ### Mobile dialogs
 
 `src/components/ui/ActionModal.tsx` hosts native modals. Cards handle confirmations

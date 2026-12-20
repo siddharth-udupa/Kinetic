@@ -50,7 +50,7 @@ async function fetchPage(userId: string, request: NonNullable<Feed["request"]>) 
     )
     if (feed !== pending) return
     if (response.error || !response.data || response.data.some((activity) => activity.userId !== userId)) {
-      throw new Error(response.error?.message || "Could not load activities.")
+      throw new Error("Could not load activities.")
     }
 
     const activities = page === 0 ? [] : previous.activities
@@ -62,12 +62,12 @@ async function fetchPage(userId: string, request: NonNullable<Feed["request"]>) 
       hasMore: response.data.length === PAGE_SIZE,
       request: null,
     })
-  } catch (error) {
+  } catch {
     if (feed !== pending) return
     setFeed({
       ...pending,
       request: null,
-      error: error instanceof Error ? error.message : "Could not load activities.",
+      error: "We couldn't load your activities. Check your connection and try again.",
     })
   }
 }

@@ -2,9 +2,12 @@ import "../../global.css"
 import { useEffect } from "react"
 import { cleanupStaleLocationTasks } from "../lib/locationTask"
 import { ThemeProvider } from "../components/ThemeProvider"
+import { ScreenErrorBoundary } from "../components/ui/RecoveryScreen"
 import { ThemeStatusBar } from "../components/ui/shell/ThemeStatusBar"
 import { Slot } from "expo-router"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
+
+export { RootErrorBoundary as ErrorBoundary } from "../components/ui/RecoveryScreen"
 
 export default function RootLayout() {
   useEffect(() => {
@@ -19,7 +22,7 @@ export default function RootLayout() {
         {/* Every screen inherits the theme-inverted bar style. Screens that
             need translucency or a different fill can lay their own on top. */}
         <ThemeStatusBar />
-        <Slot />
+        <Slot unstable_screenErrorBoundary={ScreenErrorBoundary} />
       </ThemeProvider>
     </GestureHandlerRootView>
   )

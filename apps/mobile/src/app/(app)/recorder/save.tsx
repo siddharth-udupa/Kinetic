@@ -20,6 +20,7 @@ import {
 } from "@repo/units"
 import MapView from "@/components/map/Map"
 import ActionModal from "@/components/ui/ActionModal"
+import RecoveryScreen from "@/components/ui/RecoveryScreen"
 import { invalidateActivitiesCache } from "@/hooks/useActivities"
 import { publishRecordedActivity } from "@/lib/activityStorage"
 import { useSession } from "@/lib/auth-client"
@@ -168,12 +169,12 @@ export default function SaveActivityScreen() {
 
   if (!session) {
     return (
-      <View className="flex-1 items-center justify-center bg-page p-6">
-        <Text className="text-ink text-center">{error ?? "There is no finished recording to review."}</Text>
-        <TouchableOpacity onPress={handleBack} accessibilityRole="button" className="mt-3 p-3">
-          <Text className="font-semibold text-accent-text">Back to recorder</Text>
-        </TouchableOpacity>
-      </View>
+      <RecoveryScreen
+        title={error ? "We couldn't open your recording" : "No recording to review"}
+        description={error ?? "Finish a recording in the recorder to review it here. If you already saved it, check your feed."}
+        primary={{ label: "Open recorder", onPress: () => router.dismissTo("/recorder/recorder") }}
+        secondary={{ label: "Go to dashboard", onPress: () => router.dismissTo("/dashboard") }}
+      />
     )
   }
 

@@ -1,6 +1,7 @@
 import { BrandMark } from "@/components/ui/shell/Navigation"
+import RecoveryScreen from "@/components/ui/RecoveryScreen"
 import { Redirect } from "expo-router"
-import { ActivityIndicator, Pressable, Text, View } from "react-native"
+import { ActivityIndicator, View } from "react-native"
 import { useSession } from "@/lib/auth-client"
 import { hydratePreferences, usePreferences } from "@/lib/preferencesStore"
 import { useTheme } from "@/hooks/useTheme"
@@ -23,16 +24,11 @@ export default function Index() {
 
   if (status === "error") {
     return (
-      <View className="flex-1 items-center justify-center gap-4 bg-page p-6">
-        <Text className="text-ink text-xl font-bold text-center">Could not load your preferences.</Text>
-        <Pressable
-          onPress={() => void hydratePreferences(session.user.id)}
-          className="rounded-full bg-accent px-8 py-4"
-          accessibilityRole="button"
-        >
-          <Text className="font-semibold text-on-accent">Try again</Text>
-        </Pressable>
-      </View>
+      <RecoveryScreen
+        title="We couldn't load your preferences"
+        description="We need your settings to finish opening the app. Check your connection and try again."
+        primary={{ label: "Try again", onPress: () => hydratePreferences(session.user.id) }}
+      />
     )
   }
 
