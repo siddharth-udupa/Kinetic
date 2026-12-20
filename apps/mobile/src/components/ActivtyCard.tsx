@@ -22,6 +22,7 @@ const Ionicons = styled(ExpoIonicons)
 const MaterialCommunityIcons = styled(ExpoMaterialCommunityIcons)
 
 interface ActivityCardProps {
+  showMap: boolean
   activity: ActivityCardType
   preferences: PreferencesType
   user: User
@@ -88,6 +89,7 @@ const getSportLabel = (type: string) => {
 
 export default function ActivityCard({
   activity,
+  showMap,
   preferences,
   user,
 }: ActivityCardProps) {
@@ -201,7 +203,7 @@ export default function ActivityCard({
       </View>
       {activity.encodedPolyline ? (
         <View pointerEvents="none" className="h-52 mt-4 bg-surface-muted">
-          <ActivityMap encodedPolyline={activity.encodedPolyline} isStatic style={{ width: "100%", height: "100%" }} />
+          {showMap && <ActivityMap encodedPolyline={activity.encodedPolyline} isStatic style={{ width: "100%", height: "100%" }} />}
         </View>
       ) : null}
       <View className="flex-row gap-2 px-5 py-5">

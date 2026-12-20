@@ -5,7 +5,7 @@ import type {
   getWeeklyStreak,
 } from "@repo/db"
 
-/** The joined row `/api/activities` actually returns, not the bare table row. */
+/** Feed projection shared by server rendering and the mobile client. */
 export type ActivityCardType = Awaited<ReturnType<typeof getActivitiesByUser>>[number]
 export type WeeklyStreak = Awaited<ReturnType<typeof getWeeklyStreak>> & { now: number }
 

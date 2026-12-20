@@ -7,7 +7,7 @@ import {
 import { Bike, ChevronRight, Footprints, Mountain, Waves } from "lucide-react"
 import Link from "next/link"
 
-type Activity = Omit<Awaited<ReturnType<typeof getActivitiesByUser>>[number], "userName">
+type Activity = Awaited<ReturnType<typeof getActivitiesByUser>>[number]
 type Units = typeof SYSTEM_DEFAULTS.metric
 const sports = { run: Footprints, walk: Footprints, ride: Bike, hike: Mountain, swim: Waves }
 

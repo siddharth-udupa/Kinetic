@@ -1,4 +1,5 @@
-import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type FlatListProps } from "react-native"
+import { useCallback, useRef, useState } from "react"
+import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type ViewToken, type FlatListProps } from "react-native"
 import WeeklyStreakBar from "./WeeklyStreakBar"
 import ActivtyCard from "./ActivtyCard"
 import { Ionicons } from "@expo/vector-icons"
@@ -7,7 +8,10 @@ import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore"
 import type { User } from "@/lib/auth-client"
 import { useTheme } from "@/hooks/useTheme"
 
+const visibility = { minimumViewTime: 200, itemVisiblePercentThreshold: 5 }
+
 interface ActivityFeedProps {
+  revision: number
   user: User
   activities: ActivityCardType[]
   contentContainerStyle?: FlatListProps<ActivityCardType>["contentContainerStyle"]
@@ -21,6 +25,7 @@ interface ActivityFeedProps {
 }
 
 export default function ActivityFeed({
+  revision,
   user,
   activities,
   contentContainerStyle,
@@ -35,33 +40,32 @@ export default function ActivityFeed({
   const { preferences } = usePreferences()
   const { colors } = useTheme()
 
-  if (isLoading && activities.length === 0) {
-    return (
-      <View className="flex-1 justify-center items-center p-8 bg-page">
-        <ActivityIndicator size="large" color={colors.accent} />
-        <Text className="text-ink-muted text-sm mt-3 font-medium">
-          Loading activities...
-        </Text>
-      </View>
-    )
-  }
+  const [visible, setVisible] = useState(new Set<string>())
+  const onVisible = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    setVisible(new Set(viewableItems.map(token => token.key)))
+  }, [])
+  const scrolled = useRef(false)
 
   return (
     <FlatList
       data={activities}
+      extraData={visible}
+      viewabilityConfig={visibility}
+      onViewableItemsChanged={onVisible}
       ListHeaderComponent={
-          <WeeklyStreakBar key={user.id} refreshing={refreshing} />
+        <WeeklyStreakBar key={`${user.id}:${revision}`} userId={user.id} />
       }
       keyExtractor={(item) => item.activityId}
       renderItem={({ item }) => (
         <ActivtyCard
           activity={item}
+          showMap={visible.has(item.activityId)}
           preferences={preferences ?? DEFAULT_PREFERENCES}
           user={user}
         />
       )}
       ListEmptyComponent={
-        error ? (
+        isLoading ? <ActivityIndicator className="py-8" color={colors.accent} /> : error ? (
           <View className="p-8 items-center justify-center">
             <Text className="text-danger-text text-sm text-center font-medium">
               {error}
@@ -79,7 +83,10 @@ export default function ActivityFeed({
           </View>
         )
       }
-      onEndReached={hasMore && !error ? onLoadMore : undefined}
+      onScrollBeginDrag={() => { scrolled.current = true }}
+      onEndReached={() => {
+        if (scrolled.current && hasMore && !error) onLoadMore()
+      }}
       onEndReachedThreshold={0.5}
       ListFooterComponent={
         loadingMore ? (

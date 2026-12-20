@@ -19,7 +19,7 @@ export default function DashboardScreen() {
   const { colors } = useTheme()
   const [activeTab, setActiveTab] = useState<TabKey>("home")
 
-  const { activities, isLoading, refreshing, error, refetch, hasMore, loadingMore, loadMore } = useActivities(session?.user.id)
+  const { revision, activities, isLoading, refreshing, error, refetch, hasMore, loadingMore, loadMore } = useActivities(session?.user.id)
 
   if (!session) {
     return <Redirect href="/(auth)/auth" />
@@ -38,6 +38,7 @@ export default function DashboardScreen() {
       {activeTab === "home" && (
         <ActivityFeed
           user={session.user}
+          revision={revision}
           activities={activities}
           isLoading={isLoading}
           refreshing={refreshing}

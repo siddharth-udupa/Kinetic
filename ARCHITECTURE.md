@@ -913,7 +913,7 @@ It never contributes to activity history or streaks.
 
 1. **RSC → Drizzle directly.** `dashboard`, `activities`, `activities/[id]`, `onboarding` call `getActivitiesByUser` / `getActivityDetails` in-process. No HTTP hop. **Also no cache layer** — no `revalidate`, `unstable_cache`, or `cache()`. Every render is a fresh DB round-trip.
    The dashboard also loads the weekly streak through an authenticated server action after the browser supplies its time zone. The query groups workouts by Monday–Sunday using start time (creation time if missing). Each active week counts once. Only a completed empty week breaks the streak.
-   Mobile uses authenticated `GET /api/activities/streak?timeZone=…` with the same query. The home feed header refreshes after feed invalidation, on foreground and at local midnight.
+   Mobile uses authenticated `GET /api/activities/streak?timeZone=…` with the same query. The home feed and streak load concurrently. Tab returns and foreground events share one pending or fresh streak read per account, device time zone and local day for up to five minutes. Pull-to-refresh, confirmed writes and local midnight refresh the streak. Sign-out drops both in-memory caches. Feed cards mount native maps only while viewable.
 2. **Client component → route handler `fetch`.** Uploads, feed pagination, onboarding, settings and route planning.
 
 ### Page errors

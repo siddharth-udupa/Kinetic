@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react"
 import type { ActivityCardType } from "@repo/types"
 import { authClient } from "@/lib/auth-client"
+import { clearStreak } from "@/lib/streakCache"
 import { API_URL } from "@/lib/env"
 
 const PAGE_SIZE = 5
@@ -8,6 +9,7 @@ const PAGE_SIZE = 5
 type Feed = {
   userId: string | undefined
   activities: ActivityCardType[]
+  revision: number
   nextPage: number
   hasMore: boolean
   request: "initial" | "refresh" | "more" | null
@@ -17,6 +19,7 @@ type Feed = {
 const EMPTY_FEED: Feed = {
   userId: undefined,
   activities: [],
+  revision: 0,
   nextPage: 0,
   hasMore: false,
   request: null,
@@ -36,12 +39,24 @@ function setFeed(next: Feed) {
   for (const listener of listeners) listener()
 }
 
+// The dashboard unmounts on sign-out, so its effects cannot clear module state.
+authClient.$store.atoms.session.subscribe(({ data }) => {
+  if (feed.userId && data?.user.id !== feed.userId) {
+    clearStreak()
+    setFeed(EMPTY_FEED)
+  }
+})
+
 async function fetchPage(userId: string, request: NonNullable<Feed["request"]>) {
   const previous = feed.userId === userId ? feed : EMPTY_FEED
   if (request === "more" && (previous.request || !previous.hasMore)) return
 
+  if (request === "refresh") {
+    clearStreak()
+  }
   const page = request === "more" ? previous.nextPage : 0
-  const pending: Feed = { ...previous, userId, request, error: null }
+  const revision = request === "refresh" ? previous.revision + 1 : previous.revision
+  const pending: Feed = { ...previous, userId, request, revision, error: null }
   setFeed(pending)
 
   try {
@@ -75,9 +90,8 @@ async function fetchPage(userId: string, request: NonNullable<Feed["request"]>) 
 export function invalidateActivitiesCache(userId: string) {
   if (feed.userId !== userId) return
   // A publish or delete shifts the offsets. Start again at the first page.
-  const request = feed.activities.length > 0 ? "refresh" : "initial"
   setFeed({ ...feed, hasMore: false, nextPage: 0 })
-  void fetchPage(userId, request)
+  void fetchPage(userId, "refresh")
 }
 
 export function removeActivityFromCache(userId: string, activityId: string) {
@@ -97,6 +111,7 @@ export function useActivities(userId: string | undefined) {
   }, [userId])
 
   return {
+    revision: current.revision,
     activities: current.activities,
     isLoading: !!userId && (current.userId !== userId || current.request === "initial"),
     refreshing: current.request === "refresh",
@@ -104,7 +119,7 @@ export function useActivities(userId: string | undefined) {
     hasMore: current.hasMore,
     error: current.error,
     refetch: () => {
-      if (userId && (!current.request || current.request === "more")) void fetchPage(userId, "refresh")
+      if (userId && feed.userId === userId && (!feed.request || feed.request === "more")) void fetchPage(userId, "refresh")
     },
     loadMore: () => {
       if (userId) void fetchPage(userId, "more")

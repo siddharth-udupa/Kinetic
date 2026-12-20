@@ -5,7 +5,6 @@ import {
   type activitiesInsertType,
   activityStreams,
   type activityStreamsInsertType,
-  user,
 } from "../schema"
 
 export type ActivityDetailsType = NonNullable<Awaited<ReturnType<typeof getActivityDetails>>>
@@ -13,7 +12,6 @@ export type ActivityDetailsType = NonNullable<Awaited<ReturnType<typeof getActiv
 export async function getActivitiesByUser(userId: string, limit = 5, offset = 0) {
   const UserActivities = await db
     .select({
-      userName: user.name,
       activityId: activities.activityId,
       userId: activities.userId,
       type: activities.type,
@@ -30,8 +28,7 @@ export async function getActivitiesByUser(userId: string, limit = 5, offset = 0)
       endTime: activities.endTime,
       createdAt: activities.createdAt,
     })
-    .from(user)
-    .innerJoin(activities, eq(activities.userId, user.id))
+    .from(activities)
     .where(eq(activities.userId, userId))
     .limit(limit)
     .offset(offset)

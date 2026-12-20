@@ -44,7 +44,8 @@ export async function GET(req: NextRequest) {
 
     const { page, limit } = pagination.data
     const data = await getActivitiesByUser(session.user.id, limit, page * limit)
-    return NextResponse.json(data)
+    // Preserve the existing response without joining the same user on every row.
+    return NextResponse.json(data.map(row => ({ ...row, userName: session.user.name })))
   } catch (err) {
     console.error(err)
     return NextResponse.json({ error: err }, { status: 500 })

@@ -5,11 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native"
 import { useTheme } from "@/hooks/useTheme"
 import { authClient } from "@/lib/auth-client"
+import { readStreak } from "@/lib/streakCache"
 import { API_URL } from "@/lib/env"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-export default function WeeklyStreakBar({ refreshing }: { refreshing: boolean }) {
+export default function WeeklyStreakBar({ userId }: { userId: string }) {
   const { colors } = useTheme()
   const router = useRouter()
   const [streak, setStreak] = useState<WeeklyStreak | null>()
@@ -20,19 +21,22 @@ export default function WeeklyStreakBar({ refreshing }: { refreshing: boolean })
     const id = ++request.current
     try {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-      const result = await authClient.$fetch<WeeklyStreak>(
-        `${API_URL}/api/activities/streak?timeZone=${encodeURIComponent(zone)}`,
-      )
+      const data = await readStreak(userId, zone, async () => {
+        const result = await authClient.$fetch<WeeklyStreak>(
+          `${API_URL}/api/activities/streak?timeZone=${encodeURIComponent(zone)}`,
+        )
+        if (result.error || !result.data) throw new Error("Could not load weekly streak.")
+        return result.data
+      })
       if (id !== request.current) return
       setSelected(null)
-      setStreak(result.error ? null : result.data ?? null)
+      setStreak(data)
     } catch {
       if (id === request.current) setStreak(null)
     }
-  }, [])
+  }, [userId])
 
   useEffect(() => {
-    if (refreshing) return
     void load()
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") void load()
@@ -41,15 +45,15 @@ export default function WeeklyStreakBar({ refreshing }: { refreshing: boolean })
       request.current++
       subscription.remove()
     }
-  }, [refreshing, load])
+  }, [load])
 
   useEffect(() => {
-    if (!streak || refreshing) return
+    if (!streak) return
     const midnight = new Date(streak.now)
     midnight.setHours(24, 0, 0, 0)
-    const timer = setTimeout(load, midnight.getTime() - streak.now)
+    const timer = setTimeout(load, Math.max(1000, midnight.getTime() - Date.now()))
     return () => clearTimeout(timer)
-  }, [streak, refreshing, load])
+  }, [streak, load])
 
   const container = "w-full max-w-[680px] self-center border-b border-line bg-surface px-3 py-2 mb-2"
   if (!streak) {
