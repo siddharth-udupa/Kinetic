@@ -265,7 +265,7 @@ export default function ActivityCard({
 				<Link
 					ref={mapContainerRef}
 					href={`/activities/${activities.activityId}`}
-					className="relative mx-3 mb-3 block h-56 w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-line bg-surface-muted sm:mx-5 sm:mb-5 sm:h-64"
+					className="relative mx-3 mb-3 block h-56 w-[calc(100%-2.5rem)] overflow-hidden rounded-xl border border-line bg-surface-muted sm:mx-5 sm:mb-5 sm:h-64"
 					aria-label="Open activity map"
 				>
 					{isVisible ? (
