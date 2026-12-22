@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { type FocusEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import {
   Bell,
@@ -26,10 +26,10 @@ import {
   NavRow,
   NavSectionLabel,
 } from "./nav-primitives"
-import { CREATE_ACTIONS, NAV_GROUPS, NAV_LINKS, isCurrent, type NavChild } from "./nav-model"
+import { CREATE_ACTIONS, NAV_GROUPS, NAV_LINKS, isCurrent, type NavChild, type NavGroup } from "./nav-model"
 
 /** Which panel is open. One at a time — they would otherwise overlap. */
-type OpenPanel = "feed" | "training" | "create" | "account" | null
+type OpenPanel = NavGroup["id"] | "create" | "account" | null
 
 /** App header. Draws from the `--color-*` tokens `AppShell` publishes. */
 export default function Navbar() {
@@ -90,6 +90,8 @@ export default function Navbar() {
         setMobileOpen(false)
         return
       }
+      const trigger = headerRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')
+      if (trigger?.parentElement?.contains(document.activeElement)) trigger.focus()
       setOpenPanel(null)
     }
 
@@ -108,10 +110,31 @@ export default function Navbar() {
     }
   }, [mobileOpen])
 
-  /* Widened here because `NAV_GROUPS` types `id` as a plain string: the model is
-     shared with the mobile nav, which has no panels at all. */
-  function togglePanel(next: string) {
-    setOpenPanel((current) => (current === next ? null : (next as OpenPanel)))
+  function panelEvents(panel: NonNullable<OpenPanel>) {
+    function close() {
+      setOpenPanel((current) => current === panel ? null : current)
+    }
+
+    return {
+      onPointerEnter(event: PointerEvent<HTMLDivElement>) {
+        if (event.pointerType === "mouse") setOpenPanel(panel)
+      },
+      onPointerLeave(event: PointerEvent<HTMLDivElement>) {
+        if (event.pointerType === "mouse") close()
+      },
+      onClick(event: React.MouseEvent<HTMLDivElement>) {
+        if ((event.target as Element).closest("a")) close()
+      },
+      onBlur(event: FocusEvent<HTMLDivElement>) {
+        if (!event.currentTarget.contains(event.relatedTarget)) close()
+      },
+    }
+  }
+
+  function activatePanel(panel: NonNullable<OpenPanel>, event: MouseEvent) {
+    // Mouse hover already opened the panel. Keyboard and touch still toggle it.
+    const mouse = "pointerType" in event && event.pointerType === "mouse"
+    setOpenPanel((current) => current === panel && !mouse ? null : panel)
   }
 
   async function handleSignOut() {
@@ -132,7 +155,7 @@ export default function Navbar() {
       <div className="mx-auto w-full max-w-400 px-4 sm:px-6 lg:px-8">
         <div className="flex h-14 items-center gap-3 lg:h-16 lg:gap-5">
           <Link
-            href={user ? "/dashboard" : "/"}
+            href={"/"}
             className={`shrink-0 rounded-xl ${FOCUS}`}
             aria-label={`${APP_NAME} home`}
           >
@@ -143,46 +166,6 @@ export default function Navbar() {
           </Link>
 
           <nav className="hidden min-w-0 flex-1 items-center gap-1 lg:flex" aria-label="Primary">
-            {NAV_GROUPS.map((group) => {
-              const current = isCurrent(pathname, group.matches)
-              const Icon = group.icon
-
-              return (
-                <div key={group.id} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => togglePanel(group.id)}
-                    aria-expanded={openPanel === group.id}
-                    aria-haspopup="true"
-                    className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-[14px] font-semibold transition ${FOCUS} ${
-                      current || openPanel === group.id
-                        ? "bg-accent-soft text-accent-text"
-                        : "text-ink-secondary hover:bg-surface-muted"
-                    }`}
-                  >
-                    <Icon size={17} strokeWidth={2} aria-hidden />
-                    {group.label}
-                    <ChevronDown
-                      size={14}
-                      strokeWidth={2.4}
-                      aria-hidden
-                      className={`text-ink-muted transition-transform duration-200 ${
-                        openPanel === group.id ? "rotate-180" : ""
-                      }`}
-                    />
-                  </button>
-
-                  {openPanel === group.id ? (
-                    <NavPanel className="absolute top-full left-0 mt-2 w-72">
-                      {group.children.map((child) => (
-                        <NavRow key={child.label} {...toRowProps(child)} />
-                      ))}
-                    </NavPanel>
-                  ) : null}
-                </div>
-              )
-            })}
-
             {NAV_LINKS.map((link) => {
               const current = isCurrent(pathname, [link.href])
 
@@ -201,6 +184,44 @@ export default function Navbar() {
                 </Link>
               )
             })}
+
+            {NAV_GROUPS.map((group) => {
+              const current = isCurrent(pathname, group.matches)
+              const Icon = group.icon
+
+              return (
+                <div key={group.id} {...panelEvents(group.id)} className="relative">
+                  <button
+                    type="button"
+                    onClick={(event) => activatePanel(group.id, event.nativeEvent)}
+                    aria-expanded={openPanel === group.id}
+                    aria-haspopup="true"
+                    className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-[14px] font-semibold transition ${FOCUS} ${
+                      current || openPanel === group.id
+                        ? "bg-accent-soft text-accent-text"
+                        : "text-ink-secondary hover:bg-surface-muted"
+                    }`}
+                  >
+                    <Icon size={17} strokeWidth={2} aria-hidden />
+                    {group.label}
+                    <ChevronDown
+                      size={14}
+                      strokeWidth={2.4}
+                      aria-hidden
+                      className={`text-ink-muted motion-safe:transition-transform duration-200 ${
+                        openPanel === group.id ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  <Dropdown open={openPanel === group.id} className="left-0 w-72">
+                    {group.children.map((child) => (
+                      <NavRow key={child.label} {...toRowProps(child)} />
+                    ))}
+                  </Dropdown>
+                </div>
+              )
+            })}
           </nav>
 
           <div className="ml-auto flex items-center gap-1.5">
@@ -216,39 +237,29 @@ export default function Navbar() {
             {user ? (
               <>
                 {/* The one saturated surface in the header. */}
-                <div className="relative hidden lg:block">
+                <div {...panelEvents("create")} className="relative hidden lg:block">
                   <button
                     type="button"
-                    onClick={() => togglePanel("create")}
+                    onClick={(event) => activatePanel("create", event.nativeEvent)}
                     aria-expanded={openPanel === "create"}
                     aria-haspopup="true"
-                    className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-4 text-[14px] font-semibold text-on-accent transition active:opacity-80 ${FOCUS}`}
+                    aria-label="Add activity or route"
+                    className={`flex size-10 cursor-pointer items-center justify-center rounded-2xl bg-accent text-on-accent transition hover:bg-accent-hover active:opacity-80 ${FOCUS}`}
                   >
-                    <Plus size={17} strokeWidth={2.6} aria-hidden />
-                    Log
-                    <ChevronDown
-                      size={14}
-                      strokeWidth={2.4}
-                      aria-hidden
-                      className={`transition-transform duration-200 ${
-                        openPanel === "create" ? "rotate-180" : ""
-                      }`}
-                    />
+                    <Plus size={22} strokeWidth={2.4} aria-hidden />
                   </button>
 
-                  {openPanel === "create" ? (
-                    <NavPanel className="absolute top-full right-0 mt-2 w-72">
-                      {CREATE_ACTIONS.map((action) => (
-                        <NavRow key={action.label} {...toRowProps(action)} />
-                      ))}
-                    </NavPanel>
-                  ) : null}
+                  <Dropdown open={openPanel === "create"} className="right-0 w-72">
+                    {CREATE_ACTIONS.map((action) => (
+                      <NavRow key={action.label} {...toRowProps(action)} />
+                    ))}
+                  </Dropdown>
                 </div>
 
-                <div className="relative hidden lg:block">
+                <div {...panelEvents("account")} className="relative hidden lg:block">
                   <button
                     type="button"
-                    onClick={() => togglePanel("account")}
+                    onClick={(event) => activatePanel("account", event.nativeEvent)}
                     aria-expanded={openPanel === "account"}
                     aria-haspopup="true"
                     aria-label="Account menu"
@@ -258,40 +269,38 @@ export default function Navbar() {
                     <ChevronDown size={14} strokeWidth={2.4} className="text-ink-muted" aria-hidden />
                   </button>
 
-                  {openPanel === "account" ? (
-                    <NavPanel className="absolute top-full right-0 mt-2 w-64">
-                      <div className="px-4 py-4">
-                        <p className="truncate text-[14px] font-bold text-ink">
-                          {user.name || "Athlete"}
-                        </p>
-                        <p className="mt-0.5 truncate text-[12px] text-ink-muted">{user.email}</p>
-                      </div>
+                  <Dropdown open={openPanel === "account"} className="right-0 w-64">
+                    <div className="px-4 py-4">
+                      <p className="truncate text-[14px] font-bold text-ink">
+                        {user.name || "Athlete"}
+                      </p>
+                      <p className="mt-0.5 truncate text-[12px] text-ink-muted">{user.email}</p>
+                    </div>
 
-                      <NavDivider />
+                    <NavDivider />
 
-                      <NavRow
-                        href="/dashboard"
-                        icon={<User size={17} strokeWidth={2} aria-hidden />}
-                        label="My profile"
-                        chevron
-                      />
-                      <NavRow
-                        href="/settings"
-                        icon={<Settings size={17} strokeWidth={2} aria-hidden />}
-                        label="Settings & preferences"
-                        chevron
-                      />
+                    <NavRow
+                      href="/dashboard"
+                      icon={<User size={17} strokeWidth={2} aria-hidden />}
+                      label="My profile"
+                      chevron
+                    />
+                    <NavRow
+                      href="/settings"
+                      icon={<Settings size={17} strokeWidth={2} aria-hidden />}
+                      label="Settings & preferences"
+                      chevron
+                    />
 
-                      <NavDivider />
+                    <NavDivider />
 
-                      <NavRow
-                        onClick={handleSignOut}
-                        icon={<LogOut size={17} strokeWidth={2} aria-hidden />}
-                        label="Sign out"
-                        tone="danger"
-                      />
-                    </NavPanel>
-                  ) : null}
+                    <NavRow
+                      onClick={handleSignOut}
+                      icon={<LogOut size={17} strokeWidth={2} aria-hidden />}
+                      label="Sign out"
+                      tone="danger"
+                    />
+                  </Dropdown>
                 </div>
               </>
             ) : (
@@ -382,6 +391,15 @@ function MobileSheet({
       <div className="h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain px-4 pt-2 pb-8 sm:px-6">
         <div className="mx-auto w-full max-w-lg">
 
+          <section className="mt-6">
+            <NavSectionLabel>Navigate</NavSectionLabel>
+            <NavPanel>
+              {NAV_LINKS.map((link) => (
+                <NavRow key={link.label} href={link.href} label={link.label} chevron />
+              ))}
+            </NavPanel>
+          </section>
+
           {NAV_GROUPS.map((group) => (
             <section key={group.id} className="mt-6">
               <NavSectionLabel>{group.label}</NavSectionLabel>
@@ -394,16 +412,7 @@ function MobileSheet({
           ))}
 
           <section className="mt-6">
-            <NavSectionLabel>Explore</NavSectionLabel>
-            <NavPanel>
-              {NAV_LINKS.map((link) => (
-                <NavRow key={link.label} href={link.href} label={link.label} chevron />
-              ))}
-            </NavPanel>
-          </section>
-
-          <section className="mt-6">
-            <NavSectionLabel>Log activity</NavSectionLabel>
+            <NavSectionLabel>Create</NavSectionLabel>
             <NavPanel>
               {CREATE_ACTIONS.map((action) => (
                 <NavRow key={action.label} {...toRowProps(action)} />
@@ -474,4 +483,22 @@ function toRowProps(child: NavChild) {
     chevron: true,
     icon: <Icon size={17} strokeWidth={2} aria-hidden />,
   }
+}
+
+function Dropdown({ open, className, children }: {
+  open: boolean
+  className: string
+  children: ReactNode
+}) {
+  // Keep the gap inside the hover target as the pointer moves down to a row.
+  return (
+    <div
+      inert={!open}
+      className={`absolute top-full z-10 pt-2 motion-safe:transition-[opacity,translate] motion-safe:duration-150 ease-out ${className} ${
+        open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
+      }`}
+    >
+      <NavPanel>{children}</NavPanel>
+    </div>
+  )
 }

@@ -16,6 +16,7 @@ node_modules
 
 # Personal Notes
 PersonalNotes.md
+PROFILE-PROGRESS.md
 
 # Valhalla graph, elevation tiles and build logs (see services/valhalla)
 services/valhalla/custom_files/

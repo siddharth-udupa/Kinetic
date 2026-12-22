@@ -12,7 +12,7 @@ import type { NavDestination } from "./nav-primitives"
 export type NavChild = NavDestination & { icon: LucideIcon }
 
 export type NavGroup = {
-  id: string
+  id: "feed" | "training"
   label: string
   icon: LucideIcon
   /** Path prefixes that mark this group as the current section. */
@@ -28,7 +28,7 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "feed",
     label: "Feed",
     icon: Activity,
-    matches: ["/dashboard", "/activities"],
+    matches: ["/activities"],
     children: [
       {
         label: "My activities",
@@ -74,8 +74,8 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /** Single-destination items, rendered as plain links rather than dropdowns. */
 export const NAV_LINKS: NavDestination[] = [
+  { label: "Dashboard", href: "/dashboard" },
   { label: "Maps", href: "/maps" },
-  { label: "Challenges", href: "/dashboard" },
 ]
 
 /** The one saturated action in the header. */
