@@ -6,10 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { signIn, signUp } from "@/lib/auth-client"
 import { getAuthDestination } from "@/lib/auth-destination"
 import { ICONS, type IconName } from "@/components/onboarding/icons"
-import { Banner, PrimaryButton, Segmented } from "@/components/onboarding/primitives"
+import { Banner, PrimaryButton } from "@/components/onboarding/primitives"
+import styles from "./AuthScreen.module.css"
 import TrackBend from "@/components/TrackBend"
 
-type Mode = "signin" | "signup"
+const MODES = ["signin", "signup"] as const
+type Mode = (typeof MODES)[number]
 
 const MIN_PASSWORD_LENGTH = 8
 
@@ -79,7 +81,7 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
 }
 
 /** Labelled field with a leading glyph and an optional trailing control. */
-function Field({ id, label, icon, trailing, className, ...inputProps }: FieldProps) {
+function Field({ id, label, icon, trailing, ...inputProps }: FieldProps) {
   const Icon = ICONS[icon]
 
   return (
@@ -88,7 +90,7 @@ function Field({ id, label, icon, trailing, className, ...inputProps }: FieldPro
         {label}
       </label>
 
-      <div className="group relative flex items-center rounded-xl border border-line bg-surface transition-colors focus-within:border-accent">
+      <div className="group relative flex items-center overflow-hidden rounded-xl border border-line bg-surface transition-[border-color,box-shadow] duration-200 focus-within:border-accent focus-within:ring-3 focus-within:ring-focus-ring motion-reduce:transition-none">
         <Icon
           size={18}
           strokeWidth={2}
@@ -99,7 +101,7 @@ function Field({ id, label, icon, trailing, className, ...inputProps }: FieldPro
         <input
           id={id}
           aria-label={label}
-          className={`h-14 min-w-0 flex-1 bg-transparent px-3 text-[16px] font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-muted ${className ?? ""}`}
+          className={`${styles.field} h-14 min-w-0 flex-1 bg-transparent px-3 text-[16px] font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-muted`}
           {...inputProps}
         />
 
@@ -206,25 +208,54 @@ export default function AuthScreen() {
           noValidate
           className="w-full"
         >
-          <div>
-            <h1 className="text-4xl font-bold tracking-[-0.055em] text-ink sm:text-5xl">
-              {copy.title}
-            </h1>
-            <p className="mt-3 max-w-sm text-[15px] leading-6 text-pretty text-ink-secondary">
-              {copy.subtitle}
-            </p>
+          <div className="grid">
+            {MODES.map((option) => (
+              <div
+                key={option}
+                aria-hidden={mode !== option}
+                className={`col-start-1 row-start-1 motion-safe:transition-opacity motion-safe:duration-150 ${mode === option
+                  ? "opacity-100 motion-safe:delay-100"
+                  : "pointer-events-none opacity-0"
+                }`}
+              >
+                <h1 className="text-4xl font-bold tracking-[-0.055em] text-ink sm:text-5xl">
+                  {COPY[option].title}
+                </h1>
+                <p className="mt-3 max-w-sm text-[15px] leading-6 text-pretty text-ink-secondary">
+                  {COPY[option].subtitle}
+                </p>
+              </div>
+            ))}
           </div>
 
-          <div className="mt-7 w-full">
-            <Segmented<Mode>
-              options={[
-                { label: "Sign in", value: "signin" },
-                { label: "Sign up", value: "signup" },
-              ]}
-              value={mode}
-              onChange={changeMode}
-            />
-          </div>
+          <fieldset className="mt-7 rounded-xl border border-line bg-surface p-1">
+            <legend className="sr-only">Account access</legend>
+            <div className="relative grid grid-cols-2">
+              <div
+                aria-hidden
+                className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 rounded-lg border border-accent/30 bg-accent-soft motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${isSignup ? "translate-x-full" : ""}`}
+              />
+              {MODES.map((option) => (
+                <label
+                  key={option}
+                  className={`relative flex h-10 cursor-pointer items-center justify-center rounded-lg text-sm font-semibold motion-safe:transition-colors motion-safe:duration-200 has-focus-visible:outline-2 has-focus-visible:outline-accent ${mode === option
+                    ? "text-accent-text"
+                    : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="auth-mode"
+                    value={option}
+                    checked={mode === option}
+                    onChange={() => changeMode(option)}
+                    className="sr-only"
+                  />
+                  {option === "signin" ? "Sign in" : "Sign up"}
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           <button
             type="button"
@@ -232,32 +263,37 @@ export default function AuthScreen() {
             disabled={pending !== null}
             aria-busy={pending === "google" || undefined}
             aria-label={copy.google}
-            className="mt-3 flex h-14 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-ink transition active:opacity-70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="mt-3 flex h-14 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-ink motion-safe:transition-colors motion-safe:duration-200 enabled:hover:border-line-strong enabled:hover:bg-surface-hover active:opacity-70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <GoogleMark />
-            <span>{copy.google}</span>
+            <span key={mode} className={styles.fade}>{copy.google}</span>
           </button>
 
-          <div className="my-6 flex w-full items-center gap-3">
+          <div className="mt-6 mb-5 flex w-full items-center gap-3">
             <div className="h-px flex-1 bg-line" />
-            <span className="text-[13px] text-ink-muted">{copy.divider}</span>
+            <span key={mode} className={`${styles.fade} text-[13px] text-ink-muted`}>{copy.divider}</span>
             <div className="h-px flex-1 bg-line" />
           </div>
 
-          <div className="flex w-full flex-col gap-3.5">
-            {isSignup ? (
-              <Field
-                id="name"
-                label="Name"
-                icon="person-outline"
-                autoComplete="name"
-                autoCapitalize="words"
-                placeholder="Your name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            ) : null}
+          <div className={styles.reveal} inert={!isSignup}>
+            <div className="-mx-1 min-h-0 overflow-hidden px-1">
+              <div className="pt-1 pb-3.5">
+                <Field
+                  id="name"
+                  disabled={!isSignup}
+                  label="Name"
+                  icon="person-outline"
+                  autoComplete="name"
+                  autoCapitalize="words"
+                  placeholder="Your name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
 
+          <div className="flex w-full flex-col gap-3.5">
             <Field
               id="email"
               label="Email"
@@ -266,7 +302,6 @@ export default function AuthScreen() {
               inputMode="email"
               autoComplete="email"
               placeholder="you@example.com"
-              className="placeholder:lowercase"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -299,13 +334,11 @@ export default function AuthScreen() {
 
             {/* The reason the button is still disabled. */}
             <div className="flex items-center justify-between px-1">
-              {isSignup ? (
-                <span className="text-[13px] text-ink-muted">
+              <div className={styles.reveal} inert={!isSignup}>
+                <span className="min-h-0 overflow-hidden text-[13px] text-ink-muted">
                   Minimum {MIN_PASSWORD_LENGTH} characters
                 </span>
-              ) : (
-                <span />
-              )}
+              </div>
               {password.length > 0 && !passwordOk ? (
                 <span className="text-[13px] text-danger">
                   {MIN_PASSWORD_LENGTH - password.length} more
@@ -331,7 +364,7 @@ export default function AuthScreen() {
             onPress={() => formRef.current?.requestSubmit()}
           />
 
-          <div className="mt-3 flex items-start justify-center gap-1.5 pb-2">
+          <div key={mode} className={`${styles.fade} mt-3 flex items-start justify-center gap-1.5 pb-2`}>
             <LockIcon size={13} strokeWidth={2} className="mt-px shrink-0 text-ink-muted" aria-hidden />
             <p className="text-[12px] leading-4 text-center text-ink-muted">{copy.trust}</p>
           </div>
