@@ -26,7 +26,8 @@ pnpm --filter mobile exec tsc --noEmit    # typecheck mobile
 pnpm test                                  # route engine, shared edits and web navigation
 
 pnpm dev        # all four apps + valhalla
-pnpm web        # next dev --webpack (turbopack off)
+pnpm web        # next dev --turbopack
+pnpm --filter web dev:webpack  # fallback
 pnpm app        # mobile
 pnpm tiles      # tile-provider
 pnpm engine     # route-engine

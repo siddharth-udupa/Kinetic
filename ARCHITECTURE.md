@@ -121,7 +121,7 @@ Strava-clone/
 | Concern | Reality |
 |---|---|
 | Editing a package | Change is hot — no rebuild, no restart |
-| `transpilePackages` | `apps/web/next.config.ts` lists `@repo/db`, `@repo/gpx`, `@repo/types`, `@repo/validation`, `@repo/units`. **`@repo/maps` is missing** and only works because `pnpm web` runs `next dev --webpack`. |
+| `transpilePackages` | `apps/web/next.config.ts` lists `@repo/db`, `@repo/gpx`, `@repo/maps`, `@repo/shared`, `@repo/types`, `@repo/validation`, `@repo/units`. |
 | Path aliases | `apps/web/tsconfig.json` aliases only `@repo/db` and `@repo/validation`. Everything else resolves through pnpm's `node_modules` symlinks. |
 | `tsconfig` inheritance | `tsconfig.base.json` (strict) → `tsconfig.package.json` (Bundler) for packages, → `tsconfig.node.json` (NodeNext) for the Node services, → `tsconfig.react.json` (Bundler, ES2017) for web. Packages use Bundler because they ship raw TS into Next and Metro, where extensionless relative imports are the norm. |
 | Linting | Root and web package lint commands both run `biome lint`. |
@@ -846,7 +846,7 @@ Note `/activities/[id]` and `/onboarding` are **not** in the matcher — they do
 ## 14. `apps/web` — routes, data fetching, components
 
 Next.js `16.2.9`, React `19.2.4`, Tailwind **v4** (CSS-first), Recharts `3.10.1`, MapLibre GL `5.24.0`.
-Dev script is `next dev --webpack` — Turbopack is explicitly disabled (see [[#3. Monorepo mechanics — the thing that surprises everyone]]).
+Web development uses Turbopack by default. Run `pnpm --filter web dev:webpack` to troubleshoot bundler-specific issues.
 
 ### Config
 
@@ -1301,7 +1301,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | Command | Runs |
 |---|---|
 | `pnpm dev` | web + mobile + tile-provider + route-engine **in parallel** |
-| `pnpm web` | `pnpm --filter web dev` → `next dev --webpack` |
+| `pnpm web` | `pnpm --filter web dev` → `next dev --turbopack` |
 | `pnpm app` | `pnpm --filter mobile dev` → `expo start` |
 | `pnpm app:android` | `pnpm --filter mobile android` → prebuild + `run:android` (dev client) |
 | `pnpm tiles` | `pnpm --filter tile-provider dev` → `tsx watch src/index.ts` |
@@ -1428,7 +1428,6 @@ inlines them.
 
 | Item | Where |
 |---|---|
-| `@repo/maps` missing from `transpilePackages` | `next.config.ts` — masked by `dev --webpack`. **Removing `--webpack` will break the build.** |
 | Commented-out speed chart references `LineChart`/`Line` which are **not imported** | `charts/ActivityChart.tsx:154` — un-commenting will not compile. |
 | `lat`/`lng` arrays built then discarded | `packages/gpx/src/streams.ts` — dead work on every call. |
 | `MetaDataSchema` exported, zero call sites | `packages/validation` |

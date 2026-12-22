@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
   transpilePackages: [
     "@repo/db",
     "@repo/gpx",
+    "@repo/maps",
     "@repo/shared",
     "@repo/types",
     "@repo/validation",
