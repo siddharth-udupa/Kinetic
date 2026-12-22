@@ -20,28 +20,20 @@
   }
 }
 
-/* Onboarding flow: the fade the mobile stack plays on push, and a hidden scrollbar. */
+/* Only the incoming content moves. Progress and navigation stay in place. */
 @keyframes ob-slide-in {
   from {
     opacity: 0;
-    transform: translate3d(10px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateY(6px);
   }
 }
 
 .ob-slide-in {
-  animation: ob-slide-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ob-slide-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ob-scroll {
-  scrollbar-width: none;
-}
-
-.ob-scroll::-webkit-scrollbar {
-  display: none;
+  scrollbar-width: thin;
 }
 
 /* Upload screen: each rotating status line fades in instead of snapping. */

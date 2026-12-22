@@ -1,6 +1,5 @@
 "use client"
 
-import type { ThemeScheme } from "@repo/shared"
 import type { OnboardingPrefs } from "@repo/units"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -12,39 +11,28 @@ import UnitsSystemSlide from "./UnitsSystemSlide"
 import UnitsDetailSlide from "./UnitsDetailSlide"
 import AppearanceSlide from "./AppearanceSlide"
 import ReviewSlide from "./ReviewSlide"
-
-/** Slide order. The username slide sits at index 1 so index 0 is the welcome. */
-const SLIDE = {
-  welcome: 0,
-  username: 1,
-  unitsSystem: 2,
-  unitsDetail: 3,
-  appearance: 4,
-  review: 5,
-} as const
-
-const TOTAL_SLIDES = 6
-
-const SKIP_DISABLED_ON: readonly number[] = [SLIDE.welcome, SLIDE.username]
-
-function clamp(index: number) {
-  return Math.min(Math.max(index, 0), TOTAL_SLIDES - 1)
-}
+import { resolveOnboarding, type Step, type UnitChoice } from "./steps"
 
 type Props = {
   destination: string
   userName: string
+  userImage?: string | null
   initialPrefs: OnboardingPrefs
 }
 
-export default function OnboardingFlow({ destination, userName, initialPrefs }: Props) {
+export default function OnboardingFlow({ destination, userName, userImage, initialPrefs }: Props) {
   const router = useRouter()
-  const { vars, scheme, setScheme } = useTheme()
+  const { scheme, setScheme } = useTheme()
 
-  const [currentSlide, setCurrentSlide] = useState<number>(SLIDE.welcome)
+  const [currentSlide, setCurrentSlide] = useState<Step>("welcome")
+  const [units, setUnits] = useState<UnitChoice>(initialPrefs.distanceUnit)
+  const [draft, setDraft] = useState<OnboardingPrefs>(initialPrefs)
+  const { steps, prefs } = resolveOnboarding(units, draft)
+  const index = steps.indexOf(currentSlide)
+  const previous = steps[index - 1]
+  const next = steps[index + 1]
   const [username, setUsername] = useState("")
   const [savedUsername, setSavedUsername] = useState("")
-  const [prefs, setPrefs] = useState<OnboardingPrefs>(initialPrefs)
   const [isSavingUsername, setIsSavingUsername] = useState(false)
   const [isFinishing, setIsFinishing] = useState(false)
   const [finishError, setFinishError] = useState<string | null>(null)
@@ -77,44 +65,33 @@ export default function OnboardingFlow({ destination, userName, initialPrefs }: 
   // A plain generic function rather than a `useCallback`: hoisting the generic
   // into a callback erases it, letting a slide write the wrong pref type.
   function updatePref<K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) {
-    setPrefs((prev) => ({ ...prev, [key]: value }))
+    setDraft((prev) => ({ ...prev, [key]: value }))
   }
 
-  const goTo = useCallback((index: number) => {
-    setCurrentSlide(clamp(index))
+  const goTo = useCallback((step: Step) => {
+    setFinishError(null)
+    setCurrentSlide(step)
   }, [])
 
-  // Swiping is the mobile affordance; arrow keys stand in for it on the web, and
-  // are ignored while a field is being typed into.
+  // Leave arrow keys to text fields and native radio groups when focused.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
       if (isSavingUsername || isFinishing) return
-
       const target = event.target as HTMLElement | null
-      const isTyping =
-        !!target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
+      if (target?.matches("input, textarea, select") || target?.isContentEditable) return
 
-      if (isTyping) return
-
-      if (event.key === "ArrowRight") {
-        if (currentSlide === SLIDE.username) {
-          usernameFormRef.current?.requestSubmit()
-        } else {
-          goTo(currentSlide + 1)
-        }
-      } else if (event.key === "ArrowLeft") {
-        goTo(currentSlide - 1)
+      if (event.key === "ArrowRight" && next) {
+        if (currentSlide === "username") usernameFormRef.current?.requestSubmit()
+        else goTo(next)
+      } else if (event.key === "ArrowLeft" && previous) {
+        goTo(previous)
       }
     }
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [currentSlide, goTo, isFinishing, isSavingUsername])
+  }, [currentSlide, goTo, previous, next, isFinishing, isSavingUsername])
 
   async function patch(url: string, body: unknown, fallback: string): Promise<string | null> {
     try {
@@ -146,7 +123,7 @@ export default function OnboardingFlow({ destination, userName, initialPrefs }: 
   async function handleFinish() {
     if (isFinishing || isSavingUsername) return
     if (!hasUsername) {
-      goTo(SLIDE.username)
+      goTo("username")
       return
     }
 
@@ -156,7 +133,6 @@ export default function OnboardingFlow({ destination, userName, initialPrefs }: 
     if (err) {
       setIsFinishing(false)
       setFinishError(err)
-      goTo(SLIDE.review)
       return
     }
 
@@ -164,89 +140,66 @@ export default function OnboardingFlow({ destination, userName, initialPrefs }: 
     router.replace(destination)
   }
 
-  const canSkip = !SKIP_DISABLED_ON.includes(currentSlide)
+  function goBack() {
+    if (previous) goTo(previous)
+  }
+
+  function goNext() {
+    if (next) goTo(next)
+  }
 
   return (
-    <div
-      className="flex flex-col bg-page"
-      style={{
-        ...vars,
-        // Claims the viewport below the shell header. A definite height lets the
-        // column hand its free space to the slide; `dvh` tracks the mobile URL bar.
-        height: "calc(100dvh - var(--shell-header-h))",
-      }}
-    >
-      <ProgressHeader
-        step={currentSlide + 1}
-        total={TOTAL_SLIDES}
-        onSkip={canSkip && !isFinishing ? handleFinish : undefined}
-      />
-
-      {/* Keyed on the slide index so each step replays the fade the mobile stack
-          plays on push, instead of the previous slide being patched in place. */}
-      <div key={currentSlide} className="ob-slide-in flex min-h-0 flex-1 flex-col">
-        {currentSlide === SLIDE.welcome ? (
-          <WelcomeSlide name={userName} onNext={() => goTo(SLIDE.username)} />
-        ) : null}
-
-        {currentSlide === SLIDE.username ? (
-          <UsernameSlide
-            formRef={usernameFormRef}
-            username={username}
-            onChange={setUsername}
-            onSave={handleSaveUsername}
-            onNext={() => goTo(SLIDE.unitsSystem)}
-            isSaving={isSavingUsername}
-          />
-        ) : null}
-
-        {currentSlide === SLIDE.unitsSystem ? (
-          <UnitsSystemSlide
-            prefs={prefs}
-            onChange={updatePref}
-            onNext={() => goTo(SLIDE.unitsDetail)}
-          />
-        ) : null}
-
-        {currentSlide === SLIDE.unitsDetail ? (
-          <UnitsDetailSlide
-            prefs={prefs}
-            onChange={updatePref}
-            onNext={() => goTo(SLIDE.appearance)}
-          />
-        ) : null}
-
-        {currentSlide === SLIDE.appearance ? (
-          <AppearanceSlide
-            prefs={prefs}
-            onChange={(key, value) => {
-              updatePref(key, value)
-              // Repaint immediately so the choice is seen, not described. The nav
-              // repaints with it, being the same provider.
-              if (key === "theme") {
+    <main className="bg-page font-(family-name:--font-geist-sans) text-ink motion-safe:transition-colors">
+      <div className="mx-auto flex h-[calc(100dvh-var(--shell-header-h))] w-full max-w-xl flex-col px-4 pb-4 sm:px-5 sm:pb-6">
+        <ProgressHeader step={index + 1} total={steps.length} />
+        <div key={currentSlide} className="flex min-h-0 flex-1 flex-col">
+          {currentSlide === "welcome" && <WelcomeSlide name={userName} onNext={goNext} />}
+          {currentSlide === "username" && (
+            <UsernameSlide
+              name={userName}
+              image={userImage}
+              formRef={usernameFormRef}
+              username={username}
+              onChange={setUsername}
+              onSave={handleSaveUsername}
+              onBack={goBack}
+              onNext={goNext}
+              isSaving={isSavingUsername}
+            />
+          )}
+          {currentSlide === "units" && (
+            <UnitsSystemSlide choice={units} onChange={setUnits} onBack={goBack} onNext={goNext} />
+          )}
+          {currentSlide === "details" && (
+            <UnitsDetailSlide prefs={prefs} onChange={updatePref} onBack={goBack} onNext={goNext} />
+          )}
+          {currentSlide === "appearance" && (
+            <AppearanceSlide
+              prefs={prefs}
+              onThemeChange={(value) => {
+                updatePref("theme", value)
                 didPreview.current = true
-                setScheme(value as ThemeScheme)
-              }
-            }}
-            onNext={() => goTo(SLIDE.review)}
-          />
-        ) : null}
-
-        {currentSlide === SLIDE.review ? (
-          <ReviewSlide
-            prefs={prefs}
-            username={username}
-            hasUsername={hasUsername}
-            onEdit={goTo}
-            onFinish={handleFinish}
-            isSaving={isFinishing}
-            error={finishError}
-          />
-        ) : null}
+                setScheme(value)
+              }}
+              onTimeChange={(value) => updatePref("timeFormat", value)}
+              onBack={goBack}
+              onNext={goNext}
+            />
+          )}
+          {currentSlide === "review" && (
+            <ReviewSlide
+              prefs={prefs}
+              units={units}
+              username={username}
+              onEdit={goTo}
+              onBack={goBack}
+              onFinish={handleFinish}
+              isSaving={isFinishing}
+              error={finishError}
+            />
+          )}
+        </div>
       </div>
-
-      {/* Replaces the mobile home-indicator spacer. */}
-      <div className="h-5 shrink-0 sm:h-6" aria-hidden />
-    </div>
+    </main>
   )
 }

@@ -939,6 +939,7 @@ same response for each type.
 | `DELETE /api/activities/[activityId]` | ✅ 401 | — | Deletes the activity by ID and session owner. Returns 404 on no match. |
 | `GET /api/preferences` | ✅ 401 | — | calls `createUserPreferences` → always returns a row |
 | `PATCH /api/preferences` | ✅ 401 | Strict partial Zod schema for display preferences and `onBoarded` | Updates only supplied fields for the session user, with a server-generated timestamp. Returns the updated row or 404. |
+| `GET /api/user` | ✅ 401 | Optional `checkUsername` uses the same rules as PATCH | Returns the session profile by default. A lookup returns only `{ available }` and treats the user's own handle as available. |
 | `PATCH /api/user` | ✅ 401 | hand-rolled regex | `/^[a-z0-9_]{3,20}$/`, `409` if taken, `422` if malformed |
 | `POST /api/routes/loop` | ✅ 401 | Loop request and response Zod schemas | Returns up to six distinct loops from the route engine, best first. |
 | `* /api/auth/[...all]` | — | library | Better Auth owns it |
@@ -958,7 +959,9 @@ components/
 ├── charts/
 │   ├── ActivityChartWrapper.tsx   dynamic(..., { ssr: false }) so Recharts never runs on the server
 │   └── ActivityChart.tsx          Altitude vs distance with grade in the tooltip
-└── onboarding/             OnboardingFlow and its six slides
+├── SegmentedControl.tsx    Radio group for authentication and preferences
+├── PreferenceFields.tsx    Units and appearance controls for onboarding and settings
+└── onboarding/             OnboardingFlow and its five or six slides
 ```
 
 **The lazy-loading pattern** is load-bearing: a 20-card feed would otherwise mount 20 WebGL contexts.
@@ -968,25 +971,22 @@ when it scrolls into view; `ActivityFeed` wraps each card in `<Suspense>` with a
 ### Onboarding (web)
 
 `app/onboarding/page.tsx` requires a session and ensures the account has a preferences row. Accounts
-that have completed onboarding go directly to the validated destination. Other accounts see the
-Welcome, Username, Units System, Unit Details, Appearance and Review slides. The wizard saves the
-username through `PATCH /api/user` before advancing past that step. Finish and Skip both require the
-saved username and set `onBoarded` through `PATCH /api/preferences` before navigating to the destination.
+that have completed onboarding go directly to the validated destination. Other accounts see Welcome,
+Username, Units, Appearance and Review. Choosing Custom adds Unit Details between Units and Appearance.
+`resolveOnboarding` derives the visible steps and saved values from the current choice. Metric and
+Imperial apply all five defaults from `@repo/units`. Custom preserves the individual choices.
+
+The username field checks availability after a pause in typing. The check is read-only and reserves
+nothing. Next saves the handle through `PATCH /api/user`, which checks ownership again. Only Finish
+on the review screen sets `onBoarded` through `PATCH /api/preferences` and opens the destination.
 
 ### Styling
 
-Tailwind v4 is **CSS-first** — there is no `tailwind.config.js` anywhere. The only configuration is:
-```css
-@theme { --color-stravaorange: #FC5200; }   /* → bg-stravaorange, text-stravaorange, … */
-```
-`app/globals.css` is 11 lines: two `@import`s (tailwind + maplibre CSS), the `@theme` block, and
-`.static-map-container { pointer-events: none }`.
-
-> [!warning] The theme preference is **completely inert**
-> `user_preferences.theme` (`system | dark | light`) is collected in onboarding, stored in Postgres,
-> and **never applied to the DOM** — there is no `@custom-variant dark` and no `dark` class on `<html>`.
-> Tailwind v4's default `dark:` variant is `prefers-color-scheme`, so `ActivityCard`'s ~25 `dark:*`
-> variants follow the **OS**, not the user setting.
+Tailwind v4 reads the shared palette from `@repo/shared/theme.css` through `app/globals.css`.
+The app shell applies the saved theme using `ThemeProvider`. The system setting follows
+`prefers-color-scheme`, while explicit light and dark choices override the palette on the shell.
+Onboarding previews theme changes immediately and restores the saved theme if the user leaves
+before finishing. Step and selection animations respect `prefers-reduced-motion`.
 
 ---
 

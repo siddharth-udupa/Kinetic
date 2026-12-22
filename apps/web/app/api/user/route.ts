@@ -3,11 +3,28 @@ import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { getUserById, getUserByUsername, updateUserUsername } from "@repo/db"
 
-/** The signed-in user's profile, for devices whose session cache has no username. */
-export async function GET(_req: NextRequest) {
+const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/
+
+async function usernameAvailable(username: string, userId: string) {
+  const existing = await getUserByUsername(username)
+  return !existing || existing.id === userId
+}
+
+/** Return only availability for a handle lookup, otherwise the signed-in user's profile. */
+export async function GET(req: NextRequest) {
   try {
     const session = await auth.api.getSession({ headers: await headers() })
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+
+    const candidate = req.nextUrl.searchParams.get("checkUsername")
+    if (candidate !== null) {
+      const username = candidate.trim().toLowerCase()
+      if (!USERNAME_PATTERN.test(username)) {
+        return NextResponse.json({ error: "Invalid username" }, { status: 422 })
+      }
+      const available = await usernameAvailable(username, session.user.id)
+      return NextResponse.json({ available }, { headers: { "Cache-Control": "no-store" } })
+    }
 
     const found = await getUserById(session.user.id)
     if (!found) return NextResponse.json({ error: "User not found" }, { status: 404 })
@@ -43,21 +60,29 @@ export async function PATCH(req: NextRequest) {
 
     const trimmed = username.trim().toLowerCase()
 
-    if (!/^[a-z0-9_]{3,20}$/.test(trimmed)) {
+    if (!USERNAME_PATTERN.test(trimmed)) {
       return NextResponse.json(
         { error: "Username must be 3-20 characters: letters, numbers, and underscores only." },
         { status: 422 }
       )
     }
 
-    const existing = await getUserByUsername(trimmed)
-    if (existing && existing.id !== session.user.id) {
+    if (!(await usernameAvailable(trimmed, session.user.id))) {
       return NextResponse.json({ error: "Username is already taken." }, { status: 409 })
     }
 
     const updated = await updateUserUsername(session.user.id, trimmed)
     return NextResponse.json({ user: updated })
   } catch (err) {
+    // Another user can claim the handle between the lookup and the update.
+    const cause = err instanceof Error ? err.cause : null
+    if (
+      cause instanceof Error &&
+      "code" in cause && cause.code === "23505" &&
+      "constraint" in cause && cause.constraint === "user_username_unique"
+    ) {
+      return NextResponse.json({ error: "Username is already taken." }, { status: 409 })
+    }
     console.error("[PATCH /api/user]", err)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }

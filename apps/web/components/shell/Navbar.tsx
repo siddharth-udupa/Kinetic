@@ -145,6 +145,23 @@ export default function Navbar() {
     router.push("/auth")
   }
 
+  if (pathname === "/onboarding") {
+    return (
+      <header className="border-b border-line bg-surface motion-safe:transition-colors">
+        <div className="mx-auto flex h-14 max-w-400 items-center justify-between px-4 sm:px-6 lg:h-16 lg:px-8">
+          <BrandMark name={APP_NAME} icon={<Zap size={16} />} />
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className={`h-10 cursor-pointer rounded-lg px-2 text-sm font-medium text-ink-secondary hover:text-ink ${FOCUS}`}
+          >
+            Sign out
+          </button>
+        </div>
+      </header>
+    )
+  }
+
   return (
     // The blur is doing the separating, so the surface only needs to be
     // near-opaque.

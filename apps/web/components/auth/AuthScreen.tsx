@@ -8,6 +8,7 @@ import { getAuthDestination } from "@/lib/auth-destination"
 import { ICONS, type IconName } from "@/components/onboarding/icons"
 import { Banner, PrimaryButton } from "@/components/onboarding/primitives"
 import styles from "./AuthScreen.module.css"
+import SegmentedControl from "@/components/SegmentedControl"
 import TrackBend from "@/components/TrackBend"
 
 const MODES = ["signin", "signup"] as const
@@ -228,34 +229,18 @@ export default function AuthScreen() {
             ))}
           </div>
 
-          <fieldset className="mt-7 rounded-xl border border-line bg-surface p-1">
-            <legend className="sr-only">Account access</legend>
-            <div className="relative grid grid-cols-2">
-              <div
-                aria-hidden
-                className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 rounded-lg border border-accent/30 bg-accent-soft motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${isSignup ? "translate-x-full" : ""}`}
-              />
-              {MODES.map((option) => (
-                <label
-                  key={option}
-                  className={`relative flex h-10 cursor-pointer items-center justify-center rounded-lg text-sm font-semibold motion-safe:transition-colors motion-safe:duration-200 has-focus-visible:outline-2 has-focus-visible:outline-accent ${mode === option
-                    ? "text-accent-text"
-                    : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="auth-mode"
-                    value={option}
-                    checked={mode === option}
-                    onChange={() => changeMode(option)}
-                    className="sr-only"
-                  />
-                  {option === "signin" ? "Sign in" : "Sign up"}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <div className="mt-7">
+            <SegmentedControl<Mode>
+              label="Account access"
+              name="auth-mode"
+              value={mode}
+              onChange={changeMode}
+              options={[
+                { value: "signin", label: "Sign in" },
+                { value: "signup", label: "Sign up" },
+              ]}
+            />
+          </div>
 
           <button
             type="button"

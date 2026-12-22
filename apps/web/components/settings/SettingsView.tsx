@@ -1,21 +1,12 @@
 "use client"
 
 import type { ThemeScheme } from "@repo/shared"
-import {
-  ELEVATION,
-  PACE,
-  SPEED,
-  SYSTEMS,
-  THEME_LABELS,
-  TIME_LABELS,
-  WEIGHT,
-  type OnboardingPrefs,
-} from "@repo/units"
+import type { OnboardingPrefs } from "@repo/units"
 import { ChevronRight, LogOut, Palette, Ruler, UserRound } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
-import { ICONS, type IconName } from "@/components/onboarding/icons"
-import { Banner, SettingRow, ThemePreview } from "@/components/onboarding/primitives"
+import { AppearanceFields, UnitFields } from "@/components/PreferenceFields"
+import { Banner } from "@/components/onboarding/primitives"
 import { Avatar, FOCUS } from "@/components/shell/nav-primitives"
 import { useTheme } from "@/hooks/useTheme"
 import { signOut } from "@/lib/auth-client"
@@ -33,12 +24,6 @@ const SECTIONS: { id: SectionId; label: string; detail: string; icon: typeof Use
   { id: "account", label: "Account", detail: "Profile and sign in", icon: UserRound },
   { id: "appearance", label: "Appearance", detail: "Theme and time format", icon: Palette },
   { id: "units", label: "Units", detail: "Distance, pace and speed", icon: Ruler },
-]
-
-const THEMES: { value: ThemeScheme; icon: IconName }[] = [
-  { value: "system", icon: "phone-portrait-outline" },
-  { value: "light", icon: "sunny-outline" },
-  { value: "dark", icon: "moon-outline" },
 ]
 
 function usernameError(value: string): string | null {
@@ -332,67 +317,11 @@ function AppearanceSection({
     <>
       <SectionIntro title="Appearance" subtitle="Pick a look and a clock format. Changes apply right away." />
 
-      <h3 className="mb-3 text-sm font-semibold text-ink-secondary">
-        Theme
-      </h3>
-      <fieldset className="m-0 border-0 p-0">
-        <legend className="sr-only">Theme</legend>
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          {THEMES.map((option) => {
-            const selected = prefs.theme === option.value
-            const Icon = ICONS[option.icon]
-
-            return (
-              <label
-                key={option.value}
-                className={`min-w-0 cursor-pointer rounded-2xl border-2 p-2.5 transition active:opacity-80 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${
-                  selected
-                    ? "bg-surface md:bg-accent-soft"
-                    : "border-line hover:bg-surface-hover"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="settings-theme"
-                  value={option.value}
-                  checked={selected}
-                  onChange={() => onThemeChange(option.value)}
-                  className="sr-only"
-                />
-                <ThemePreview scheme={option.value} />
-                <span className="mt-2.5 flex items-center gap-1.5">
-                  <Icon
-                    size={14}
-                    strokeWidth={2}
-                    className={`shrink-0 ${selected ? "text-accent" : "text-ink-muted"}`}
-                    aria-hidden
-                  />
-                  <span
-                    className={`truncate text-[13px] font-semibold ${
-                      selected ? "text-accent-text" : "text-ink-secondary"
-                    }`}
-                  >
-                    {THEME_LABELS[option.value]}
-                  </span>
-                </span>
-              </label>
-            )
-          })}
-        </div>
-      </fieldset>
-
-      <div className="mt-5 border-y border-line py-4">
-        <SettingRow<"timeFormat">
-          label="Time format"
-          icon="time-outline"
-          value={prefs.timeFormat}
-          onChange={(value) => onChange("timeFormat", value)}
-          options={[
-            { label: TIME_LABELS["24h"], value: "24h" },
-            { label: TIME_LABELS["12h"], value: "12h" },
-          ]}
-        />
-      </div>
+      <AppearanceFields
+        prefs={prefs}
+        onThemeChange={onThemeChange}
+        onTimeChange={(value) => onChange("timeFormat", value)}
+      />
     </>
   )
 }
@@ -409,41 +338,7 @@ function UnitsSection({
       <SectionIntro title="Units" subtitle="How distance, elevation and pace are shown across the app." />
 
       <div className="border-y border-line py-4">
-        <SettingRow<"distanceUnit">
-          label="Measurement system"
-          icon="speedometer-outline"
-          value={prefs.distanceUnit}
-          onChange={(value) => onChange("distanceUnit", value)}
-          options={SYSTEMS.map((system) => ({ label: system.label, value: system.value }))}
-        />
-        <SettingRow<"elevationUnit">
-          label={ELEVATION.label}
-          icon={ELEVATION.icon}
-          value={prefs.elevationUnit}
-          onChange={(value) => onChange("elevationUnit", value)}
-          options={ELEVATION.options}
-        />
-        <SettingRow<"paceUnit">
-          label={PACE.label}
-          icon={PACE.icon}
-          value={prefs.paceUnit}
-          onChange={(value) => onChange("paceUnit", value)}
-          options={PACE.options}
-        />
-        <SettingRow<"speedUnit">
-          label={SPEED.label}
-          icon={SPEED.icon}
-          value={prefs.speedUnit}
-          onChange={(value) => onChange("speedUnit", value)}
-          options={SPEED.options}
-        />
-        <SettingRow<"weightUnit">
-          label={WEIGHT.label}
-          icon={WEIGHT.icon}
-          value={prefs.weightUnit}
-          onChange={(value) => onChange("weightUnit", value)}
-          options={WEIGHT.options}
-        />
+        <UnitFields prefs={prefs} onChange={onChange} />
       </div>
     </>
   )

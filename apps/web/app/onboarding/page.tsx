@@ -23,6 +23,7 @@ export default async function OnBoarding({ searchParams }: {
     <OnboardingFlow
       destination={destination}
       userName={(session.user.name ?? "").trim()}
+      userImage={session.user.image}
       initialPrefs={{
         theme: userPreferences.theme,
         distanceUnit: userPreferences.distanceUnit,
