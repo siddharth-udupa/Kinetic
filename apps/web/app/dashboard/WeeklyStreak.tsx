@@ -4,6 +4,7 @@ import { Check, Flame } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { loadWeeklyStreak } from "./streak"
+import StreakSkeleton from "./StreakSkeleton"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 type Streak = Awaited<ReturnType<typeof loadWeeklyStreak>>
@@ -32,7 +33,7 @@ export default function WeeklyStreak() {
     }
   }, [])
 
-  if (streak === undefined) return <p className="h-36 text-ink-muted">Loading this week…</p>
+  if (streak === undefined) return <StreakSkeleton />
   if (!streak) return <p className="text-ink-secondary">Couldn't load your streak.</p>
 
   const { now, weeks, workouts } = streak
