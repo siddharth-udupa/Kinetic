@@ -13,12 +13,12 @@ function fileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-export default function GpxFileForm() {
+export default function GpxFileForm({ accountId }: { accountId: string }) {
   const [title, setTitle] = useState("")
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState("")
   const input = useRef<HTMLInputElement>(null)
-  const { submit, status, error, setError } = useSubmission()
+  const { submit, status, error, setError } = useSubmission(accountId)
   const defaultTitle = file?.name.replace(/\.gpx$/i, "").trim().slice(0, MAX_TITLE_LENGTH) || "GPX activity"
 
   function selectFile(next: File | null) {

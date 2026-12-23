@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
+import { checkPageAccount } from "@/lib/page-account"
 import { headers } from "next/headers"
 import {
   createUserPreferences,
@@ -43,6 +44,8 @@ export async function PATCH(req: NextRequest) {
   try {
     const session = await auth.api.getSession({ headers: await headers() })
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const mismatch = checkPageAccount(req, session.user.id)
+    if (mismatch) return mismatch
 
     let body: unknown
     try {

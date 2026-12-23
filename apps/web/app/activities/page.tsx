@@ -73,7 +73,7 @@ export default async function Activities({ searchParams }: {
           <Route className="mx-auto mb-5 size-10 text-accent" aria-hidden />
           <h2 className="text-2xl font-semibold tracking-tight">Log your first activity</h2>
           <p className="mt-3 text-ink-secondary">
-            <Link className="text-accent-text underline" href="/upload?mode=file">Upload a GPX or FIT file</Link> or{" "}
+            <Link className="text-accent-text underline" href="/upload?mode=file">Upload a GPX file</Link> or{" "}
             <Link className="text-accent-text underline" href="/upload?mode=manual">enter your activity manually</Link>.
           </p>
         </section>

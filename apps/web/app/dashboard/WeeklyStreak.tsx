@@ -10,6 +10,20 @@ const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 type Streak = Awaited<ReturnType<typeof loadWeeklyStreak>>
 
 export default function WeeklyStreak() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    // The dashboard hides the entire sidebar card below Tailwind's lg breakpoint.
+    const desktop = window.matchMedia("(min-width: 64rem)")
+    const sync = () => setVisible(desktop.matches)
+    sync()
+    desktop.addEventListener("change", sync)
+    return () => desktop.removeEventListener("change", sync)
+  }, [])
+
+  return visible ? <StreakContent /> : <StreakSkeleton />
+}
+
+function StreakContent() {
   const [streak, setStreak] = useState<Streak | null>()
   useEffect(() => {
     let active = true

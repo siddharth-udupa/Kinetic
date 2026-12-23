@@ -21,6 +21,8 @@ export default async function OnBoarding({ searchParams }: {
 
   return (
     <OnboardingFlow
+      key={session.user.id}
+      accountId={session.user.id}
       destination={destination}
       userName={(session.user.name ?? "").trim()}
       userImage={session.user.image}

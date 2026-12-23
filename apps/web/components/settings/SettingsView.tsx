@@ -1,17 +1,19 @@
 "use client"
 
-import type { ThemeScheme } from "@repo/shared"
 import type { OnboardingPrefs } from "@repo/units"
 import { ChevronRight, LogOut, Palette, Ruler, UserRound } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { AppearanceFields, UnitFields } from "@/components/PreferenceFields"
 import { Banner } from "@/components/onboarding/primitives"
 import { Avatar, FOCUS } from "@/components/shell/nav-primitives"
 import { useTheme } from "@/hooks/useTheme"
+import { patchAccount } from "@/lib/page-account"
 import { signOut } from "@/lib/auth-client"
+import { createPreferenceSaver } from "./preferenceSaver"
 
 type SettingsUser = {
+  id: string
   name: string
   email: string
   image?: string | null
@@ -34,20 +36,6 @@ function usernameError(value: string): string | null {
   return null
 }
 
-async function patch(url: string, body: unknown, fallback: string): Promise<string | null> {
-  try {
-    const response = await fetch(url, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    })
-    const payload = (await response.json().catch(() => null)) as { error?: string } | null
-    return response.ok ? null : (payload?.error ?? fallback)
-  } catch {
-    return fallback
-  }
-}
-
 export default function SettingsView({
   user,
   initialPrefs,
@@ -59,45 +47,27 @@ export default function SettingsView({
   const [section, setSection] = useState<SectionId>("account")
   const [prefs, setPrefs] = useState(initialPrefs)
   const [prefsError, setPrefsError] = useState<string | null>(null)
-  const [savingKey, setSavingKey] = useState<keyof OnboardingPrefs | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [save] = useState(() => createPreferenceSaver(
+    initialPrefs,
+    patch => patchAccount(user.id, "/api/preferences", patch, "Couldn't save that change."),
+    setSaving,
+    (error, rollback) => {
+      setPrefs(current => ({ ...current, ...rollback }))
+      setPrefsError(error)
+    },
+  ))
 
-  // The saved theme is the one this page edits. The cookie can be stale (or
-  // absent) when the athlete arrives, so put the app on the saved choice once.
-  const seeded = useRef(false)
+  // Keep the theme cookie in sync with optimistic edits and confirmed rollbacks.
   useEffect(() => {
-    if (seeded.current) return
-    seeded.current = true
-    if (scheme !== initialPrefs.theme) setScheme(initialPrefs.theme)
-  }, [scheme, initialPrefs.theme, setScheme])
+    if (scheme !== prefs.theme) setScheme(prefs.theme)
+  }, [scheme, prefs.theme, setScheme])
 
-  function updatePref<K extends keyof OnboardingPrefs>(
-    key: K,
-    value: OnboardingPrefs[K],
-    onError?: () => void,
-  ) {
+  function updatePref<K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) {
     if (prefs[key] === value) return
-
-    const previous = prefs[key]
-    setPrefs((current) => ({ ...current, [key]: value }))
+    setPrefs(current => ({ ...current, [key]: value }))
     setPrefsError(null)
-    setSavingKey(key)
-
-    void (async () => {
-      const err = await patch("/api/preferences", { [key]: value }, "Couldn't save that change.")
-      setSavingKey(null)
-      if (!err) return
-
-      setPrefs((current) => ({ ...current, [key]: previous }))
-      setPrefsError(err)
-      onError?.()
-    })()
-  }
-
-  function handleTheme(value: ThemeScheme) {
-    const previous = prefs.theme
-    if (value === previous) return
-    setScheme(value)
-    updatePref("theme", value, () => setScheme(previous))
+    void save(key, value)
   }
 
   return (
@@ -162,7 +132,7 @@ export default function SettingsView({
           >
             {section !== "account" ? (
               <p className="mb-4 text-xs text-ink-muted" role="status">
-                {savingKey ? "Saving…" : "Changes save automatically"}
+                {saving ? "Saving…" : "Changes save automatically"}
               </p>
             ) : null}
 
@@ -174,7 +144,7 @@ export default function SettingsView({
 
             {section === "account" ? <AccountSection user={user} /> : null}
             {section === "appearance" ? (
-              <AppearanceSection prefs={prefs} onChange={updatePref} onThemeChange={handleTheme} />
+              <AppearanceSection prefs={prefs} onChange={updatePref} />
             ) : null}
             {section === "units" ? <UnitsSection prefs={prefs} onChange={updatePref} /> : null}
           </section>
@@ -210,7 +180,7 @@ function AccountSection({ user }: { user: SettingsUser }) {
     setSaving(true)
     setError(null)
     setSaved(false)
-    const err = await patch("/api/user", { username: normalized }, "Couldn't save your username.")
+    const err = await patchAccount(user.id, "/api/user", { username: normalized }, "Couldn't save your username.")
     setSaving(false)
     if (err) {
       setError(err)
@@ -250,6 +220,7 @@ function AccountSection({ user }: { user: SettingsUser }) {
             <span className="mr-1 text-[15px] text-ink-muted">@</span>
             <input
               id="settings-username"
+              readOnly={saving}
               className="min-w-0 flex-1 bg-transparent text-sm font-medium text-ink outline-none placeholder:text-ink-muted"
               value={username}
               onChange={(event) => {
@@ -307,11 +278,9 @@ function AccountSection({ user }: { user: SettingsUser }) {
 function AppearanceSection({
   prefs,
   onChange,
-  onThemeChange,
 }: {
   prefs: OnboardingPrefs
   onChange: <K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) => void
-  onThemeChange: (value: ThemeScheme) => void
 }) {
   return (
     <>
@@ -319,7 +288,7 @@ function AppearanceSection({
 
       <AppearanceFields
         prefs={prefs}
-        onThemeChange={onThemeChange}
+        onThemeChange={(value) => onChange("theme", value)}
         onTimeChange={(value) => onChange("timeFormat", value)}
       />
     </>

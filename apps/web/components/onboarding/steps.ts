@@ -2,6 +2,14 @@ import { SYSTEM_DEFAULTS, type OnboardingPrefs, type UnitSystem } from "@repo/un
 
 export type UnitChoice = UnitSystem | "custom"
 
+export function initialUnitChoice(prefs: OnboardingPrefs): UnitChoice {
+  const preset = SYSTEM_DEFAULTS[prefs.distanceUnit]
+  return prefs.elevationUnit === preset.elevationUnit && prefs.paceUnit === preset.paceUnit
+    && prefs.speedUnit === preset.speedUnit && prefs.weightUnit === preset.weightUnit
+    ? prefs.distanceUnit
+    : "custom"
+}
+
 const allSteps = ["welcome", "username", "units", "details", "appearance", "review"] as const
 export type Step = typeof allSteps[number]
 

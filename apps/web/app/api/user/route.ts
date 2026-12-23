@@ -1,13 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
+import { checkPageAccount } from "@/lib/page-account"
 import { headers } from "next/headers"
-import { getUserById, getUserByUsername, updateUserUsername } from "@repo/db"
+import { getUserById, getUserIdByUsername, updateUserUsername } from "@repo/db"
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/
 
 async function usernameAvailable(username: string, userId: string) {
-  const existing = await getUserByUsername(username)
-  return !existing || existing.id === userId
+  const existingId = await getUserIdByUsername(username)
+  return existingId === null || existingId === userId
 }
 
 /** Return only availability for a handle lookup, otherwise the signed-in user's profile. */
@@ -50,6 +51,8 @@ export async function PATCH(req: NextRequest) {
       headers: await headers()
     })
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const mismatch = checkPageAccount(req, session.user.id)
+    if (mismatch) return mismatch
 
     const body = await req.json()
     const { username } = body ?? {}

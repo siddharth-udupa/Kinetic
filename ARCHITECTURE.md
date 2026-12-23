@@ -819,7 +819,7 @@ app-relative path. The fallback is `/dashboard`.
 > | Layer | Mechanism | Coverage | Strength |
 > |---|---|---|---|
 > | 1. `apps/web/proxy.ts` | **cookie presence only** | `/dashboard`, `/maps`, `/upload`, `/settings` | ⚠️ UX affordance |
-> | 2. Server pages | `auth.api.getSession({ headers: await headers() })` → `redirect("/auth")` | `/dashboard`, `/activities/[id]`, `/onboarding` | ✅ real |
+> | 2. Server pages | `auth.api.getSession({ headers: await headers() })` → `redirect("/auth")` | `/dashboard`, `/activities/[id]`, `/onboarding`, `/upload`, `/settings` | ✅ real |
 > | 3. API routes | same call → `401` | Protected activity, preference, user and route endpoints | ✅ real |
 
 `proxy.ts` is the **Next 16 successor to `middleware.ts`** (same file, function renamed to `proxy`):
@@ -867,7 +867,7 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/maps` | `app/maps/page.tsx` | Server | Session-scoped map and planner |
 | `/maps/routes` | `app/maps/routes/page.tsx` | Server | Private, paginated route library |
 | `/maps/routes/new`, `/maps/routes/[id]` | `app/maps/routes/[id]/page.tsx` | Server + client editor | Owner-scoped plan and distance preference |
-| `/upload` | `app/upload/page.tsx` | Client | one screen, two modes selected by `?mode=`: `POST /api/activities` from either |
+| `/upload` | `app/upload/page.tsx` | Server + client forms | The server binds the forms to the session. Both manual and GPX modes post to `/api/activities`. |
 | `/activities` | `app/activities/page.tsx` | Server | Owner-only activity log with a featured latest entry and paginated route previews. |
 | `/activities/[id]` | `app/activities/[id]/page.tsx` | **Server RSC** | ⭐ direct DB |
 | `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | Redirect to the consolidated activity detail page. |
@@ -912,9 +912,17 @@ It never contributes to activity history or streaks.
 ### Data fetching
 
 1. **RSC → Drizzle directly.** `dashboard`, `activities`, `activities/[id]`, `onboarding` call `getActivitiesByUser` / `getActivityDetails` in-process. No HTTP hop. **Also no cache layer** — no `revalidate`, `unstable_cache`, or `cache()`. Every render is a fresh DB round-trip.
-   The dashboard also loads the weekly streak through an authenticated server action after the browser supplies its time zone. The query groups workouts by Monday–Sunday using start time (creation time if missing). Each active week counts once. Only a completed empty week breaks the streak.
+   When the sidebar card is visible at desktop widths, the dashboard loads the weekly streak through an authenticated server action after the browser supplies its time zone. The query groups workouts by Monday–Sunday using start time (creation time if missing). Each active week counts once. Only a completed empty week breaks the streak.
    Mobile uses authenticated `GET /api/activities/streak?timeZone=…` with the same query. The home feed and streak load concurrently. Tab returns and foreground events share one pending or fresh streak read per account, device time zone and local day for up to five minutes. Pull-to-refresh, confirmed writes and local midnight refresh the streak. Sign-out drops both in-memory caches. Feed cards mount native maps only while viewable.
 2. **Client component → route handler `fetch`.** Uploads, feed pagination, onboarding, settings and route planning.
+
+The upload, settings and onboarding pages key their forms by the session user ID.
+They send that ID in `x-page-account` on activity, username and preference writes.
+A mismatch with the current session returns 403 before the server reads the body.
+Mobile can omit this header. The session always supplies the owner.
+
+Settings saves each preference in order and combines rapid edits into the latest
+pending choice. A failed final write restores the last confirmed value for that field.
 
 ### Page errors
 
@@ -951,7 +959,7 @@ components/
 ├── shell/Navbar.tsx        Session-aware header with dropdowns and mobile menu
 ├── ActivityFeed.tsx        infinite scroll via IntersectionObserver on a 1-px sentinel
 ├── ActivityCard.tsx        308 lines, tab-indented. Lazy map + lazy card. Sport-adaptive stats
-├── UploadBtns.tsx          sidebar nav for /upload/*
+├── upload/UploadScreen.tsx  Manual and GPX forms with URL-selected mode
 ├── map/
 │   ├── Map.tsx             SSR boundary — dynamic(() => import, { ssr: false })
 │   ├── MapClient.tsx       MapLibre instance and route/location overlays
@@ -974,7 +982,8 @@ when it scrolls into view; `ActivityFeed` wraps each card in `<Suspense>` with a
 that have completed onboarding go directly to the validated destination. Other accounts see Welcome,
 Username, Units, Appearance and Review. Choosing Custom adds Unit Details between Units and Appearance.
 `resolveOnboarding` derives the visible steps and saved values from the current choice. Metric and
-Imperial apply all five defaults from `@repo/units`. Custom preserves the individual choices.
+Imperial apply all five defaults from `@repo/units`. If the saved units do not exactly match either preset,
+onboarding starts with Custom and preserves the individual choices.
 
 The username field checks availability after a pause in typing. The check is read-only and reserves
 nothing. Next saves the handle through `PATCH /api/user`, which checks ownership again. Only Finish

@@ -13,13 +13,13 @@ export async function getUserById(userId: string) {
 }
 
 
-export async function getUserByUsername(username: string) {
+export async function getUserIdByUsername(username: string) {
   const [found] = await db
-    .select()
+    .select({ id: user.id })
     .from(user)
     .where(eq(user.username, username))
 
-  return found ?? null
+  return found?.id ?? null
 }
 
 

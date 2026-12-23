@@ -46,3 +46,10 @@ test("fields are flagged in focus order and values are numeric when submitted", 
   assert.equal(result.elevationGain, 4.5)
   assert.equal(result.elevationLoss, 0)
 })
+
+test("an incomplete browser stop time is distinct from an omitted stop time", () => {
+  assert.deepEqual(validateEntry(entry, units, now, false).errors, {})
+  assert.equal(validateEntry(entry, units, now, true).errors.endTime, "Enter a valid stop time.")
+  const result = validateEntry({ ...entry, distance: "" }, units, now, true)
+  assert.deepEqual(Object.keys(result.errors), ["endTime", "distance"])
+})

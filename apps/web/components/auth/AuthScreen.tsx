@@ -1,7 +1,7 @@
 "use client"
 
 import type { InputHTMLAttributes, ReactNode } from "react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { signIn, signUp } from "@/lib/auth-client"
 import { getAuthDestination } from "@/lib/auth-destination"
@@ -125,7 +125,7 @@ export default function AuthScreen() {
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** Which request is in flight, so the two buttons disable independently. */
+  // Keep both actions locked through navigation, including the OAuth redirect.
   const [pending, setPending] = useState<"form" | "google" | null>(null)
 
   // The action sits in the footer, outside the form, so it cannot be a
@@ -140,13 +140,19 @@ export default function AuthScreen() {
   const nameOk = name.trim().length > 0
   const isComplete = emailOk && passwordOk && (!isSignup || nameOk)
 
+  // Back from the provider can restore a frozen page without remounting it.
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) setPending(null)
+    }
+    window.addEventListener("pageshow", onPageShow)
+    return () => window.removeEventListener("pageshow", onPageShow)
+  }, [])
+
   function changeMode(next: Mode) {
-    if (next === mode) return
+    if (pending || next === mode) return
     setMode(next)
-    // An error belongs to the attempt that produced it; carrying one across the
-    // tab switch says the email the user just cleared was rejected.
     setError(null)
-    setPending(null)
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -162,6 +168,7 @@ export default function AuthScreen() {
         : await signIn.email({ email: email.trim(), password })
 
       if (result.error) {
+        setPending(null)
         setError(result.error.message ?? (isSignup ? "Could not create your account." : "Could not sign you in."))
         return
       }
@@ -169,7 +176,6 @@ export default function AuthScreen() {
       router.replace(onboardingUrl)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.")
-    } finally {
       setPending(null)
     }
   }
@@ -187,12 +193,12 @@ export default function AuthScreen() {
       })
       // No error means the browser is already navigating to Google, so the button
       // stays busy instead of flashing back to idle.
-      if (oauthError) setError(oauthError.message ?? "Google sign-in failed.")
+      if (!oauthError) return
+      setError(oauthError.message ?? "Google sign-in failed.")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-in failed.")
-    } finally {
-      setPending((current) => (current === "google" ? null : current))
     }
+    setPending(null)
   }
 
   const LockIcon = ICONS["lock-closed-outline"]
@@ -233,6 +239,7 @@ export default function AuthScreen() {
             <SegmentedControl<Mode>
               label="Account access"
               name="auth-mode"
+              disabled={pending !== null}
               value={mode}
               onChange={changeMode}
               options={[
@@ -344,7 +351,7 @@ export default function AuthScreen() {
           <PrimaryButton
             label={copy.cta}
             icon="arrow-forward"
-            disabled={!isComplete}
+            disabled={!isComplete || pending !== null}
             loading={pending === "form"}
             onPress={() => formRef.current?.requestSubmit()}
           />

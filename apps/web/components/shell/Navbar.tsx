@@ -46,6 +46,7 @@ export default function Navbar() {
   const headerRef = useRef<HTMLElement>(null)
 
   const user = session?.user
+  const home = user ? "/dashboard" : "/"
 
   // `useSession` reads the cookie cache, which stores the user as they were when
   // the session was signed — an avatar added later (say, by a Google sign-in on
@@ -172,7 +173,7 @@ export default function Navbar() {
       <div className="mx-auto w-full max-w-400 px-4 sm:px-6 lg:px-8">
         <div className="flex h-14 items-center gap-3 lg:h-16 lg:gap-5">
           <Link
-            href={"/"}
+            href={home}
             className={`shrink-0 rounded-xl ${FOCUS}`}
             aria-label={`${APP_NAME} home`}
           >
@@ -353,6 +354,7 @@ export default function Navbar() {
       {mounted && mobileOpen
         ? createPortal(
             <MobileSheet
+              home={home}
               user={user}
               onClose={() => setMobileOpen(false)}
               onSignOut={handleSignOut}
@@ -366,10 +368,12 @@ export default function Navbar() {
 
 /** The full-height mobile menu. Sections are listed flat, not accordions. */
 function MobileSheet({
+  home,
   user,
   onClose,
   onSignOut,
 }: {
+  home: string
   /** `NonNullable<typeof user>` from the session, so this stays in step with it. */
   user: { name?: string | null; email?: string | null; image?: string | null } | null | undefined
   onClose: () => void
@@ -384,7 +388,7 @@ function MobileSheet({
     >
       <div className="flex h-14 items-center justify-between px-4 sm:px-6">
         <Link
-          href={user ? "/dashboard" : "/"}
+          href={home}
           onClick={onClose}
           className={`rounded-xl ${FOCUS}`}
           aria-label={`${APP_NAME} home`}
@@ -507,6 +511,11 @@ function Dropdown({ open, className, children }: {
   className: string
   children: ReactNode
 }) {
+  // Hidden links still intersect the viewport and trigger Next.js prefetches.
+  // Mount on first open, then keep the rows for the closing transition.
+  const [visited, setVisited] = useState(false)
+  if (open && !visited) setVisited(true)
+
   // Keep the gap inside the hover target as the pointer moves down to a row.
   return (
     <div
@@ -515,7 +524,7 @@ function Dropdown({ open, className, children }: {
         open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
       }`}
     >
-      <NavPanel>{children}</NavPanel>
+      {visited && <NavPanel>{children}</NavPanel>}
     </div>
   )
 }

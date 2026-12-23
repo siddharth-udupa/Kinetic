@@ -22,7 +22,7 @@ export type Units = ManualActivityInput["metaData"]
 // The stored measurements and duration are signed PostgreSQL integers.
 const MAX_INT = 2_147_483_647
 
-export function validateEntry(entry: Entry, units: Units, now: Date) {
+export function validateEntry(entry: Entry, units: Units, now: Date, incompleteStop = false) {
   const errors: Partial<Record<keyof Entry, string>> = {}
   const start = new Date(entry.startTime)
   const end = new Date(entry.endTime)
@@ -32,12 +32,10 @@ export function validateEntry(entry: Entry, units: Units, now: Date) {
   } else if (start > now) {
     errors.startTime = "Start time can’t be in the future."
   }
-  if (entry.endTime) {
-    if (!Number.isFinite(end.getTime()) || localMinute(end) !== entry.endTime) {
-      errors.endTime = "Enter a valid stop time."
-    } else if (end <= start) {
-      errors.endTime = "Stop time must be after start time."
-    }
+  if (incompleteStop || (entry.endTime && (!Number.isFinite(end.getTime()) || localMinute(end) !== entry.endTime))) {
+    errors.endTime = "Enter a valid stop time."
+  } else if (entry.endTime && end <= start) {
+    errors.endTime = "Stop time must be after start time."
   }
 
   const distance = Number(entry.distance)

@@ -3,6 +3,7 @@
 import type { OnboardingPrefs } from "@repo/units"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { patchAccount } from "@/lib/page-account"
 import { useTheme } from "@/hooks/useTheme"
 import ProgressHeader from "./ProgressHeader"
 import WelcomeSlide from "./WelcomeSlide"
@@ -11,21 +12,22 @@ import UnitsSystemSlide from "./UnitsSystemSlide"
 import UnitsDetailSlide from "./UnitsDetailSlide"
 import AppearanceSlide from "./AppearanceSlide"
 import ReviewSlide from "./ReviewSlide"
-import { resolveOnboarding, type Step, type UnitChoice } from "./steps"
+import { initialUnitChoice, resolveOnboarding, type Step, type UnitChoice } from "./steps"
 
 type Props = {
+  accountId: string
   destination: string
   userName: string
   userImage?: string | null
   initialPrefs: OnboardingPrefs
 }
 
-export default function OnboardingFlow({ destination, userName, userImage, initialPrefs }: Props) {
+export default function OnboardingFlow({ accountId, destination, userName, userImage, initialPrefs }: Props) {
   const router = useRouter()
   const { scheme, setScheme } = useTheme()
 
   const [currentSlide, setCurrentSlide] = useState<Step>("welcome")
-  const [units, setUnits] = useState<UnitChoice>(initialPrefs.distanceUnit)
+  const [units, setUnits] = useState<UnitChoice>(() => initialUnitChoice(initialPrefs))
   const [draft, setDraft] = useState<OnboardingPrefs>(initialPrefs)
   const { steps, prefs } = resolveOnboarding(units, draft)
   const index = steps.indexOf(currentSlide)
@@ -93,28 +95,9 @@ export default function OnboardingFlow({ destination, userName, userImage, initi
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [currentSlide, goTo, previous, next, isFinishing, isSavingUsername])
 
-  async function patch(url: string, body: unknown, fallback: string): Promise<string | null> {
-    try {
-      const response = await fetch(url, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      })
-
-      const payload = (await response.json().catch(() => null)) as
-        | { error?: string }
-        | null
-
-      if (!response.ok) return payload?.error ?? fallback
-      return null
-    } catch {
-      return fallback
-    }
-  }
-
   async function handleSaveUsername(next: string): Promise<string | null> {
     setIsSavingUsername(true)
-    const err = await patch("/api/user", { username: next }, "Failed to update username.")
+    const err = await patchAccount(accountId, "/api/user", { username: next }, "Failed to update username.")
     setIsSavingUsername(false)
     if (!err) setSavedUsername(next)
     return err
@@ -129,7 +112,7 @@ export default function OnboardingFlow({ destination, userName, userImage, initi
 
     setFinishError(null)
     setIsFinishing(true)
-    const err = await patch("/api/preferences", { ...prefs, onBoarded: true }, "Failed to save preferences.")
+    const err = await patchAccount(accountId, "/api/preferences", { ...prefs, onBoarded: true }, "Failed to save preferences.")
     if (err) {
       setIsFinishing(false)
       setFinishError(err)

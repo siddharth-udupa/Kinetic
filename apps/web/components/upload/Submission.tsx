@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 import type { GpxActivityInput, ManualActivityInput } from "@repo/validation"
+import { ACCOUNT_CHANGED, PAGE_ACCOUNT } from "@/lib/page-account"
 import { FOCUS } from "@/components/shell/nav-primitives"
 import { formatUploadError } from "./formatUploadError"
 
@@ -13,7 +14,7 @@ type Submission =
 
 type Status = "idle" | "pending" | "saved"
 
-export function useSubmission() {
+export function useSubmission(accountId: string) {
   const router = useRouter()
   const locked = useRef(false)
   const [status, setStatus] = useState<Status>("idle")
@@ -31,7 +32,7 @@ export function useSubmission() {
         : activity.data
       const response = await fetch("/api/activities", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [PAGE_ACCOUNT]: accountId },
         body: JSON.stringify({ source: activity.source, data }),
       })
       if (response.ok) {
@@ -42,6 +43,7 @@ export function useSubmission() {
 
       const fallback = "We couldn’t save your activity. Try again in a moment."
       if (response.status === 401) setError("Sign in again to save your activity.")
+      else if (response.status === 403) setError(ACCOUNT_CHANGED)
       else if (response.status === 413) setError("This upload is too large. Choose a smaller GPX file.")
       else if (response.status === 400) setError(formatUploadError(await response.json().catch(() => null), fallback))
       else setError(fallback)

@@ -5,18 +5,19 @@ import { useId, type ReactNode } from "react"
 type Props<T extends string> = {
   label: string
   name?: string
+  disabled?: boolean
   options: readonly { label: string; value: T; preview?: ReactNode }[]
   value: T
   onChange: (value: T) => void
 }
 
 /** One native radio group with a single sliding background for the checked option. */
-export default function SegmentedControl<T extends string>({ label, name, options, value, onChange }: Props<T>) {
+export default function SegmentedControl<T extends string>({ label, name, disabled, options, value, onChange }: Props<T>) {
   const id = useId()
   const selectedIndex = options.findIndex((option) => option.value === value)
 
   return (
-    <fieldset className="min-w-0 rounded-xl border border-line-strong bg-surface p-1 motion-safe:transition-colors">
+    <fieldset disabled={disabled} className="min-w-0 rounded-xl border border-line-strong bg-surface p-1 motion-safe:transition-colors">
       <legend className="sr-only">{label}</legend>
       <div className="relative flex">
         {selectedIndex >= 0 && (

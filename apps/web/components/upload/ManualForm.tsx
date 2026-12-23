@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type SubmitEvent } from "react"
+import { useEffect, useRef, useState, type SubmitEvent } from "react"
 import { Bike, Footprints, Mountain, PersonStanding, Waves } from "lucide-react"
 import { ACTIVITY_TYPES, type ActivityTypes } from "@repo/types"
 import SegmentedControl from "@/components/SegmentedControl"
@@ -56,14 +56,16 @@ function Measurement<T extends string>({ id, label, value, onChange, unit, optio
   )
 }
 
-export default function ManualForm() {
+export default function ManualForm({ accountId }: { accountId: string }) {
   const [entry, setEntry] = useState(emptyEntry)
   const [sport, setSport] = useState<ActivityTypes>("run")
   const [units, setUnits] = useState<Units>({ distanceUnit: "metric", elevUnitGain: "meters", elevUnitLoss: "meters" })
   const [now, setNow] = useState<Date | null>(null)
   const [futureStart, setFutureStart] = useState(false)
+  const stopTime = useRef<HTMLInputElement>(null)
+  const [incompleteStop, setIncompleteStop] = useState(false)
   const [attempted, setAttempted] = useState(false)
-  const { submit, status, error, setError } = useSubmission()
+  const { submit, status, error, setError } = useSubmission(accountId)
 
   // The initial value and the picker limit must follow the browser's local clock.
   useEffect(() => {
@@ -78,7 +80,7 @@ export default function ManualForm() {
     setEntry(previous => ({ ...previous, [field]: value }))
   }
 
-  const { errors } = validateEntry(entry, units, now ?? new Date())
+  const { errors } = validateEntry(entry, units, now ?? new Date(), attempted && incompleteStop)
   const startError = futureStart ? "Start time can’t be in the future." : attempted ? errors.startTime : undefined
   const durationError = (attempted && errors.hr) || errors.min || errors.sec
 
@@ -86,7 +88,10 @@ export default function ManualForm() {
     event.preventDefault()
     setAttempted(true)
     setError("")
-    const { errors, start, end, ...metrics } = validateEntry(entry, units, new Date())
+    // A partially edited datetime-local can have an empty value without a change event.
+    const badStop = stopTime.current?.validity.badInput ?? false
+    setIncompleteStop(badStop)
+    const { errors, start, end, ...metrics } = validateEntry(entry, units, new Date(), badStop)
     const first = Object.keys(errors)[0]
     if (first) {
       const input = event.currentTarget.querySelector<HTMLInputElement>(`#manual-${first}`)
@@ -144,10 +149,12 @@ export default function ManualForm() {
             </Field>
             <Field id="manual-endTime" label="Stop time" optional error={errors.endTime}>
               <input
+                ref={stopTime}
                 id="manual-endTime"
                 type="datetime-local"
                 min={entry.startTime || undefined}
                 value={entry.endTime}
+                onInput={event => setIncompleteStop(event.currentTarget.validity.badInput)}
                 onChange={event => change("endTime", event.target.value)}
                 aria-invalid={!!errors.endTime}
                 aria-describedby={errors.endTime ? "manual-endTime-error" : undefined}
