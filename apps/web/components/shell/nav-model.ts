@@ -82,21 +82,15 @@ export const NAV_LINKS: NavDestination[] = [
 export const CREATE_ACTIONS: NavChild[] = [
   {
     label: "Upload activity",
-    detail: "Import a .gpx or .fit file",
+    detail: "Import a GPX file",
     href: "/upload?mode=file",
     icon: FileUp,
   },
   {
     label: "Add manual entry",
-    detail: "Log a run you did elsewhere",
+    detail: "Log a workout without a file",
     href: "/upload?mode=manual",
     icon: PenSquare,
-  },
-  {
-    label: "Draw a route",
-    detail: "Sketch a line on the map",
-    href: "/maps",
-    icon: MapPin,
   },
 ]
 

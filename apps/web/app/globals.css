@@ -36,11 +36,16 @@
   scrollbar-width: thin;
 }
 
-/* Upload screen: each rotating status line fades in instead of snapping. */
+/* Switching to the shorter GPX form must not shift the header or mode switch. */
+:root:has(.upload-screen) {
+  scrollbar-gutter: stable;
+}
+
+/* Upload screen: fade in the active form and changes to the submission status. */
 @keyframes upload-status-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 2px, 0);
+    transform: translate3d(0, 4px, 0);
   }
   to {
     opacity: 1;

@@ -13,7 +13,6 @@ export default function WeeklyStreak() {
   const [streak, setStreak] = useState<Streak | null>()
   useEffect(() => {
     let active = true
-    let timer: ReturnType<typeof setTimeout>
     async function refresh() {
       try {
         const result = await loadWeeklyStreak(Intl.DateTimeFormat().resolvedOptions().timeZone)
@@ -26,7 +25,8 @@ export default function WeeklyStreak() {
         if (active) setStreak(null)
       }
     }
-    refresh()
+    // Let Strict Mode clean up its first effect before dispatching a server action.
+    let timer = setTimeout(refresh, 0)
     return () => {
       active = false
       clearTimeout(timer)

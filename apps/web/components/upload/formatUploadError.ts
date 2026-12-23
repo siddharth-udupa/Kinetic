@@ -23,7 +23,9 @@ export function formatUploadError(payload: unknown, fallback: string): string {
     }
   }
 
-  return "error" in payload && typeof payload.error === "string" && payload.error.trim()
-    ? payload.error
-    : fallback
+  if (!("error" in payload) || typeof payload.error !== "string" || !payload.error.trim()) return fallback
+  if (payload.error.startsWith("Invalid GPX file:")) {
+    return "We couldn’t read a GPS track from this file. Export the activity as GPX and try again."
+  }
+  return payload.error
 }

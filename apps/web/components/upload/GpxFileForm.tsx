@@ -1,301 +1,112 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
-import { UploadCloud, FileUp, CheckCircle2, AlertCircle, Loader2, X } from "lucide-react"
+import { useRef, useState, type SubmitEvent } from "react"
+import { FileCheck2, UploadCloud, X } from "lucide-react"
 import { FOCUS } from "@/components/shell/nav-primitives"
-import { formatUploadError } from "./formatUploadError"
+import { MAX_TITLE_LENGTH } from "@/lib/normalization/shared"
+import { DescriptionField, highlightField, TitleField } from "./FormFields"
+import { SubmitAction, useSubmission } from "./Submission"
 
-/* The server does not report progress, so these are illustrative. They cycle
-   rather than step, because a large GPX can outlast any fixed stage list. */
-const UPLOAD_STATUS_MESSAGES = [
-  "Reading your GPX file…",
-  "Parsing track points and timestamps…",
-  "Measuring distance and elevation…",
-  "Working out pace, splits and best efforts…",
-  "Plotting your route on the map…",
-  "Saving your activity…",
-]
+function fileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} bytes`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
 
-const UPLOAD_STATUS_INTERVAL_MS = 3500
-
-/** GPX upload view of the upload screen. Mounted by `app/upload/page.tsx`. */
 export default function GpxFileForm() {
-  const router = useRouter()
-  const [data, setData] = useState({
-    title: "",
-    description: "",
-  })
+  const [title, setTitle] = useState("")
   const [file, setFile] = useState<File | null>(null)
-  const [isUploading, setIsUploading] = useState(false)
-  const [statusIndex, setStatusIndex] = useState(0)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error"
-    message: string
-  } | null>(null)
+  const [fileError, setFileError] = useState("")
+  const input = useRef<HTMLInputElement>(null)
+  const { submit, status, error, setError } = useSubmission()
+  const defaultTitle = file?.name.replace(/\.gpx$/i, "").trim().slice(0, MAX_TITLE_LENGTH) || "GPX activity"
 
-  useEffect(() => {
-    if (!isUploading) return
-
-    setStatusIndex(0)
-    const id = window.setInterval(() => {
-      setStatusIndex(prev => (prev + 1) % UPLOAD_STATUS_MESSAGES.length)
-    }, UPLOAD_STATUS_INTERVAL_MS)
-
-    return () => window.clearInterval(id)
-  }, [isUploading])
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      setFile(e.target.files[0])
-      setFeedback(null)
-    }
+  function selectFile(next: File | null) {
+    setError("")
+    let message = ""
+    if (next && !/\.gpx$/i.test(next.name)) message = "Choose a file ending in .gpx."
+    else if (next && !next.size) message = "This file is empty. Choose another GPX file."
+    else if (next && next.size > 10_000_000) message = "Choose a GPX file of 10 MB or less."
+    setFileError(message)
+    setFile(message ? null : next)
+    if ((!next || message) && input.current) input.current.value = ""
   }
 
-  const removeFile = () => {
-    setFile(null)
-    setFeedback(null)
-    /* Clearing the value lets the same file be chosen again after removing it. */
-    if (fileInputRef.current) fileInputRef.current.value = ""
-  }
-
-  const updateField = (field: string, value: unknown) =>
-    setData(prev => ({ ...prev, [field]: value }))
-
-  const handleUpload = async (e: React.SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault()
-
+  function upload(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (!file) {
-      setFeedback({
-        type: "error",
-        message: "Please select a .gpx file to upload."
-      })
+      if (!fileError) setFileError("Choose a GPX file to upload.")
+      if (input.current) highlightField(input.current)
       return
     }
-
-    setIsUploading(true)
-    setFeedback(null)
-
-    try {
-      const xmlContent = await file.text()
-      const response = await fetch("/api/activities", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          source: "gpx",
-          data: {
-            title: data.title || file.name.replace(/\.gpx$/i, ""),
-            description: data.description || null,
-            xmlContent,
-          },
-        }),
-      })
-
-      const resData = await response.json().catch(() => null)
-
-      if (response.ok) {
-        setFeedback({
-          type: "success",
-          message: "GPX Activity uploaded successfully! Redirecting to dashboard..."
-        })
-        setFile(null)
-        setData({ title: "", description: "" })
-        setTimeout(() => {
-          router.push("/dashboard")
-        }, 1200)
-      } else {
-        setFeedback({
-          type: "error",
-          message: formatUploadError(resData, "Failed to upload GPX activity.")
-        })
-      }
-    } catch (error) {
-      console.error("Upload error:", error)
-      setFeedback({
-        type: "error",
-        message: "An error occurred during upload. Please check your backend connection."
-      })
-    } finally {
-      setIsUploading(false)
-    }
-  }
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} bytes`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    submit({
+      source: "gpx",
+      file,
+      data: {
+        title: title.trim() || defaultTitle,
+        description: String(new FormData(event.currentTarget).get("description") ?? "").trim() || null,
+      },
+    })
   }
 
   return (
-    <div className="w-full max-w-4xl">
-      <p className="mb-6 text-sm text-ink-secondary">Choose a GPX file from your watch or tracking app.</p>
-
-      {feedback && (
-        <div
-          className={`mb-6 p-4 rounded-lg flex items-start gap-3 border text-sm font-medium ${
-            feedback.type === "success"
-              ? "bg-success-soft text-success-text border-success-text"
-              : "bg-danger-soft text-danger-text border-danger-text"
-          }`}
-        >
-          {feedback.type === "success" ? (
-            <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="w-5 h-5 text-danger shrink-0 mt-0.5" />
-          )}
-          <span className="whitespace-pre-line">{feedback.message}</span>
-        </div>
-      )}
-
-      <form onSubmit={handleUpload} className="space-y-0">
-
-        <div className="pb-6 border-b border-line">
-          <p className="text-xs font-medium text-ink mb-2">
-            GPX file <span className="text-danger-text">*</span>
-          </p>
-
+    <form onSubmit={upload} onChange={() => setError("")} noValidate>
+      <fieldset disabled={status !== "idle"} className="grid min-w-0 gap-4 sm:grid-cols-[2fr_3fr] sm:gap-6">
+        <div className="flex min-w-0 flex-col gap-2">
           <div
-            className={`relative border-2 border-dashed rounded-xl p-8 flex flex-col items-center justify-center text-center transition-colors has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-accent ${
-              isUploading
-                ? "border-line-strong bg-surface-muted-hover cursor-wait"
-                : "border-line-strong bg-surface-muted-hover hover:border-accent hover:bg-accent-soft cursor-pointer"
-            }`}
+            data-field-border
+            className={`group relative flex min-h-24 flex-1 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed bg-surface-muted p-3 text-center sm:p-4 hover:border-accent hover:bg-accent-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent motion-safe:transition-colors ${fileError ? "border-danger" : "border-line-strong"}`}
           >
-            {/* A full-size label makes the whole panel open the picker, while the
-                chip below stays outside it so its remove button is valid markup. */}
-            <label
-              htmlFor="gpx-upload"
-              className={`absolute inset-0 rounded-xl ${
-                isUploading ? "pointer-events-none" : "cursor-pointer"
-              }`}
-            >
-              <span className="sr-only">
-                {file ? "Choose a different .gpx file" : "Choose a .gpx file to upload"}
-              </span>
-            </label>
-
-            <div className="pointer-events-none relative z-10 flex flex-col items-center justify-center">
-              <UploadCloud className="w-10 h-10 text-accent mb-3" />
-
-              {file ? (
-                <>
-                  <div className="flex items-center gap-3 bg-surface px-4 py-2 rounded-lg border border-line shadow-xs">
-                    <FileUp className="w-5 h-5 text-accent" />
-                    <div className="text-left">
-                      <p className="break-all text-sm font-semibold text-ink">{file.name}</p>
-                      <p className="text-xs text-ink-muted">{formatFileSize(file.size)}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={removeFile}
-                      className="pointer-events-auto p-1 hover:bg-surface-muted rounded-full text-ink-disabled hover:text-ink-secondary ml-2 cursor-pointer"
-                      title="Remove file"
-                      aria-label="Remove file"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <p className="mt-3 text-xs text-ink-muted">
-                    Click anywhere to choose a different file
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm font-semibold text-ink mb-1">
-                    Click to choose a .gpx file
-                  </p>
-                  <p className="text-xs text-ink-muted">
-                    GPS exchange format files exported from Garmin, Wahoo, Apple Watch, or Suunto
-                  </p>
-                </>
-              )}
-            </div>
-
             <input
-              ref={fileInputRef}
+              ref={input}
               type="file"
               id="gpx-upload"
               accept=".gpx"
-              onChange={handleFileChange}
-              disabled={isUploading}
-              className="sr-only"
+              required
+              aria-label={file ? "Replace GPX file" : "Choose GPX file"}
+              aria-invalid={!!fileError}
+              aria-describedby={fileError ? "gpx-error" : undefined}
+              className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-wait"
+              onChange={event => selectFile(event.target.files?.[0] ?? null)}
             />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2 py-6">
-          <label htmlFor="gpx-title" className="text-xs font-medium text-ink">
-            Title <span className="font-normal text-ink-muted">(optional - defaults to file name)</span>
-          </label>
-          <input
-            id="gpx-title"
-            type="text"
-            placeholder="Morning Ride"
-            value={data.title}
-            onChange={e => updateField("title", e.target.value)}
-            className="w-full max-w-md h-11 px-3.5 text-sm border border-line rounded-xl bg-surface outline-none transition focus:border-accent text-ink placeholder:text-ink-muted"
-          />
-        </div>
-
-        <div className="flex flex-col gap-2 pb-6 border-b border-line">
-          <label htmlFor="gpx-description" className="text-xs font-medium text-ink">
-            Description <span className="font-normal text-ink-muted">(optional)</span>
-          </label>
-          <textarea
-            id="gpx-description"
-            placeholder="How'd it go? Share details about your activity..."
-            value={data.description}
-            onChange={e => updateField("description", e.target.value)}
-            rows={5}
-            className="w-full max-w-md px-3.5 py-3 text-sm border border-line rounded-xl bg-surface outline-none transition focus:border-accent text-ink placeholder:text-ink-muted resize-y"
-          />
-        </div>
-
-        <div className="pt-6 flex flex-wrap items-center gap-4">
-          <button
-            type="submit"
-            disabled={!file || isUploading}
-            className={`h-11 px-6 text-sm font-semibold rounded-xl transition-all duration-150 flex items-center gap-2 ${FOCUS} ${
-              file && !isUploading
-                ? "bg-accent text-on-accent hover:brightness-90 active:scale-[0.97] cursor-pointer shadow-xs"
-                : "bg-disabled text-ink-disabled cursor-not-allowed select-none opacity-80"
-            }`}
-          >
-            {isUploading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Uploading GPX...</span>
-              </>
+            {file ? (
+              <div className="pointer-events-none upload-status-in min-w-0 max-w-full px-6 sm:px-0">
+                <FileCheck2 className="mx-auto mb-2 hidden text-success-text sm:block" size={32} aria-hidden />
+                <p className="truncate text-lg font-semibold">{file.name}</p>
+                <p className="text-base text-ink-secondary">{fileSize(file.size)}</p>
+                <p className="font-semibold text-accent-text sm:mt-2">Replace file</p>
+              </div>
             ) : (
-              <span>Upload Activity</span>
+              <div className="pointer-events-none upload-status-in flex items-center gap-3 sm:block">
+                <UploadCloud className="mx-auto text-accent sm:mb-2 motion-safe:transition-transform motion-safe:group-hover:-translate-y-1" size={36} aria-hidden />
+                <div>
+                  <p className="text-lg font-bold tracking-tight sm:text-xl">Choose a GPX file</p>
+                  <p className="text-base text-ink-secondary sm:mt-1">Up to 10 MB</p>
+                </div>
+              </div>
             )}
-          </button>
-
-          {!file && (
-            <span className="text-xs text-ink-muted italic">
-              Please select a .gpx file to upload.
-            </span>
-          )}
-        </div>
-
-        {isUploading && (
-          <div className="mt-4 flex items-start gap-3 rounded-xl border border-line bg-surface-muted px-4 py-3">
-            <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-accent" aria-hidden />
-            <div className="min-w-0">
-              <p key={statusIndex} className="upload-status-in text-sm font-medium text-ink">
-                {UPLOAD_STATUS_MESSAGES[statusIndex]}
-              </p>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                Large files can take a while. Keep this tab open.
-              </p>
-            </div>
+            {file && (
+              <button
+                type="button"
+                aria-label="Remove file"
+                onClick={() => {
+                  selectFile(null)
+                  input.current?.focus()
+                }}
+                className={`absolute top-1 right-1 cursor-pointer rounded-full p-2 text-ink-secondary hover:bg-surface hover:text-danger-text motion-safe:transition-colors ${FOCUS}`}
+              >
+                <X size={20} aria-hidden />
+              </button>
+            )}
           </div>
-        )}
-
-      </form>
-    </div>
+          {fileError && <p id="gpx-error" role="alert" className="text-danger-text">{fileError}</p>}
+        </div>
+        <div className="min-w-0 space-y-3">
+          <TitleField id="gpx-title" value={title} onChange={setTitle} fallback={file ? defaultTitle : "Defaults to file name"} />
+          <DescriptionField id="gpx-description" />
+        </div>
+      </fieldset>
+      <SubmitAction status={status} error={error} gpx />
+    </form>
   )
 }

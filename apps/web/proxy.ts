@@ -1,6 +1,18 @@
 import { type NextRequest, NextResponse } from "next/server"
 
 export function proxy(req: NextRequest) {
+  if (process.env.NODE_ENV === "development" && req.method === "GET" && req.nextUrl.pathname === "/dashboard") {
+    // Distinguish full reloads from App Router requests without logging cookies or URLs.
+    console.debug("[dashboard]", {
+      destination: req.headers.get("sec-fetch-dest"),
+      mode: req.headers.get("sec-fetch-mode"),
+      userActivated: req.headers.has("sec-fetch-user"),
+      rsc: req.headers.has("rsc"),
+      prefetch: req.headers.has("next-router-prefetch"),
+      hmr: req.headers.has("next-hmr-refresh"),
+    })
+  }
+
   const sessionCookie = req.cookies.get("better-auth.session_token") ??
     req.cookies.get("__Secure-better-auth.session_token")
 

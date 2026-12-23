@@ -1,423 +1,218 @@
 "use client"
 
-import { useRef, useState } from "react"
-import { useRouter } from "next/navigation"
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
-import type { ActivityTypes } from "@repo/types"
-import { FOCUS } from "@/components/shell/nav-primitives"
-import { formatUploadError } from "./formatUploadError"
+import { useEffect, useState, type SubmitEvent } from "react"
+import { Bike, Footprints, Mountain, PersonStanding, Waves } from "lucide-react"
+import { ACTIVITY_TYPES, type ActivityTypes } from "@repo/types"
+import SegmentedControl from "@/components/SegmentedControl"
+import { CONTROL, DescriptionField, Field, highlightField, TitleField } from "./FormFields"
+import { emptyEntry, localMinute, numericInput, validateEntry, type Entry, type Units } from "./manualEntry"
+import { SubmitAction, useSubmission } from "./Submission"
 
-const SPORTS: ActivityTypes[] = [
-  "run", "ride", "swim", "walk", "hike"
-]
+const ICONS = { run: Footprints, walk: PersonStanding, ride: Bike, hike: Mountain, swim: Waves }
+const SPORTS = ACTIVITY_TYPES.map(value => {
+  const Icon = ICONS[value]
+  return {
+    value,
+    label: value[0].toUpperCase() + value.slice(1),
+    preview: <Icon size={22} className="mx-auto" />,
+  }
+})
+const DISTANCE = [{ label: "km", value: "metric" }, { label: "mi", value: "imperial" }] as const
+const ELEVATION = [{ label: "m", value: "meters" }, { label: "ft", value: "feet" }] as const
+const DURATION = [["hr", "Hours"], ["min", "Minutes"], ["sec", "Seconds"]] as const
+const GRID = "grid items-start gap-4 sm:grid-cols-2 sm:gap-x-5"
 
-/* Field chrome shared by every control on this form, so the manual view reads
-   like the rest of the app: one rounded outline, accent on focus-within. */
-const FIELD =
-  "flex h-11 items-center rounded-xl border border-line bg-surface px-3.5 transition focus-within:border-accent"
-const FIELD_INPUT =
-  "min-w-0 flex-1 bg-transparent text-sm font-medium text-ink outline-none placeholder:text-ink-muted"
-const UNIT_SELECT =
-  "h-full cursor-pointer bg-transparent text-sm font-medium text-ink-secondary outline-none"
-const SECTION_LABEL = "mb-4 text-xl font-bold tracking-tight text-ink"
-const LABEL = "text-xs font-medium text-ink"
+function Measurement<T extends string>({ id, label, value, onChange, unit, options, onUnit, required, error }: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  unit: T
+  options: readonly { label: string; value: T }[]
+  onUnit: (unit: T) => void
+  required?: boolean
+  error?: string
+}) {
+  return (
+    <Field id={id} label={label} optional={!required} error={error}>
+      <div className="grid grid-cols-[1fr_7rem] gap-2 [&_fieldset_label]:text-base">
+        <input
+          id={id}
+          required={required}
+          inputMode="decimal"
+          placeholder="0"
+          value={value}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={event => {
+            const next = numericInput(event.target.value, true)
+            if (next !== null) onChange(next)
+          }}
+          className={`${CONTROL} px-3 text-lg tabular-nums`}
+        />
+        <SegmentedControl label={`${label} unit`} options={options} value={unit} onChange={onUnit} />
+      </div>
+    </Field>
+  )
+}
 
-/** Manual entry view of the upload screen. Mounted by `app/upload/page.tsx`. */
 export default function ManualForm() {
-  const router = useRouter()
+  const [entry, setEntry] = useState(emptyEntry)
+  const [sport, setSport] = useState<ActivityTypes>("run")
+  const [units, setUnits] = useState<Units>({ distanceUnit: "metric", elevUnitGain: "meters", elevUnitLoss: "meters" })
+  const [now, setNow] = useState<Date | null>(null)
+  const [futureStart, setFutureStart] = useState(false)
+  const [attempted, setAttempted] = useState(false)
+  const { submit, status, error, setError } = useSubmission()
 
-  const [data, setData] = useState(() => {
-    const now = new Date()
-    const localTime = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
-    return {
-      distance: 0,
-      duration: { hr: 0, min: 30, sec: 0 },
-      elevationGain: 0,
-      elevationLoss: 0,
-      type: "run" as ActivityTypes,
-      startTime: localTime.toISOString().slice(0, 16),
-      endTime: "",
-      title: "",
-      description: "",
-    }
-  })
+  // The initial value and the picker limit must follow the browser's local clock.
+  useEffect(() => {
+    const initial = new Date()
+    setNow(initial)
+    setEntry(previous => ({ ...previous, startTime: localMinute(initial) }))
+    const timer = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
-  const [metaData, setMetaData] = useState<{
-    distanceUnit: "metric" | "imperial"
-    elevUnitGain: "meters" | "feet"
-    elevUnitLoss: "meters" | "feet"
-  }>({
-    distanceUnit: "metric",
-    elevUnitGain: "meters",
-    elevUnitLoss: "meters",
-  })
+  function change(field: keyof Entry, value: string) {
+    setEntry(previous => ({ ...previous, [field]: value }))
+  }
 
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const saveLocked = useRef(false)
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error"
-    message: string
-  } | null>(null)
+  const { errors } = validateEntry(entry, units, now ?? new Date())
+  const startError = futureStart ? "Start time can’t be in the future." : attempted ? errors.startTime : undefined
+  const durationError = (attempted && errors.hr) || errors.min || errors.sec
 
-  const isTitleValid = data.title.trim().length > 0
-  const isDistanceValid = typeof data.distance === "number" && data.distance > 0
-  const isDurationValid =
-    (data.duration.hr || 0) * 3600 + (data.duration.min || 0) * 60 + (data.duration.sec || 0) > 0
-
-  const isFormValid = isTitleValid && isDistanceValid && isDurationValid
-  const isSaved = feedback?.type === "success"
-  const canSubmit = isFormValid && !isSubmitting && !isSaved
-
-  const updateField = (field: string, value: unknown) =>
-    setData(prev => ({ ...prev, [field]: value }))
-
-  const updateMetaData = (field: keyof typeof metaData, value: string) =>
-    setMetaData(prev => ({ ...prev, [field]: value }))
-
-  const updateDuration = (key: "hr" | "min" | "sec", value: number) =>
-    setData(prev => ({ ...prev, duration: { ...prev.duration, [key]: value } }))
-
-  const submitHandler = async (e: React.SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (saveLocked.current) return
-
-    if (!isFormValid) {
-      setFeedback({
-        type: "error",
-        message: "Please fill in all required fields (Title, Distance, and Duration)."
-      })
+  function save(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setAttempted(true)
+    setError("")
+    const { errors, start, end, ...metrics } = validateEntry(entry, units, new Date())
+    const first = Object.keys(errors)[0]
+    if (first) {
+      const input = event.currentTarget.querySelector<HTMLInputElement>(`#manual-${first}`)
+      if (input) highlightField(input)
       return
     }
 
-    const startTime = data.startTime ? new Date(data.startTime) : undefined
-    const endTime = data.endTime ? new Date(data.endTime) : undefined
-    if (
-      (startTime && !Number.isFinite(startTime.getTime())) ||
-      (endTime && !Number.isFinite(endTime.getTime()))
-    ) {
-      setFeedback({ type: "error", message: "Enter a valid start and end time." })
-      return
-    }
-
-    saveLocked.current = true
-    setIsSubmitting(true)
-    setFeedback(null)
-    let saved = false
-
-    try {
-      const res = await fetch("/api/activities", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          source: "manual",
-          data: {
-            ...data,
-            startTime: startTime?.toISOString(),
-            endTime: endTime?.toISOString(),
-            metaData,
-          },
-        })
-      })
-
-      const resData = await res.json().catch(() => null)
-
-      if (res.ok) {
-        saved = true
-        setFeedback({
-          type: "success",
-          message: "Activity saved successfully! Redirecting to dashboard..."
-        })
-      } else {
-        setFeedback({
-          type: "error",
-          message: formatUploadError(resData, "Failed to save activity.")
-        })
-      }
-    } catch (err) {
-      console.error(err)
-      setFeedback({
-        type: "error",
-        message: "Network error occurred. Please check your connection to the server."
-      })
-    } finally {
-      if (!saved) saveLocked.current = false
-      setIsSubmitting(false)
-    }
-
-    if (saved) router.replace("/dashboard")
+    submit({
+      source: "manual",
+      data: {
+        title: entry.title.trim(),
+        description: String(new FormData(event.currentTarget).get("description") ?? "").trim(),
+        type: sport,
+        ...metrics,
+        startTime: start.toISOString(),
+        endTime: entry.endTime ? end.toISOString() : undefined,
+        metaData: units,
+      },
+    })
   }
 
   return (
-    <div className="w-full max-w-4xl">
-      <p className="mb-6 text-sm text-ink-secondary">Enter the details of a workout you recorded without GPS.</p>
-
-      {feedback && (
-        <div
-          className={`mb-6 p-4 rounded-lg flex items-start gap-3 border text-sm font-medium ${
-            feedback.type === "success"
-              ? "bg-success-soft text-success-text border-success-text"
-              : "bg-danger-soft text-danger-text border-danger-text"
-          }`}
-        >
-          {feedback.type === "success" ? (
-            <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="w-5 h-5 text-danger shrink-0 mt-0.5" />
-          )}
-          <span className="whitespace-pre-line">{feedback.message}</span>
-        </div>
-      )}
-
-      <form onSubmit={submitHandler} autoComplete="off" className="space-y-0">
-
-        <section className="pb-6 border-b border-line">
-          <p className={SECTION_LABEL}>Activity</p>
-
-          <fieldset className="mb-5">
-            <legend className={`${LABEL} mb-2`}>Sport</legend>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-muted p-1 sm:max-w-md sm:grid-cols-5">
-              {SPORTS.map(sport => (
-                <label
-                  key={sport}
-                  className="flex h-9 cursor-pointer items-center justify-center rounded-lg border border-transparent text-sm font-semibold text-ink-secondary capitalize transition hover:bg-track-hover has-checked:border-raised-border has-checked:bg-raised has-checked:text-accent-text has-checked:shadow-xs has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
-                >
-                  <input
-                    type="radio"
-                    name="manual-sport"
-                    value={sport}
-                    checked={data.type === sport}
-                    onChange={() => updateField("type", sport)}
-                    className="sr-only"
-                  />
-                  {sport}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <div className="grid gap-5 sm:grid-cols-2 sm:max-w-2xl">
-            <div className="flex flex-col gap-2">
-              <label htmlFor="manual-startTime" className={LABEL}>Start time</label>
-              <div className={FIELD}>
-                <input
-                  id="manual-startTime"
-                  type="datetime-local"
-                  value={data.startTime}
-                  onChange={e => updateField("startTime", e.target.value)}
-                  className={`${FIELD_INPUT} cursor-pointer`}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="manual-endTime" className={LABEL}>
-                End Time <span className="font-normal text-ink-muted">(optional)</span>
-              </label>
-              <div className={FIELD}>
-                <input
-                  id="manual-endTime"
-                  type="datetime-local"
-                  value={data.endTime}
-                  onChange={e => updateField("endTime", e.target.value)}
-                  className={`${FIELD_INPUT} cursor-pointer`}
-                />
-              </div>
-            </div>
+    <form onSubmit={save} onChange={() => setError("")} noValidate autoComplete="off">
+      <fieldset disabled={status !== "idle"} className="min-w-0 space-y-5">
+        <section className="space-y-4">
+          <TitleField
+            id="manual-title"
+            value={entry.title}
+            onChange={value => change("title", value)}
+            error={attempted ? errors.title : undefined}
+          />
+          <div className="space-y-1.5 sm:[&_label]:text-base">
+            <p className="text-base font-semibold">Sport</p>
+            <SegmentedControl label="Sport" name="manual-sport" options={SPORTS} value={sport} onChange={setSport} />
           </div>
-        </section>
-
-        <section className="py-6 border-b border-line">
-          <p className={SECTION_LABEL}>Metrics</p>
-
-          <div className="grid gap-5 sm:grid-cols-2 sm:max-w-2xl">
-            <div className="flex flex-col gap-2">
-              <label htmlFor="manual-distance" className={LABEL}>
-                Distance <span className="text-danger-text">*</span>
-              </label>
-              <div className={FIELD}>
-                <input
-                  id="manual-distance"
-                  type="number"
-                  min={0}
-                  step="any"
-                  placeholder="0"
-                  value={data.distance || ""}
-                  onChange={e => updateField("distance", parseFloat(e.target.value) || 0)}
-                  className={`${FIELD_INPUT} text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
-                />
-                <span className="mx-2.5 h-5 w-px bg-line" />
-                <select
-                  aria-label="Distance unit"
-                  value={metaData.distanceUnit}
-                  onChange={e => updateMetaData("distanceUnit", e.target.value)}
-                  className={UNIT_SELECT}
-                >
-                  <option value="metric">kilometers</option>
-                  <option value="imperial">miles</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="manual-duration-hr" className={LABEL}>
-                Duration <span className="text-danger-text">*</span>
-              </label>
-              <div className="flex h-11 items-center rounded-xl border border-line bg-surface px-2 transition focus-within:border-accent">
-                <input
-                  id="manual-duration-hr"
-                  type="number"
-                  min={0}
-                  value={data.duration.hr}
-                  onChange={e => updateDuration("hr", parseInt(e.target.value, 10) || 0)}
-                  className="w-9 bg-transparent text-center text-sm font-medium text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                />
-                <span className="pr-2 text-xs text-ink-muted">hr</span>
-                <span className="h-5 w-px bg-line" />
-                <input
-                  id="manual-duration-min"
-                  type="number"
-                  min={0}
-                  max={59}
-                  value={data.duration.min}
-                  onChange={e => updateDuration("min", parseInt(e.target.value, 10) || 0)}
-                  className="w-9 bg-transparent text-center text-sm font-medium text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                />
-                <span className="pr-2 text-xs text-ink-muted">min</span>
-                <span className="h-5 w-px bg-line" />
-                <input
-                  id="manual-duration-sec"
-                  type="number"
-                  min={0}
-                  max={59}
-                  value={data.duration.sec}
-                  onChange={e => updateDuration("sec", parseInt(e.target.value, 10) || 0)}
-                  className="w-9 bg-transparent text-center text-sm font-medium text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                />
-                <span className="pr-2 text-xs text-ink-muted">sec</span>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="manual-elevationGain" className={LABEL}>
-                Elevation Gain <span className="font-normal text-ink-muted">(optional)</span>
-              </label>
-              <div className={FIELD}>
-                <input
-                  id="manual-elevationGain"
-                  type="number"
-                  min={0}
-                  step="any"
-                  placeholder="0"
-                  value={data.elevationGain || ""}
-                  onChange={e => updateField("elevationGain", parseFloat(e.target.value) || 0)}
-                  className={`${FIELD_INPUT} text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
-                />
-                <span className="mx-2.5 h-5 w-px bg-line" />
-                <select
-                  aria-label="Elevation gain unit"
-                  value={metaData.elevUnitGain}
-                  onChange={e => updateMetaData("elevUnitGain", e.target.value)}
-                  className={UNIT_SELECT}
-                >
-                  <option value="meters">meters</option>
-                  <option value="feet">feet</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="manual-elevationLoss" className={LABEL}>
-                Elevation Loss <span className="font-normal text-ink-muted">(optional)</span>
-              </label>
-              <div className={FIELD}>
-                <input
-                  id="manual-elevationLoss"
-                  type="number"
-                  min={0}
-                  step="any"
-                  placeholder="0"
-                  value={data.elevationLoss || ""}
-                  onChange={e => updateField("elevationLoss", parseFloat(e.target.value) || 0)}
-                  className={`${FIELD_INPUT} text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
-                />
-                <span className="mx-2.5 h-5 w-px bg-line" />
-                <select
-                  aria-label="Elevation loss unit"
-                  value={metaData.elevUnitLoss}
-                  onChange={e => updateMetaData("elevUnitLoss", e.target.value)}
-                  className={UNIT_SELECT}
-                >
-                  <option value="meters">meters</option>
-                  <option value="feet">feet</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="py-6 border-b border-line">
-          <p className={SECTION_LABEL}>Details</p>
-
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <label htmlFor="manual-title" className={LABEL}>
-                Title <span className="text-danger-text">*</span>
-              </label>
+          <div className={GRID}>
+            <Field id="manual-startTime" label="Start time" error={startError}>
               <input
-                id="manual-title"
-                type="text"
-                placeholder="e.g. Morning Run"
-                value={data.title}
-                onChange={e => updateField("title", e.target.value)}
-                className="w-full max-w-md h-11 px-3.5 text-sm border border-line rounded-xl bg-surface outline-none transition focus:border-accent text-ink placeholder:text-ink-muted"
+                id="manual-startTime"
+                type="datetime-local"
+                required
+                max={now ? localMinute(now) : undefined}
+                value={entry.startTime}
+                onFocus={() => setNow(new Date())}
+                onChange={event => {
+                  const value = event.target.value
+                  const future = new Date(value) > new Date()
+                  setFutureStart(future)
+                  change("startTime", future ? "" : value)
+                }}
+                aria-invalid={!!startError}
+                aria-describedby={startError ? "manual-startTime-error" : undefined}
+                className={`${CONTROL} h-11 cursor-pointer px-3 text-base`}
               />
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="manual-description" className={LABEL}>
-                Description <span className="font-normal text-ink-muted">(optional)</span>
-              </label>
-              <textarea
-                id="manual-description"
-                placeholder="How'd it go? Share more about your activity..."
-                value={data.description}
-                onChange={e => updateField("description", e.target.value)}
-                rows={5}
-                className="w-full max-w-md px-3.5 py-3 text-sm border border-line rounded-xl bg-surface outline-none transition focus:border-accent text-ink placeholder:text-ink-muted resize-y"
+            </Field>
+            <Field id="manual-endTime" label="Stop time" optional error={errors.endTime}>
+              <input
+                id="manual-endTime"
+                type="datetime-local"
+                min={entry.startTime || undefined}
+                value={entry.endTime}
+                onChange={event => change("endTime", event.target.value)}
+                aria-invalid={!!errors.endTime}
+                aria-describedby={errors.endTime ? "manual-endTime-error" : undefined}
+                className={`${CONTROL} h-11 cursor-pointer px-3 text-base`}
               />
-            </div>
+            </Field>
           </div>
         </section>
 
-        <div className="pt-6 flex flex-wrap items-center gap-4">
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className={`h-11 px-6 text-sm font-semibold rounded-xl transition-all duration-150 flex items-center gap-2 ${FOCUS} ${
-              canSubmit
-                ? "bg-accent text-on-accent hover:brightness-90 active:scale-[0.97] cursor-pointer shadow-xs"
-                : "bg-disabled text-ink-disabled cursor-not-allowed select-none opacity-80"
-            }`}
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <span>{isSaved ? "Saved" : "Save Activity"}</span>
-            )}
-          </button>
+        <section className="border-t border-line pt-4">
+          <h2 className="mb-3 text-2xl font-bold tracking-tight">Workout metrics</h2>
+          <div className={GRID}>
+            <Measurement
+              id="manual-distance" label="Distance" required
+              value={entry.distance} onChange={value => change("distance", value)}
+              unit={units.distanceUnit} options={DISTANCE}
+              onUnit={distanceUnit => setUnits({ ...units, distanceUnit })}
+              error={attempted ? errors.distance : undefined}
+            />
+            <Field id="manual-hr" label="Duration" error={durationError}>
+              <div
+                data-field-border
+                className={`${CONTROL} flex h-12.5 items-center divide-x divide-line text-lg tabular-nums`}
+              >
+                {DURATION.map(([key, label]) => (
+                  <label key={key} className="flex min-w-0 flex-1 items-center gap-1 pr-2">
+                    <input
+                      id={`manual-${key}`}
+                      aria-label={label}
+                      aria-invalid={!!durationError && !!errors[key]}
+                      aria-describedby={durationError ? "manual-hr-error" : undefined}
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={entry[key]}
+                      onChange={event => {
+                        const next = numericInput(event.target.value, false)
+                        if (next !== null) change(key, next)
+                      }}
+                      className="min-w-0 flex-1 text-center outline-none placeholder:text-ink-muted focus:bg-accent-soft"
+                    />
+                    <span className="text-base text-ink-secondary">{key}</span>
+                  </label>
+                ))}
+              </div>
+            </Field>
+            <Measurement
+              id="manual-elevationGain" label="Elevation gain"
+              value={entry.elevationGain} onChange={value => change("elevationGain", value)}
+              unit={units.elevUnitGain} options={ELEVATION}
+              onUnit={elevUnitGain => setUnits({ ...units, elevUnitGain })}
+              error={attempted ? errors.elevationGain : undefined}
+            />
+            <Measurement
+              id="manual-elevationLoss" label="Elevation loss"
+              value={entry.elevationLoss} onChange={value => change("elevationLoss", value)}
+              unit={units.elevUnitLoss} options={ELEVATION}
+              onUnit={elevUnitLoss => setUnits({ ...units, elevUnitLoss })}
+              error={attempted ? errors.elevationLoss : undefined}
+            />
+          </div>
+        </section>
 
-          {!isFormValid && (
-            <span className="text-xs text-ink-muted italic">
-              Please enter a title, distance, and duration to save.
-            </span>
-          )}
-        </div>
-      </form>
-    </div>
+        <DescriptionField id="manual-description" />
+      </fieldset>
+      <SubmitAction status={status} error={error} />
+    </form>
   )
 }

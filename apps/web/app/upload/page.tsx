@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useState } from "react"
+import { Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import UploadNav, { type UploadMode } from "@/components/shell/UploadNav"
 import GpxFileForm from "@/components/upload/GpxFileForm"
@@ -24,34 +24,27 @@ export default function UploadPage() {
 
 function UploadScreen() {
   const params = useSearchParams()
-  const paramMode: UploadMode = params.get("mode") === "file" ? "file" : "manual"
+  const mode: UploadMode = params.get("mode") === "file" ? "file" : "manual"
 
-  /* The tab is state, so switching is instant, with no navigation and no page
-     load. `?mode=` seeds it, which is how the header's "Upload activity" and
-     "Add manual entry" actions open the form they name. */
-  const [mode, setMode] = useState<UploadMode>(paramMode)
-  const [seededFrom, setSeededFrom] = useState<UploadMode>(paramMode)
-
-  /* Landing on a header link while this screen is already open changes the
-     param without remounting the page, so reseed the tab when it does. */
-  if (paramMode !== seededFrom) {
-    setSeededFrom(paramMode)
-    setMode(paramMode)
+  function selectMode(next: UploadMode) {
+    const url = new URL(window.location.href)
+    url.searchParams.set("mode", next)
+    window.history.replaceState(null, "", url)
   }
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 font-(family-name:--font-geist-sans) text-ink sm:px-8">
-      <header className="mb-7 flex flex-wrap items-center justify-between gap-5">
+    <main className="upload-screen mx-auto w-full max-w-3xl px-3 font-(family-name:--font-geist-sans) text-ink sm:px-5">
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-5 sm:gap-3">
         <h1 className="text-4xl font-bold tracking-[-0.055em] sm:text-5xl">Log activity</h1>
-        <UploadNav mode={mode} onSelect={setMode} />
+        <UploadNav mode={mode} onSelect={selectMode} />
       </header>
-      <section className="rounded-2xl border border-line bg-surface p-4 sm:p-8">
+      <section className="rounded-2xl border border-line bg-surface p-4 sm:p-6">
         {/* Both forms stay mounted, hidden rather than unmounted, so a draft
             survives a switch between the two. */}
-        <div hidden={mode !== "manual"}>
+        <div className="upload-status-in" hidden={mode !== "manual"}>
           <ManualForm />
         </div>
-        <div hidden={mode !== "file"}>
+        <div className="upload-status-in" hidden={mode !== "file"}>
           <GpxFileForm />
         </div>
       </section>

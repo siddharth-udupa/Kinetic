@@ -431,7 +431,7 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 
 > [!important] The file is read **in the browser** and sent as a JSON string
 > `const xmlContent = await file.text()` — it is **not** `multipart/form-data`.
-> The GPX schema caps the XML string at 10 million JavaScript code units. The route also caps the
+> The picker and GPX schema limit the file and its UTF-8 XML to 10 MB. The route also caps the
 > full JSON body at 12 MB and counts the bytes as it reads them.
 
 **Wire format:**
@@ -521,7 +521,7 @@ new XMLParser({
 }
 ```
 
-The web form converts local start and end times to ISO instants before submission and omits blank dates.
+The web form requires a start time no later than now. An optional stop time must be strictly later than the start. Both times are converted from local time to ISO instants before submission.
 
 ### `normalizeManualActivity` — conversion only
 
@@ -867,7 +867,7 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/maps` | `app/maps/page.tsx` | Server | Session-scoped map and planner |
 | `/maps/routes` | `app/maps/routes/page.tsx` | Server | Private, paginated route library |
 | `/maps/routes/new`, `/maps/routes/[id]` | `app/maps/routes/[id]/page.tsx` | Server + client editor | Owner-scoped plan and distance preference |
-| `/upload` | `app/upload/page.tsx` | Client | one screen, two tabs in state: `POST /api/activities` from either |
+| `/upload` | `app/upload/page.tsx` | Client | one screen, two modes selected by `?mode=`: `POST /api/activities` from either |
 | `/activities` | `app/activities/page.tsx` | Server | Owner-only activity log with a featured latest entry and paginated route previews. |
 | `/activities/[id]` | `app/activities/[id]/page.tsx` | **Server RSC** | ⭐ direct DB |
 | `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | Redirect to the consolidated activity detail page. |

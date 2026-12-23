@@ -260,7 +260,7 @@ export default function Navbar() {
                     onClick={(event) => activatePanel("create", event.nativeEvent)}
                     aria-expanded={openPanel === "create"}
                     aria-haspopup="true"
-                    aria-label="Add activity or route"
+                    aria-label="Log activity"
                     className={`flex size-10 cursor-pointer items-center justify-center rounded-2xl bg-accent text-on-accent transition hover:bg-accent-hover active:opacity-80 ${FOCUS}`}
                   >
                     <Plus size={22} strokeWidth={2.4} aria-hidden />
