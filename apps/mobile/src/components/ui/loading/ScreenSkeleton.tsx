@@ -64,29 +64,7 @@ function ManualSkeleton() {
   )
 }
 
-export function OnboardingSkeleton() {
-  const { colors } = useTheme()
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.page }}>
-      <Loading label="Loading onboarding" fill>
-        <View className="flex-1 justify-between p-6">
-          <Skeleton className="h-1.5 rounded-full" />
-          <View className="gap-5">
-            <Skeleton className="size-14 rounded-2xl" />
-            <Skeleton className="h-8 w-2/3 rounded" />
-            <Skeleton className="mb-3 h-4 w-4/5 rounded" />
-            <Profile />
-            <Profile />
-            <Profile />
-          </View>
-          <Skeleton className="h-14 rounded-xl" />
-        </View>
-      </Loading>
-    </SafeAreaView>
-  )
-}
-
-// A deep link can be waiting for the session before its screen can mount.
+// A signed-in deep link can wait for preferences before its screen mounts.
 export default function ScreenSkeleton() {
   const [, screen, section] = useSegments()
   const { colors } = useTheme()

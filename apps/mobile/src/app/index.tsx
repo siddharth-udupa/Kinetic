@@ -1,6 +1,6 @@
 import RecoveryScreen from "@/components/ui/RecoveryScreen"
 import { Redirect } from "expo-router"
-import { DashboardSkeleton } from "@/components/ui/loading/FeedSkeleton"
+import AppOpeningScreen from "@/components/ui/loading/AppOpeningScreen"
 import { useSession } from "@/lib/auth-client"
 import { hydratePreferences, usePreferences } from "@/lib/preferencesStore"
 
@@ -9,7 +9,7 @@ export default function Index() {
   const { status, preferences } = usePreferences()
 
   if (isPending || (session && (status === "idle" || status === "loading"))) {
-    return <DashboardSkeleton label="Opening app" />
+    return <AppOpeningScreen />
   }
 
   if (!session) return <Redirect href="/(auth)/auth" />

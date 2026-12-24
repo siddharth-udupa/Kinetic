@@ -52,12 +52,12 @@ export function FeedSkeleton() {
   )
 }
 
-export function DashboardSkeleton({ label = "Loading your feed" }: { label?: string }) {
+export function DashboardSkeleton() {
   const insets = useSafeAreaInsets()
   return (
     <View className="flex-1 bg-page">
       <TopBar trailing={<Skeleton className="size-10 rounded-xl" />} />
-      <Loading label={label} fill>
+      <Loading label="Loading your feed" fill>
         <View className="flex-1 overflow-hidden">
           <View className={streakContainer}><StreakSkeleton /></View>
           <FeedSkeleton />

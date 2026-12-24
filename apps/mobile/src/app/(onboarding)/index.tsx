@@ -8,12 +8,12 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native"
-import { useRouter } from "expo-router"
+import { Redirect, useRouter } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useSession } from "@/lib/auth-client"
 import { useOnboarding, DEFAULT_PREFS, type OnboardingPrefs } from "@/hooks/useOnboarding"
 import { useThemeScheme } from "@/components/ThemeProvider"
-import { OnboardingSkeleton } from "@/components/ui/loading/ScreenSkeleton"
+import AppOpeningScreen from "@/components/ui/loading/AppOpeningScreen"
 import ProgressHeader from "@/components/ui/onboarding/ProgressHeader"
 import WelcomeSlide from "@/components/ui/onboarding/WelcomeSlide"
 import UsernameSlide from "@/components/ui/onboarding/UsernameSlide"
@@ -140,10 +140,11 @@ export default function OnboardingScreen() {
     router.replace("/(app)/dashboard")
   }
 
-  if (isPending) return <OnboardingSkeleton />
+  if (isPending) return <AppOpeningScreen />
+  if (!session) return <Redirect href="/(auth)/auth" />
 
   const canSkip = !SKIP_DISABLED_ON.includes(currentSlide)
-  const userName = (session?.user.name ?? "").trim()
+  const userName = (session.user.name ?? "").trim()
 
   return (
     <KeyboardAvoidingView

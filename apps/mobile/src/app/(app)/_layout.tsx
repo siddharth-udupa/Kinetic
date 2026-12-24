@@ -1,5 +1,6 @@
 import { RouteSession } from "@/components/map/RouteSession"
 import { Redirect, Stack } from "expo-router"
+import AppOpeningScreen from "@/components/ui/loading/AppOpeningScreen"
 import ScreenSkeleton from "@/components/ui/loading/ScreenSkeleton"
 import { usePreferences } from "@/lib/preferencesStore"
 import { useSession } from "@/lib/auth-client"
@@ -12,7 +13,8 @@ export default function AppLayout() {
 
   // Gated here rather than per screen, so a protected screen never mounts
   // unauthenticated and never fires a doomed request.
-  if (isPending || (session && (status === "idle" || status === "loading"))) {
+  if (isPending) return <AppOpeningScreen />
+  if (session && (status === "idle" || status === "loading")) {
     return <ScreenSkeleton />
   }
 
