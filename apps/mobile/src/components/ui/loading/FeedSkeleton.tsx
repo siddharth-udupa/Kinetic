@@ -1,6 +1,5 @@
 import { View } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { TopBar } from "../shell/Navigation"
+import { TabBarFrame, TABS, TopBar } from "../shell/Navigation"
 import { Loading, Metrics, Skeleton } from "./Skeleton"
 
 export const streakContainer = "w-full max-w-[680px] self-center border-b border-line bg-surface px-3 py-2 mb-2"
@@ -53,24 +52,28 @@ export function FeedSkeleton() {
 }
 
 export function DashboardSkeleton() {
-  const insets = useSafeAreaInsets()
   return (
     <View className="flex-1 bg-page">
-      <TopBar trailing={<Skeleton className="size-10 rounded-xl" />} />
+      <TopBar>
+        {["add", "messages", "search", "notifications"].map(action => (
+          <View key={action} className="size-11 items-center justify-center">
+            <Skeleton className="size-6 rounded-full" />
+          </View>
+        ))}
+      </TopBar>
       <Loading label="Loading your feed" fill>
         <View className="flex-1 overflow-hidden">
           <View className={streakContainer}><StreakSkeleton /></View>
           <FeedSkeleton />
         </View>
-        <View className="flex-row justify-around border-t border-line bg-surface pt-4"
-          style={{ paddingBottom: Math.max(insets.bottom, 10) + 8 }}>
-          {["home", "maps", "record", "groups", "you"].map(tab => (
-            <View key={tab} className="items-center gap-2">
-              <Skeleton className={tab === "record" ? "-mt-5 size-12 rounded-full" : "size-7 rounded-lg"} />
+        <TabBarFrame>
+          {TABS.map(tab => (
+            <View key={tab.key} className="flex-1 items-center justify-center gap-2">
+              <Skeleton className="size-7 rounded-full" />
               <Skeleton className="h-2.5 w-8 rounded" />
             </View>
           ))}
-        </View>
+        </TabBarFrame>
       </Loading>
     </View>
   )

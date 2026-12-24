@@ -1,4 +1,5 @@
 import { Pressable, Text, View } from "react-native"
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated"
 import { Ionicons } from "@expo/vector-icons"
 import type { ComponentProps, ReactNode } from "react"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -29,193 +30,157 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
   )
 }
 
-/** A round icon button in the header's action cluster. */
-export function HeaderIconButton({
-  icon,
-  label,
-  onPress,
-  badge = false,
-}: {
+function usePressFeedback() {
+  const scale = useSharedValue(1)
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
+  return {
+    style,
+    handlers: {
+      onPressIn: () => { scale.value = withTiming(0.89, { duration: 80 }) },
+      onPressOut: () => { scale.value = withTiming(1, { duration: 170 }) },
+    },
+  }
+}
+
+export function HeaderIconButton({ icon, label, onPress }: {
   icon: IconName
   label: string
-  onPress?: () => void
-  badge?: boolean
+  onPress: () => void
 }) {
   const { colors } = useTheme()
+  const press = usePressFeedback()
 
   return (
     <Pressable
+      {...press.handlers}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={8}
-      className="size-10 items-center justify-center rounded-xl active:opacity-70"
-      style={{ backgroundColor: colors.surfaceMuted }}
+      className="size-11 items-center justify-center"
     >
-      <Ionicons name={icon} size={19} color={colors.inkSecondary} />
-
-      {badge ? (
-        <View
-          className="absolute top-2 right-2.5 rounded-full"
-          style={{
-            width: 8,
-            height: 8,
-            backgroundColor: colors.accent,
-            borderWidth: 2,
-            borderColor: colors.surfaceMuted,
-          }}
-        />
-      ) : null}
+      <Animated.View style={press.style}>
+        <Ionicons name={icon} size={icon === "add-outline" ? 29 : 24} color={colors.ink} />
+      </Animated.View>
     </Pressable>
   )
 }
 
-type TopBarProps = {
-  onPressNotifications?: () => void
-  trailing?: ReactNode
-}
-
-/** Sign-out lives on the "You" tab, next to the account it acts on. */
-export function TopBar({ onPressNotifications, trailing }: TopBarProps) {
+export function TopBar({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets()
   const { colors } = useTheme()
 
   return (
     <View
-      className="border-b px-4 pb-3"
-      style={{
-        // Padding, not a spacer: the bottom border must land below the status bar.
-        paddingTop: Math.max(insets.top, 12),
-        backgroundColor: colors.surface,
-        borderColor: colors.line,
-      }}
+      className="border-b border-line bg-surface"
+      style={{ paddingTop: insets.top, paddingLeft: insets.left + 14, paddingRight: insets.right + 6 }}
     >
-      <View className="h-11 flex-row items-center justify-between">
-        <BrandMark />
-
-        <View className="flex-row items-center gap-2">
-          {trailing}
-          {onPressNotifications && (
-            <HeaderIconButton icon="notifications-outline" label="Notifications" onPress={onPressNotifications} />
-          )}
+      <View className="min-h-[68px] flex-row items-center justify-between">
+        <View className="flex-1 flex-row items-center gap-1">
+          <Ionicons name="flash" size={26} color={colors.accent} />
+          <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}
+            className="shrink text-2xl font-black tracking-tight text-ink">
+            {APP_NAME}
+          </Text>
         </View>
+        <View className="flex-row items-center">{children}</View>
       </View>
     </View>
   )
 }
 
-export type TabKey = "home" | "maps" | "record" | "groups" | "you"
+export type TabKey = "home" | "maps" | "groups" | "you"
 
 type TabItem = {
-  key: TabKey
+  key: TabKey | "record"
   label: string
   icon: IconName
   iconActive: IconName
 }
 
-/** Record is drawn by `TabBar` itself: it leaves the tab set rather than being another tab. */
 export const TABS: TabItem[] = [
   { key: "home", label: "Home", icon: "home-outline", iconActive: "home" },
   { key: "maps", label: "Maps", icon: "map-outline", iconActive: "map" },
-  { key: "record", label: "Record", icon: "reload-circle-outline", iconActive: "reload-circle" },
+  { key: "record", label: "Record", icon: "radio-button-on", iconActive: "radio-button-on" },
   { key: "groups", label: "Groups", icon: "people-outline", iconActive: "people" },
   { key: "you", label: "You", icon: "person-outline", iconActive: "person" },
 ]
 
-type TabBarProps = {
-  activeTab: TabKey
-  onSelect: (tab: TabKey) => void
-  onRecord: () => void
-}
-
-/** Selection carries three signals: accent glyph, accent word, tinted plate, because a 10px
- *  grey label alone is easy to miss with a thumb. */
-export function TabBar({ activeTab, onSelect, onRecord }: TabBarProps) {
+export function TabBarFrame({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets()
-  const { colors } = useTheme()
-
   return (
-    <View
-      className="flex-row border-t px-2 pt-2"
-      style={{
-        paddingBottom: Math.max(insets.bottom, 10),
-        backgroundColor: colors.surface,
-        borderColor: colors.line,
-      }}
-    >
-      {TABS.map((tab) => {
-        const isRecord = tab.key === "record"
-
-        if (isRecord) {
-          return (
-            <RecordButton key={tab.key} label={tab.label} onPress={onRecord} />
-          )
-        }
-
-        const isActive = activeTab === tab.key
-
-        return (
-          <Pressable
-            key={tab.key}
-            onPress={() => onSelect(tab.key)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: isActive }}
-            accessibilityLabel={tab.label}
-            className="flex-1 items-center justify-center py-1"
-          >
-            <View
-              className="h-8 w-14 items-center justify-center"
-              style={{
-                // Half the 32px plate height, so the active background is a pill
-                // instead of a rounded rectangle.
-                borderRadius: 16,
-                backgroundColor: isActive ? colors.accentSoft : "transparent",
-              }}
-            >
-              <Ionicons
-                name={isActive ? tab.iconActive : tab.icon}
-                size={22}
-                color={isActive ? colors.accent : colors.inkMuted}
-              />
-            </View>
-
-            <Text
-              className="mt-1 text-xs font-semibold"
-              style={{ color: isActive ? colors.accentText : colors.inkMuted }}
-            >
-              {tab.label}
-            </Text>
-          </Pressable>
-        )
-      })}
+    <View className="border-t border-line bg-surface" style={{
+      paddingLeft: insets.left + 6,
+      paddingRight: insets.right + 6,
+      paddingBottom: insets.bottom + 6,
+    }}>
+      <View className="min-h-[76px] flex-row">{children}</View>
     </View>
   )
 }
 
-/** Half-lifted and ringed in the page colour, so the bar appears to pass behind it. */
-function RecordButton({ label, onPress }: { label: string; onPress: () => void }) {
-  const { colors } = useTheme()
+export function TabBar({ activeTab, onSelect, onRecord }: {
+  activeTab: TabKey
+  onSelect: (tab: TabKey) => void
+  onRecord: () => void
+}) {
+  const reducedMotion = useReducedMotion()
+  const index = TABS.findIndex(tab => tab.key === activeTab)
+
+  return (
+    <TabBarFrame>
+      <Animated.View pointerEvents="none" style={{
+        position: "absolute",
+        top: 7,
+        bottom: 7,
+        left: `${index * 100 / TABS.length}%`,
+        width: `${100 / TABS.length}%`,
+        alignItems: "center",
+        transitionProperty: "left",
+        transitionDuration: reducedMotion ? 0 : 230,
+        transitionTimingFunction: "ease-out",
+      }}>
+        <View className="w-full max-w-24 flex-1 px-1">
+          <View className="flex-1 rounded-2xl bg-accent-soft" />
+        </View>
+      </Animated.View>
+      {TABS.map(tab => {
+        const key = tab.key
+        return (
+          <TabButton key={key} tab={tab} selected={activeTab === key}
+            onPress={key === "record" ? onRecord : () => onSelect(key)} />
+        )
+      })}
+    </TabBarFrame>
+  )
+}
+
+function TabButton({ tab, selected, onPress }: {
+  tab: TabItem
+  selected: boolean
+  onPress: () => void
+}) {
+  const { colors, isDark } = useTheme()
+  const press = usePressFeedback()
+  const record = tab.key === "record"
 
   return (
     <Pressable
+      {...press.handlers}
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel="Record an activity"
-      className="flex-1 items-center justify-center"
+      accessibilityRole={record ? "button" : "tab"}
+      accessibilityState={record ? undefined : { selected }}
+      accessibilityLabel={record ? "Record an activity" : tab.label}
+      className="flex-1 items-center justify-center gap-1 py-3"
     >
-      <View
-        className="-mt-6 size-14 items-center justify-center rounded-full"
-        style={{
-          backgroundColor: colors.accent,
-          borderWidth: 4,
-          borderColor: colors.surface,
-        }}
-      >
-        <Ionicons name="reload-circle" size={26} color={colors.onAccent} />
-      </View>
-
-      <Text className="mt-1 text-xs font-semibold" style={{ color: colors.inkMuted }}>
-        {label}
+      <Animated.View style={[{ height: 32, justifyContent: "center" }, press.style]}>
+        <Ionicons name={selected ? tab.iconActive : tab.icon} size={record ? 30 : 23}
+          color={record ? colors.accent : colors.ink}
+          style={{ opacity: record && isDark ? 0.82 : 1 }} />
+      </Animated.View>
+      <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.25}
+        className="text-[13px] leading-[17px] font-semibold"
+        style={{ color: selected ? colors.ink : colors.inkSecondary }}>
+        {tab.label}
       </Text>
     </Pressable>
   )

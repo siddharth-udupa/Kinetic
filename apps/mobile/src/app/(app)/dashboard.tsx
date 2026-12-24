@@ -1,5 +1,6 @@
 import { useState, Suspense, lazy } from "react"
 import { View, Text, ScrollView, Pressable } from "react-native"
+import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated"
 import { Image } from "expo-image"
 import { useSession, signOut } from "@/lib/auth-client"
 import { Redirect, useRouter } from "expo-router"
@@ -18,6 +19,7 @@ export default function DashboardScreen() {
   const { data: session } = useSession()
   const router = useRouter()
   const { colors } = useTheme()
+  const reducedMotion = useReducedMotion()
   const [activeTab, setActiveTab] = useState<TabKey>("home")
 
   const { revision, activities, isLoading, refreshing, error, refetch, hasMore, loadingMore, loadMore } = useActivities(session?.user.id)
@@ -31,40 +33,44 @@ export default function DashboardScreen() {
       {/* Follows the resolved theme: a pinned `dark-content` puts dark glyphs on a dark bar. */}
       <ThemeStatusBar />
 
-      <TopBar trailing={
+      <TopBar>
         <HeaderIconButton icon="add-outline" label="Log activity manually" onPress={() => router.push("/(app)/upload/manual")} />
-      } />
+        <HeaderIconButton icon="chatbubble-ellipses-outline" label="Messages" onPress={() => router.push("/(app)/messages")} />
+        <HeaderIconButton icon="search-outline" label="Search activities" onPress={() => router.push("/(app)/search")} />
+        <HeaderIconButton icon="notifications-outline" label="Notifications" onPress={() => router.push("/(app)/notifications")} />
+      </TopBar>
 
-      {/* DYNAMIC TAB CONTENT */}
-      {activeTab === "home" && (
-        <ActivityFeed
-          user={session.user}
-          revision={revision}
-          activities={activities}
-          isLoading={isLoading}
-          refreshing={refreshing}
-          onRefresh={refetch}
-          hasMore={hasMore}
-          loadingMore={loadingMore}
-          onLoadMore={loadMore}
-          error={error}
-          contentContainerStyle={{ paddingBottom: 32 }}
-        />
-      )}
+      <Animated.View key={activeTab} style={{ flex: 1 }} entering={reducedMotion ? undefined : FadeIn.duration(200)}>
+        {activeTab === "home" && (
+          <ActivityFeed
+            user={session.user}
+            revision={revision}
+            activities={activities}
+            isLoading={isLoading}
+            refreshing={refreshing}
+            onRefresh={refetch}
+            hasMore={hasMore}
+            loadingMore={loadingMore}
+            onLoadMore={loadMore}
+            error={error}
+            contentContainerStyle={{ paddingBottom: 32 }}
+          />
+        )}
 
-      {activeTab === "maps" && (
-        <Suspense fallback={<MapSkeleton />}>
-          <LazyMapScreen />
-        </Suspense>
-      )}
+        {activeTab === "maps" && (
+          <Suspense fallback={<MapSkeleton />}>
+            <LazyMapScreen />
+          </Suspense>
+        )}
 
-      {activeTab === "you" ? (
-        <AccountTab user={session.user} />
-      ) : null}
+        {activeTab === "you" ? (
+          <AccountTab user={session.user} />
+        ) : null}
 
-      {activeTab !== "home" && activeTab !== "maps" && activeTab !== "you" ? (
-        <PlaceholderTab tab={activeTab} />
-      ) : null}
+        {activeTab !== "home" && activeTab !== "maps" && activeTab !== "you" ? (
+          <PlaceholderTab tab={activeTab} />
+        ) : null}
+      </Animated.View>
 
       {/* BOTTOM TAB BAR — in flow rather than absolutely positioned, so the
           content above it is never hidden underneath it. */}
