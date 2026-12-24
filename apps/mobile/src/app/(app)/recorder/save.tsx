@@ -20,6 +20,7 @@ import {
 } from "@repo/units"
 import MapView from "@/components/map/Map"
 import ActionModal from "@/components/ui/ActionModal"
+import { ReviewSkeleton } from "@/components/ui/loading/RecordingSkeletons"
 import RecoveryScreen from "@/components/ui/RecoveryScreen"
 import { invalidateActivitiesCache } from "@/hooks/useActivities"
 import { publishRecordedActivity } from "@/lib/activityStorage"
@@ -160,9 +161,9 @@ export default function SaveActivityScreen() {
 
   if (loadingSession) {
     return (
-      <View className="flex-1 bg-surface justify-center items-center">
-        <ActivityIndicator size="large" color={colors.accent} />
-        <Text className="text-ink-secondary text-xs font-semibold mt-3">Loading recorded data...</Text>
+      <View className="flex-1 bg-page">
+        <PageHeader title="Review activity" onBack={handleBack} />
+        <ReviewSkeleton />
       </View>
     )
   }

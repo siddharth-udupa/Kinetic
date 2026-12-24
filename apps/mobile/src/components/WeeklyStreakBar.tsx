@@ -2,7 +2,9 @@ import { Ionicons } from "@expo/vector-icons"
 import type { WeeklyStreak } from "@repo/types"
 import { useRouter } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native"
+import { Loading } from "./ui/loading/Skeleton"
+import { StreakSkeleton, streakContainer } from "./ui/loading/FeedSkeleton"
+import { AppState, Pressable, Text, View } from "react-native"
 import { useTheme } from "@/hooks/useTheme"
 import { authClient } from "@/lib/auth-client"
 import { readStreak } from "@/lib/streakCache"
@@ -55,15 +57,14 @@ export default function WeeklyStreakBar({ userId }: { userId: string }) {
     return () => clearTimeout(timer)
   }, [streak, load])
 
-  const container = "w-full max-w-[680px] self-center border-b border-line bg-surface px-3 py-2 mb-2"
   if (!streak) {
     return (
-      <View className={container}>
+      <View className={streakContainer}>
         {streak === null ? (
           <Pressable accessibilityRole="button" onPress={load} className="py-3">
             <Text className="text-center text-sm text-accent-text">Couldn't load weekly streak. Tap to retry.</Text>
           </Pressable>
-        ) : <ActivityIndicator className="h-12" color={colors.accent} />}
+        ) : <Loading label="Loading weekly streak"><StreakSkeleton /></Loading>}
       </View>
     )
   }
@@ -72,7 +73,7 @@ export default function WeeklyStreakBar({ userId }: { userId: string }) {
   const today = (now.getDay() + 6) % 7
   const unit = streak.weeks === 1 ? "week" : "weeks"
   return (
-    <View className={container}>
+    <View className={streakContainer}>
       <View className="flex-row items-center">
         <View accessible accessibilityLabel={`Weekly streak, ${streak.weeks} ${unit}`} className="items-center border-r border-line pr-3 mr-1">
           <View className="flex-row items-center gap-1">

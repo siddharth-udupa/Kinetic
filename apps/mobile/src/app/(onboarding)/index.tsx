@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useSession } from "@/lib/auth-client"
 import { useOnboarding, DEFAULT_PREFS, type OnboardingPrefs } from "@/hooks/useOnboarding"
 import { useThemeScheme } from "@/components/ThemeProvider"
+import { OnboardingSkeleton } from "@/components/ui/loading/ScreenSkeleton"
 import ProgressHeader from "@/components/ui/onboarding/ProgressHeader"
 import WelcomeSlide from "@/components/ui/onboarding/WelcomeSlide"
 import UsernameSlide from "@/components/ui/onboarding/UsernameSlide"
@@ -43,7 +44,7 @@ export default function OnboardingScreen() {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
-  const { data: session } = useSession()
+  const { data: session, isPending } = useSession()
   const { isLoading, updateUsername, completeOnboarding, skipOnboarding } = useOnboarding()
 
   const scrollRef = useRef<ScrollView>(null)
@@ -138,6 +139,8 @@ export default function OnboardingScreen() {
     applyColorScheme("system")
     router.replace("/(app)/dashboard")
   }
+
+  if (isPending) return <OnboardingSkeleton />
 
   const canSkip = !SKIP_DISABLED_ON.includes(currentSlide)
   const userName = (session?.user.name ?? "").trim()

@@ -1030,7 +1030,7 @@ There is **no** `recorder/_layout.tsx` — recorder screens inherit the `(app)` 
 
 ```mermaid
 flowchart TD
-  A["/ (src/app/index.tsx)"] --> B{"useSession pending?"} -- yes --> SPIN["spinner"]
+  A["/ (src/app/index.tsx)"] --> B{"useSession pending?"} -- yes --> LOAD["Dashboard skeleton"]
   B -- no --> C{"session?"}
   C -- no --> AUTH["/(auth)"]
   C -- yes --> D{"GET /api/preferences .onBoarded?"}
@@ -1042,6 +1042,11 @@ flowchart TD
 Email and Google sign-ins both return to this gate. The theme provider applies the
 hydrated preference before the protected stack is displayed. The onboarding screen can
 preview a theme until the athlete leaves or commits it.
+
+Mobile skeletons live in `src/components/ui/loading/`. Protected deep links use
+the destination layout while the session and preferences load. The feed, weekly
+streak, routes, activity details, map, analysis and recording views replace their
+own placeholders as each becomes ready. The shared pulse respects reduced motion.
 
 ### Mobile error recovery
 

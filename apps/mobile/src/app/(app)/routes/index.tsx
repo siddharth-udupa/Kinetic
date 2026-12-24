@@ -4,6 +4,7 @@ import { useIsFocused, useRouter } from "expo-router"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { ActivityIndicator, FlatList, Pressable, Text, View, type ViewToken } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
+import { RoutesSkeleton } from "@/components/ui/loading/MapSkeletons"
 import ActionModal from "@/components/ui/ActionModal"
 import MapView from "@/components/map/Map"
 import { useRouteSession } from "@/components/map/RouteSession"
@@ -143,12 +144,12 @@ export default function Routes() {
       onEndReachedThreshold={0.6} onEndReached={() => {
         if (next && focused && !failure && !loading) load(next)
       }}
-      ListEmptyComponent={!loading && !failure && !next ? <View className="mt-24 items-center gap-3">
+      ListEmptyComponent={loading === "refresh" ? <RoutesSkeleton /> : !loading && !failure && !next ? <View className="mt-24 items-center gap-3">
         <Ionicons name="trail-sign-outline" size={42} color={colors.inkMuted} />
         <Text className="text-lg font-bold text-ink">Plan your first route</Text>
         <Text className="text-center text-ink-secondary">Tap Create, then choose a start and finish on the map.</Text>
       </View> : null}
-      ListFooterComponent={refreshing ? null : loading ? <ActivityIndicator color={colors.accent} className="my-6" /> :
+      ListFooterComponent={loading === "refresh" ? null : loading === "next" ? <ActivityIndicator color={colors.accent} className="my-6" /> :
         failure || next ? <View className="items-center">
           {failure && <Text className="text-danger-text">{failure.message}</Text>}
           <Pressable accessibilityRole="button" className="p-4" onPress={() => load(failure ? failure.cursor : next)}>

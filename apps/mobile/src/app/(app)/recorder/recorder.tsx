@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView from "@/components/map/Map";
 import { MapStyleModal } from "@/components/map/TileProviderPicker"
+import { RecorderControlsSkeleton } from "@/components/ui/loading/RecordingSkeletons"
 import ActionModal from "@/components/ui/ActionModal"
 import ActivityTypeModal from "@/components/ui/recorder/ActivityTypeModal";
 import BottomControlPanel from "@/components/ui/recorder/BottomControlPanel";
@@ -180,33 +181,37 @@ export default function RecorderScreen() {
 					</View>
 				)}
 
-				<LiveMetricsCard
-					timeValue={formattedTime}
-					secondaryValue={secondaryValue}
-					secondaryLabel={secondaryLabel}
-					distanceValue={formattedDistance}
-					distanceUnit={distanceUnitLabel}
-					status={status}
-					locationStatus={locationStatus}
-					isBackgroundActive={isBackgroundActive}
-					onExpand={(rect) => {
-						setMetricsOrigin(rect);
-						setIsMetricsExpanded(true);
-					}}
-					onRequestPermissions={requestLocationPermissions}
-				/>
+				{!isReady && !errorMsg ? <RecorderControlsSkeleton /> : (
+					<>
+						<LiveMetricsCard
+							timeValue={formattedTime}
+							secondaryValue={secondaryValue}
+							secondaryLabel={secondaryLabel}
+							distanceValue={formattedDistance}
+							distanceUnit={distanceUnitLabel}
+							status={status}
+							locationStatus={locationStatus}
+							isBackgroundActive={isBackgroundActive}
+							onExpand={(rect) => {
+								setMetricsOrigin(rect);
+								setIsMetricsExpanded(true);
+							}}
+							onRequestPermissions={requestLocationPermissions}
+						/>
 
-				<BottomControlPanel
-					status={status}
-					activityType={recordingType}
-					canStart={isReady}
-					bottomInset={insets.bottom}
-					onOpenActivityModal={() => setIsActivityTypeModalOpen(true)}
-					onStartRecording={startRecording}
-					onPauseRecording={pauseRecording}
-					onResumeRecording={resumeRecording}
-					onFinishRecording={handleFinish}
-				/>
+						<BottomControlPanel
+							status={status}
+							activityType={recordingType}
+							canStart={isReady}
+							bottomInset={insets.bottom}
+							onOpenActivityModal={() => setIsActivityTypeModalOpen(true)}
+							onStartRecording={startRecording}
+							onPauseRecording={pauseRecording}
+							onResumeRecording={resumeRecording}
+							onFinishRecording={handleFinish}
+						/>
+					</>
+				)}
 			</View>
 
 			<FullScreenMetrics

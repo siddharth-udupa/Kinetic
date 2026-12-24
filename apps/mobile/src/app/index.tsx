@@ -1,23 +1,15 @@
-import { BrandMark } from "@/components/ui/shell/Navigation"
 import RecoveryScreen from "@/components/ui/RecoveryScreen"
 import { Redirect } from "expo-router"
-import { ActivityIndicator, View } from "react-native"
+import { DashboardSkeleton } from "@/components/ui/loading/FeedSkeleton"
 import { useSession } from "@/lib/auth-client"
 import { hydratePreferences, usePreferences } from "@/lib/preferencesStore"
-import { useTheme } from "@/hooks/useTheme"
 
 export default function Index() {
   const { data: session, isPending } = useSession()
   const { status, preferences } = usePreferences()
-  const { colors } = useTheme()
 
   if (isPending || (session && (status === "idle" || status === "loading"))) {
-    return (
-      <View className="flex-1 items-center justify-center bg-page">
-        <BrandMark />
-        <ActivityIndicator className="mt-6" size="small" color={colors.accent} />
-      </View>
-    )
+    return <DashboardSkeleton label="Opening app" />
   }
 
   if (!session) return <Redirect href="/(auth)/auth" />

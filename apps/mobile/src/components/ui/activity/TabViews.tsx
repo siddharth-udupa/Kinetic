@@ -1,5 +1,6 @@
 import React from "react"
-import { View, Text, ActivityIndicator } from "react-native"
+import { View, Text } from "react-native"
+import { AnalysisSkeleton } from "../loading/MapSkeletons"
 import { Ionicons } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import type { TabType } from "./TabNavigation"
@@ -74,14 +75,7 @@ export default function ActivityTabViews({
     const stream = streams && streams.length > 0 ? streams[0] : undefined
     return (
       <ChartErrorBoundary>
-        <React.Suspense
-          fallback={
-            <View className="bg-activity-panel border border-activity-line rounded-2xl p-8 items-center justify-center my-2">
-              <ActivityIndicator size="small" color={colors.accent} />
-              <Text className="text-activity-ink-muted text-xs mt-2">Loading analysis chart...</Text>
-            </View>
-          }
-        >
+        <React.Suspense fallback={<AnalysisSkeleton />}>
           <ActivityAnalysisTab
             distanceData={stream?.distanceData}
             altitudeData={stream?.altitudeData}

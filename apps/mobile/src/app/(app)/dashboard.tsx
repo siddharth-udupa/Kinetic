@@ -1,9 +1,10 @@
 import { useState, Suspense, lazy } from "react"
-import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native"
+import { View, Text, ScrollView, Pressable } from "react-native"
 import { Image } from "expo-image"
 import { useSession, signOut } from "@/lib/auth-client"
 import { Redirect, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
+import { MapSkeleton } from "@/components/ui/loading/MapSkeletons"
 import ActivityFeed from "@/components/ActivityFeed"
 import { useActivities } from "@/hooks/useActivities"
 import { useTheme } from "@/hooks/useTheme"
@@ -52,13 +53,7 @@ export default function DashboardScreen() {
       )}
 
       {activeTab === "maps" && (
-        <Suspense
-          fallback={
-            <View className="flex-1 justify-center items-center">
-              <ActivityIndicator size="large" color={colors.accent} />
-            </View>
-          }
-        >
+        <Suspense fallback={<MapSkeleton />}>
           <LazyMapScreen />
         </Suspense>
       )}

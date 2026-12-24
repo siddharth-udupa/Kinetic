@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from "react"
 import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type ViewToken, type FlatListProps } from "react-native"
+import { FeedSkeleton } from "./ui/loading/FeedSkeleton"
+import { Loading } from "./ui/loading/Skeleton"
 import WeeklyStreakBar from "./WeeklyStreakBar"
 import ActivtyCard from "./ActivtyCard"
 import { Ionicons } from "@expo/vector-icons"
@@ -65,7 +67,9 @@ export default function ActivityFeed({
         />
       )}
       ListEmptyComponent={
-        isLoading ? <ActivityIndicator className="py-8" color={colors.accent} /> : error ? (
+        isLoading || refreshing ? (
+          <Loading label="Loading your feed"><FeedSkeleton /></Loading>
+        ) : error ? (
           <View className="p-8 items-center justify-center">
             <Text className="text-danger-text text-sm text-center font-medium">
               {error}
@@ -108,7 +112,7 @@ export default function ActivityFeed({
       }
       showsVerticalScrollIndicator={false}
       contentContainerStyle={contentContainerStyle}
-      refreshing={refreshing}
+      refreshing={refreshing && activities.length > 0}
       onRefresh={onRefresh}
     />
   )
