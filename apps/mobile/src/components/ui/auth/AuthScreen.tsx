@@ -1,35 +1,25 @@
 import TrackBend from "@/components/ui/shell/TrackBend"
 import { BrandMark } from "@/components/ui/shell/Navigation"
-import { useState } from "react"
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Text,
-  View,
-} from "react-native"
-import { Ionicons } from "@expo/vector-icons"
+import { useRef, useState } from "react"
+import { Keyboard, Platform, Text, type TextInput, useWindowDimensions, View } from "react-native"
+import { KeyboardAwareScrollView, KeyboardProvider } from "react-native-keyboard-controller"
 import { useRouter } from "expo-router"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-import Animated, { FadeInDown } from "react-native-reanimated"
+import { SafeAreaView } from "react-native-safe-area-context"
+import Animated, { useAnimatedStyle, withDelay, withTiming } from "react-native-reanimated"
 import { signIn, signUp } from "@/lib/auth-client"
 import { hydratePreferences } from "@/lib/preferencesStore"
-import {
-  Banner,
-  PrimaryButton,
-  Segmented,
-} from "@/components/ui/onboarding/primitives"
+import { Banner, PrimaryButton } from "@/components/ui/onboarding/primitives"
 import { useTheme } from "@/hooks/useTheme"
 import {
   AuthField,
-  FieldAction,
+  AuthTabs,
+  type Mode,
   OrDivider,
+  PasswordToggle,
+  Reveal,
   SocialButton,
   TrustNote,
 } from "@/components/ui/auth/primitives"
-
-type Mode = "signin" | "signup"
 
 const MIN_PASSWORD_LENGTH = 8
 
@@ -37,26 +27,53 @@ const MIN_PASSWORD_LENGTH = 8
 const COPY: Record<Mode, { title: string; subtitle: string; google: string; divider: string; cta: string; trust: string }> = {
   signin: {
     title: "Welcome back",
-    subtitle: "Sign in to see your routes and training history.",
+    subtitle: "Sign in to see your training history and plan your next loop.",
     google: "Continue with Google",
     divider: "or continue with email",
     cta: "Sign in",
-    trust: "Your session stays on this device until you sign out.",
+    trust: "You’ll stay signed in on this device.",
   },
   signup: {
     title: "Create your account",
-    subtitle: "Record your first activity and track your progress.",
+    subtitle: "Choose your units and set up your profile after signing up.",
     google: "Sign up with Google",
     divider: "or sign up with email",
     cta: "Create account",
-    trust: "We only use your email to sign you in. Nothing else.",
+    trust: "We only use your email to sign you in.",
   },
+}
+
+// Stack the two headings so wrapping never moves the tabs during a crossfade.
+function Heading({ mode, active }: { mode: Mode; active: boolean }) {
+  const { width } = useWindowDimensions()
+  const transition = useAnimatedStyle(() => ({
+    opacity: active ? withDelay(80, withTiming(1, { duration: 160 })) : withTiming(0, { duration: 120 }),
+  }))
+
+  return (
+    <Animated.View
+      aria-hidden={!active}
+      importantForAccessibility={active ? "auto" : "no-hide-descendants"}
+      style={[{ width: "100%", marginLeft: mode === "signup" ? "-100%" : 0 }, transition]}
+    >
+      <Text
+        accessibilityRole="header"
+        className="font-bold text-ink"
+        style={{ fontSize: width < 360 ? 29 : 34, lineHeight: 40, letterSpacing: -1.4 }}
+      >
+        {COPY[mode].title}
+      </Text>
+      <Text className="mt-2 text-[15px] leading-[22px] text-ink-secondary">{COPY[mode].subtitle}</Text>
+    </Animated.View>
+  )
 }
 
 export default function AuthScreen() {
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   const { colors } = useTheme()
+  const { width } = useWindowDimensions()
+  const emailInput = useRef<TextInput>(null)
+  const passwordInput = useRef<TextInput>(null)
 
   const [mode, setMode] = useState<Mode>("signin")
   const [name, setName] = useState("")
@@ -64,7 +81,6 @@ export default function AuthScreen() {
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** Which request is in flight, so the two actions disable independently. */
   const [pending, setPending] = useState<"form" | "google" | null>(null)
 
   const copy = COPY[mode]
@@ -76,11 +92,12 @@ export default function AuthScreen() {
     (!isSignup || name.trim().length > 0)
 
   function changeMode(next: Mode) {
-    if (next === mode) return
+    if (pending || next === mode) return
+    Keyboard.dismiss()
+    setShowPassword(false)
     setMode(next)
     // An error belongs to the attempt that produced it.
     setError(null)
-    setPending(null)
   }
 
   async function handleSubmit() {
@@ -119,194 +136,148 @@ export default function AuthScreen() {
   async function handleGoogle() {
     if (pending) return
 
+    Keyboard.dismiss()
     setError(null)
     setPending("google")
 
     try {
       const { error: oauthError } = await signIn.social({ provider: "google", callbackURL: "/" })
-      // No error means the browser is handling the redirect, so the button stays busy.
       if (oauthError) setError(oauthError.message ?? "Google sign-in failed.")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-in failed.")
     } finally {
-      setPending((current) => (current === "google" ? null : current))
+      setPending(null)
     }
   }
 
+  const remaining = MIN_PASSWORD_LENGTH - password.length
+  const shortPassword = password.length > 0 && remaining > 0
+
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.page }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      {/* Body owns the scroll; the action stays pinned. */}
-      <ScrollView
-        className="flex-1"
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={{
-          flexGrow: 1,
-          paddingTop: Math.max(insets.top, 12) + 8,
-          paddingBottom: 8,
-        }}
-      >
-        <View
-          style={{
-            width: "100%",
-            maxWidth: 480,
-            alignSelf: "center",
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.page }}>
+      <KeyboardProvider>
+        <KeyboardAwareScrollView
+          bottomOffset={isSignup ? 128 : 104}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
             flexGrow: 1,
-            justifyContent: "center",
-            paddingHorizontal: 24,
+            paddingHorizontal: width < 360 ? 20 : 24,
+            paddingVertical: 12,
           }}
         >
-          {/*
-            Keyed on the tab so the new mode replays the fade.
-          */}
-          <Animated.View
-            key={mode}
-            entering={FadeInDown.duration(260)}
-          >
-            <View className="flex-row items-center justify-between">
+          <View style={{ width: "100%", maxWidth: 448, alignSelf: "center", flexGrow: 1, justifyContent: "center" }}>
+            {/* Share spare height across the form, keeping each gap bounded on tablets. */}
+            <View style={styles.gap} />
+            <View className="flex-row items-center justify-between gap-3">
               <BrandMark />
-              <View className="w-36 shrink h-20 overflow-hidden">
+              <View className="h-14 w-28 shrink overflow-hidden" aria-hidden>
                 <TrackBend />
               </View>
             </View>
-            <Text
-              className="text-[34px] leading-10 tracking-tight font-black mt-4"
-              style={{ color: colors.ink }}
-            >
-              {copy.title}
-            </Text>
-            <Text
-              className="text-[15px] leading-6 mt-1"
-              style={{ color: colors.inkSecondary }}
-            >
-              {copy.subtitle}
-            </Text>
-          </Animated.View>
 
-          {/* Muted-track segmented control, not two solid buttons. */}
-          <View className="mt-7">
-            <Segmented<Mode>
-              options={[
-                { label: "Sign in", value: "signin" },
-                { label: "Sign up", value: "signup" },
-              ]}
-              value={mode}
-              onChange={changeMode}
-            />
-          </View>
-
-          <View className="mt-3">
-            <SocialButton
-              onPress={handleGoogle}
-              busy={pending === "google"}
-              disabled={pending !== null}
-            >
-              <Ionicons name="logo-google" size={20} />
-              <Text className="text-[15px] font-semibold" style={{ color: colors.ink }}>
-                {copy.google}
-              </Text>
-            </SocialButton>
-          </View>
-
-          <OrDivider>{copy.divider}</OrDivider>
-
-          <View className="gap-3.5">
-            {isSignup ? (
-              <AuthField
-                label="Name"
-                icon="person-outline"
-                placeholder="Your name"
-                value={name}
-                onChangeText={setName}
-                autoCapitalize="words"
-                autoComplete="name"
-                textContentType="name"
-                returnKeyType="next"
-              />
-            ) : null}
-
-            <AuthField
-              label="Email"
-              icon="mail-outline"
-              placeholder="you@example.com"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              textContentType="emailAddress"
-              returnKeyType="next"
-            />
-
-            <AuthField
-              label="Password"
-              icon="lock-closed-outline"
-              placeholder={isSignup ? "At least 8 characters" : "Your password"}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoComplete={isSignup ? "new-password" : "current-password"}
-              textContentType={isSignup ? "newPassword" : "password"}
-              returnKeyType="go"
-              onSubmitEditing={handleSubmit}
-              trailing={
-                <FieldAction
-                  icon={showPassword ? "eye-off-outline" : "eye-outline"}
-                  label={showPassword ? "Hide password" : "Show password"}
-                  onPress={() => setShowPassword((value) => !value)}
-                  selected={showPassword}
-                />
-              }
-            />
-
-            {/* The reason the button is still disabled. */}
-            <View className="flex-row items-center justify-between px-1">
-              <Text className="text-[13px]" style={{ color: colors.inkMuted }}>
-                {isSignup ? `Minimum ${MIN_PASSWORD_LENGTH} characters` : ""}
-              </Text>
-              {password.length > 0 && password.length < MIN_PASSWORD_LENGTH ? (
-                <Text className="text-[13px]" style={{ color: colors.danger }}>
-                  {MIN_PASSWORD_LENGTH - password.length} more
-                </Text>
-              ) : null}
+            <View style={styles.gap} />
+            <View className="mt-3 mb-4 flex-row">
+              <Heading mode="signin" active={!isSignup} />
+              <Heading mode="signup" active={isSignup} />
             </View>
 
-            {error ? (
-              <Banner tone="danger" icon="alert-circle-outline">
-                {error}
-              </Banner>
-            ) : null}
+            <View style={styles.gap} />
+            <AuthTabs mode={mode} onChange={changeMode} disabled={pending !== null} />
+            <SocialButton onPress={handleGoogle} busy={pending === "google"} disabled={pending !== null}>
+              {copy.google}
+            </SocialButton>
+            <View style={styles.gap} />
+            <OrDivider>{copy.divider}</OrDivider>
+            <View style={styles.gap} />
+
+            <View nativeID="auth-fields">
+              <Reveal visible={isSignup}>
+                <View className="pb-3.5">
+                  <AuthField
+                    label="Name"
+                    icon="user"
+                    placeholder="Your name"
+                    value={name}
+                    readOnly={!isSignup}
+                    tabIndex={isSignup ? 0 : -1}
+                    onChangeText={setName}
+                    autoCapitalize="words"
+                    autoComplete={isSignup ? "name" : "off"}
+                    enterKeyHint="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => emailInput.current?.focus()}
+                  />
+                </View>
+              </Reveal>
+
+              <View className="gap-3.5">
+                <AuthField
+                  ref={emailInput}
+                  label="Email"
+                  icon="mail"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete={isSignup ? "email" : "username"}
+                  enterKeyHint="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => passwordInput.current?.focus()}
+                />
+                <AuthField
+                  ref={passwordInput}
+                  label="Password"
+                  icon="lock"
+                  placeholder={isSignup ? "Create a password" : "Your password"}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoComplete={isSignup ? "new-password" : "current-password"}
+                  enterKeyHint="go"
+                  onSubmitEditing={handleSubmit}
+                  trailing={
+                    <PasswordToggle visible={showPassword} onPress={() => setShowPassword(!showPassword)} />
+                  }
+                />
+              </View>
+            </View>
+
+            <Reveal visible={isSignup || shortPassword}>
+              <Text className="pt-2 text-[13px] leading-[18px] text-ink-secondary">
+                {shortPassword
+                  ? `${remaining} more character${remaining === 1 ? "" : "s"} needed`
+                  : `Use at least ${MIN_PASSWORD_LENGTH} characters`}
+              </Text>
+            </Reveal>
+
+            <View style={styles.gap} />
+            <View className="mt-4">
+              {error ? (
+                <View accessibilityRole="alert" accessibilityLiveRegion="polite">
+                  <Banner tone="danger" icon="alert-circle-outline">{error}</Banner>
+                </View>
+              ) : null}
+              <PrimaryButton
+                label={copy.cta}
+                icon="arrow-forward"
+                disabled={!isComplete || pending !== null}
+                loading={pending === "form"}
+                onPress={handleSubmit}
+              />
+              <TrustNote>{copy.trust}</TrustNote>
+            </View>
+            <View style={styles.gap} />
           </View>
-        </View>
-      </ScrollView>
-
-      {/* Pinned action, in the same place on both modes. */}
-      <View
-        style={{
-          paddingHorizontal: 24,
-          paddingBottom: Math.max(insets.bottom, 16),
-          paddingTop: 4,
-          backgroundColor: colors.page,
-        }}
-      >
-        <View style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>
-          <PrimaryButton
-            label={copy.cta}
-            icon="arrow-forward"
-            disabled={!isComplete}
-            loading={pending === "form"}
-            onPress={handleSubmit}
-          />
-
-          <TrustNote>{copy.trust}</TrustNote>
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
+      </KeyboardProvider>
+    </SafeAreaView>
   )
+}
+
+const styles = {
+  gap: { flexGrow: 1, maxHeight: 36 },
 }
