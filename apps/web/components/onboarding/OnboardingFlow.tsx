@@ -1,6 +1,6 @@
 "use client"
 
-import type { OnboardingPrefs } from "@repo/units"
+import { initialUnitChoice, resolveOnboarding, type OnboardingPrefs, type Step, type UnitChoice } from "@repo/units"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { patchAccount } from "@/lib/page-account"
@@ -12,7 +12,6 @@ import UnitsSystemSlide from "./UnitsSystemSlide"
 import UnitsDetailSlide from "./UnitsDetailSlide"
 import AppearanceSlide from "./AppearanceSlide"
 import ReviewSlide from "./ReviewSlide"
-import { initialUnitChoice, resolveOnboarding, type Step, type UnitChoice } from "./steps"
 
 type Props = {
   accountId: string

@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react"
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  View,
-  useWindowDimensions,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from "react-native"
-import { Redirect, useRouter } from "expo-router"
+import { useFonts } from "expo-font"
+import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular"
+import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium"
+import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold"
+import { Geist_700Bold } from "@expo-google-fonts/geist/700Bold"
+import { useEffect, useLayoutEffect, useState } from "react"
+import { BackHandler, KeyboardAvoidingView, Platform, View } from "react-native"
+import { Redirect } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { initialUnitChoice, resolveOnboarding, type OnboardingPrefs, type Step } from "@repo/units"
 import { useSession } from "@/lib/auth-client"
-import { useOnboarding, DEFAULT_PREFS, type OnboardingPrefs } from "@/hooks/useOnboarding"
+import { usePreferences } from "@/lib/preferencesStore"
+import { useOnboarding } from "@/hooks/useOnboarding"
 import { useThemeScheme } from "@/components/ThemeProvider"
 import AppOpeningScreen from "@/components/ui/loading/AppOpeningScreen"
+import { SlideDirection } from "@/components/ui/onboarding/Slide"
 import ProgressHeader from "@/components/ui/onboarding/ProgressHeader"
 import WelcomeSlide from "@/components/ui/onboarding/WelcomeSlide"
 import UsernameSlide from "@/components/ui/onboarding/UsernameSlide"
@@ -22,215 +22,100 @@ import UnitsDetailSlide from "@/components/ui/onboarding/UnitsDetailSlide"
 import AppearanceSlide from "@/components/ui/onboarding/AppearanceSlide"
 import ReviewSlide from "@/components/ui/onboarding/ReviewSlide"
 
-/** Slide order. The username slide sits at index 1 so index 0 is the welcome. */
-const SLIDE = {
-  welcome: 0,
-  username: 1,
-  unitsSystem: 2,
-  unitsDetail: 3,
-  appearance: 4,
-  review: 5,
-} as const
+export default function OnboardingScreen() {
+  const [loaded, fontError] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_600SemiBold, Geist_700Bold })
+  const { data: session, isPending } = useSession()
+  const { preferences, status } = usePreferences()
+  if (isPending || (!loaded && !fontError)) return <AppOpeningScreen />
+  if (!session) return <Redirect href="/(auth)/auth" />
+  if (status === "error") return <Redirect href="/" />
+  if (!preferences) return <AppOpeningScreen />
+  if (preferences.onBoarded) return <Redirect href="/(app)/dashboard" />
 
-const TOTAL_SLIDES = 6
-
-const SKIP_DISABLED_ON: readonly number[] = [SLIDE.welcome, SLIDE.username]
-
-function clamp(index: number) {
-  return Math.min(Math.max(index, 0), TOTAL_SLIDES - 1)
+  const { theme, distanceUnit, elevationUnit, paceUnit, speedUnit, weightUnit, timeFormat } = preferences
+  return (
+    <Flow
+      key={session.user.id}
+      name={session.user.name.trim()}
+      image={session.user.image}
+      initial={{ theme, distanceUnit, elevationUnit, paceUnit, speedUnit, weightUnit, timeFormat }}
+    />
+  )
 }
 
-export default function OnboardingScreen() {
-  const router = useRouter()
+function Flow({ name, image, initial }: { name: string; image?: string | null; initial: OnboardingPrefs }) {
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
-  const { data: session, isPending } = useSession()
-  const { isLoading, updateUsername, completeOnboarding, skipOnboarding } = useOnboarding()
-
-  const scrollRef = useRef<ScrollView>(null)
-  const [currentSlide, setCurrentSlide] = useState<number>(SLIDE.welcome)
+  const { isLoading, updateUsername, completeOnboarding } = useOnboarding()
+  const [direction, setDirection] = useState<1 | -1>(1)
+  const [slide, setSlide] = useState<Step>("welcome")
   const [username, setUsername] = useState("")
-  const [hasUsername, setHasUsername] = useState(false)
-  const [prefs, setPrefs] = useState<OnboardingPrefs>(DEFAULT_PREFS)
-  const [isSavingUsername, setIsSavingUsername] = useState(false)
-  const [isFinishing, setIsFinishing] = useState(false)
-  const [finishError, setFinishError] = useState<string | null>(null)
-
-  // Picking a theme on the appearance slide repaints the running app. Leaving without
-  // finishing drops the override, so the app follows the system again. ThemeProvider,
-  // not Appearance: React Native Web has no setColorScheme, so a direct call is a no-op.
+  const [units, setUnits] = useState(() => initialUnitChoice(initial))
+  const [draft, setDraft] = useState(initial)
+  const [error, setError] = useState<string | null>(null)
+  const { steps, prefs } = resolveOnboarding(units, draft)
+  const index = steps.indexOf(slide)
+  const previous = steps[index - 1]
   const { setScheme } = useThemeScheme()
-  const didCommit = useRef(false)
 
-  const applyColorScheme = useCallback(
-    (theme: OnboardingPrefs["theme"]) => setScheme(theme),
-    [setScheme],
-  )
+  // Clear the temporary override before ThemeProvider applies the saved account theme.
+  useLayoutEffect(() => () => setScheme("system"), [setScheme])
 
-  useEffect(
-    () => () => {
-      if (!didCommit.current) applyColorScheme("system")
-    },
-    [applyColorScheme],
-  )
+  useLayoutEffect(() => {
+    setScheme(draft.theme)
+  }, [draft.theme, setScheme])
 
-  // A plain function, not a useCallback: hoisting the generic into a callback
-  // erases it, leaving `K` as the union of every pref.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (isLoading) return true
+      if (!previous) return false
+      setError(null)
+      setDirection(-1)
+      setSlide(previous)
+      return true
+    })
+    return () => subscription.remove()
+  }, [previous, isLoading])
+
+  function goTo(step: Step) {
+    setError(null)
+    setDirection(steps.indexOf(step) < index ? -1 : 1)
+    setSlide(step)
+  }
+
   function updatePref<K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) {
-    setPrefs((prev) => ({ ...prev, [key]: value }))
+    setDraft((prev) => ({ ...prev, [key]: value }))
   }
 
-  const goTo = useCallback(
-    (index: number) => {
-      const next = clamp(index)
-      scrollRef.current?.scrollTo({ x: next * width, animated: true })
-      setCurrentSlide(next)
-    },
-    [width],
-  )
-
-  function handleMomentumEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    const next = clamp(Math.round(event.nativeEvent.contentOffset.x / width))
-    setCurrentSlide((prev) => (prev === next ? prev : next))
+  async function finish() {
+    if (isLoading) return
+    setError(null)
+    // Applying the server response updates the preferences gate above.
+    const message = await completeOnboarding(prefs)
+    if (message) setError(message)
   }
 
-  async function handleSaveUsername(next: string): Promise<string | null> {
-    setIsSavingUsername(true)
-    const err = await updateUsername(next)
-    setIsSavingUsername(false)
-    if (!err) setHasUsername(true)
-    return err
-  }
-
-  async function handleFinish() {
-    // The review slide is reachable by swiping past an unfilled username.
-    if (!hasUsername) {
-      goTo(SLIDE.username)
-      return
-    }
-
-    setFinishError(null)
-    setIsFinishing(true)
-    const err = await completeOnboarding(prefs)
-    setIsFinishing(false)
-
-    if (err) {
-      setFinishError(err)
-      return
-    }
-
-    didCommit.current = true
-    applyColorScheme(prefs.theme)
-    router.replace("/(app)/dashboard")
-  }
-
-  async function handleSkip() {
-    setIsFinishing(true)
-    const err = await skipOnboarding()
-    setIsFinishing(false)
-
-    if (err) {
-      setFinishError(err)
-      goTo(SLIDE.review)
-      return
-    }
-
-    didCommit.current = true
-    applyColorScheme("system")
-    router.replace("/(app)/dashboard")
-  }
-
-  if (isPending) return <AppOpeningScreen />
-  if (!session) return <Redirect href="/(auth)/auth" />
-
-  const canSkip = !SKIP_DISABLED_ON.includes(currentSlide)
-  const userName = (session.user.name ?? "").trim()
-
+  const navigation = { onBack: () => goTo(previous), onNext: () => goTo(steps[index + 1]) }
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <View
-        className="flex-1 bg-page"
-        style={{ paddingTop: Math.max(insets.top, 12) }}
-      >
-        <View className="pb-5">
-          <ProgressHeader
-            step={currentSlide + 1}
-            total={TOTAL_SLIDES}
-            onSkip={canSkip ? handleSkip : undefined}
-          />
+    <KeyboardAvoidingView className="flex-1 bg-page" behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <View style={{ flex: 1, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right,
+        paddingBottom: insets.bottom + 16 }}>
+        <View className="flex-1 w-full max-w-xl self-center px-4">
+          <ProgressHeader step={index + 1} total={steps.length} />
+          <SlideDirection.Provider value={direction}>
+            {slide === "welcome" && <WelcomeSlide name={name} onNext={navigation.onNext} />}
+            {slide === "username" && (
+              <UsernameSlide {...navigation} name={name} image={image} username={username}
+                onChange={setUsername} onSave={updateUsername} isSaving={isLoading} />
+            )}
+            {slide === "units" && <UnitsSystemSlide {...navigation} choice={units} onChange={setUnits} />}
+            {slide === "details" && <UnitsDetailSlide {...navigation} prefs={prefs} onChange={updatePref} />}
+            {slide === "appearance" && <AppearanceSlide {...navigation} prefs={prefs} onChange={updatePref} />}
+            {slide === "review" && (
+              <ReviewSlide prefs={prefs} units={units} username={username} onEdit={goTo}
+                onBack={navigation.onBack} onFinish={finish} isSaving={isLoading} error={error} />
+            )}
+          </SlideDirection.Provider>
         </View>
-
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          onMomentumScrollEnd={handleMomentumEnd}
-          style={{ flex: 1 }}
-          contentContainerStyle={{ width: width * TOTAL_SLIDES }}
-        >
-          <View style={{ width }}>
-            <WelcomeSlide name={userName} onNext={() => goTo(SLIDE.username)} />
-          </View>
-
-          <View style={{ width }}>
-            <UsernameSlide
-              username={username}
-              onChange={setUsername}
-              onSave={handleSaveUsername}
-              onNext={() => goTo(SLIDE.unitsSystem)}
-              isSaving={isSavingUsername || isLoading}
-            />
-          </View>
-
-          <View style={{ width }}>
-            <UnitsSystemSlide
-              prefs={prefs}
-              onChange={updatePref}
-              onNext={() => goTo(SLIDE.unitsDetail)}
-            />
-          </View>
-
-          <View style={{ width }}>
-            <UnitsDetailSlide
-              prefs={prefs}
-              onChange={updatePref}
-              onNext={() => goTo(SLIDE.appearance)}
-            />
-          </View>
-
-          <View style={{ width }}>
-            <AppearanceSlide
-              prefs={prefs}
-              onChange={(key, value) => {
-                updatePref(key, value)
-                // Repaint immediately so the choice is seen, not described.
-                if (key === "theme") {
-                  applyColorScheme(value as OnboardingPrefs["theme"])
-                }
-              }}
-              onNext={() => goTo(SLIDE.review)}
-            />
-          </View>
-
-          <View style={{ width }}>
-            <ReviewSlide
-              prefs={prefs}
-              username={username}
-              hasUsername={hasUsername}
-              onEdit={goTo}
-              onFinish={handleFinish}
-              isSaving={isFinishing}
-              error={finishError}
-            />
-          </View>
-        </ScrollView>
-
-        <View style={{ height: Math.max(insets.bottom, 20) }} />
       </View>
     </KeyboardAvoidingView>
   )

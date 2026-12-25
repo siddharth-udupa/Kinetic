@@ -3,20 +3,8 @@ import type { PreferencesType } from "@repo/types"
 import type { OnboardingPrefs } from "@repo/units"
 import { authClient } from "@/lib/auth-client"
 import { API_URL } from "@/lib/env"
-import { DEFAULT_PREFERENCES, applyServerPreferences } from "@/lib/preferencesStore"
+import { applyServerPreferences } from "@/lib/preferencesStore"
 
-export type { OnboardingPrefs }
-
-/** Derived from the column defaults so the two can't drift apart. */
-export const DEFAULT_PREFS: OnboardingPrefs = {
-  theme: DEFAULT_PREFERENCES.theme,
-  distanceUnit: DEFAULT_PREFERENCES.distanceUnit,
-  elevationUnit: DEFAULT_PREFERENCES.elevationUnit,
-  paceUnit: DEFAULT_PREFERENCES.paceUnit,
-  speedUnit: DEFAULT_PREFERENCES.speedUnit,
-  weightUnit: DEFAULT_PREFERENCES.weightUnit,
-  timeFormat: DEFAULT_PREFERENCES.timeFormat,
-}
 
 export function useOnboarding() {
   const [isLoading, setIsLoading] = useState(false)
@@ -84,17 +72,11 @@ export function useOnboarding() {
     return updatePreferences({ ...prefs, onBoarded: true })
   }
 
-  /** Skip onboarding: leave every preference at its default and just flip the flag. */
-  async function skipOnboarding(): Promise<string | null> {
-    return updatePreferences({ onBoarded: true })
-  }
-
   return {
     isLoading,
     error,
     updateUsername,
     updatePreferences,
     completeOnboarding,
-    skipOnboarding,
   }
 }

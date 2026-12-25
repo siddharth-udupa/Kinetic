@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import test from "node:test"
 
-const { initialUnitChoice, resolveOnboarding } = createRequire(import.meta.url)("../components/onboarding/steps.ts")
+const { initialUnitChoice, resolveOnboarding } = createRequire(import.meta.url)("@repo/units")
 
 const appearance = { theme: "dark", timeFormat: "12h" }
 const draft = Object.freeze({

@@ -1,4 +1,4 @@
-import { SYSTEM_DEFAULTS, type OnboardingPrefs, type UnitSystem } from "@repo/units"
+import { SYSTEM_DEFAULTS, type OnboardingPrefs, type UnitSystem } from "./prefs"
 
 export type UnitChoice = UnitSystem | "custom"
 

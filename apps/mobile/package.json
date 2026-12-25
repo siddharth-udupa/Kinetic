@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "dependencies": {
     "@better-auth/expo": "^1.6.26",
+    "@expo-google-fonts/geist": "^0.4.2",
     "@expo/ui": "~57.0.26",
     "@expo/vector-icons": "^15.1.1",
     "@maplibre/maplibre-react-native": "^11.3.6",
@@ -35,6 +36,7 @@
     "expo-system-ui": "~57.0.4",
     "expo-task-manager": "~57.0.24",
     "expo-web-browser": "~57.0.3",
+    "lucide-react-native": "^1.96.0",
     "nativewind": "5.0.0-rc.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",

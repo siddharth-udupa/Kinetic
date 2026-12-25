@@ -1,143 +1,67 @@
 import { useMemo } from "react"
-import { Pressable, Text, View } from "react-native"
-import { Ionicons } from "@expo/vector-icons"
-import {
-  PrimaryButton,
-  Segmented,
-  SlideHeading,
-  SlideShell,
-  ThemePreview,
-  type IconName,
-} from "./primitives"
-import { THEME_LABELS, TIME_LABELS, type OnboardingPrefs } from "@repo/units"
-import { useTheme } from "@/hooks/useTheme"
+import { View } from "react-native"
+import Svg, { Path, Rect } from "react-native-svg"
+import { getColors } from "@repo/shared"
+import { THEME_LABELS, TIME_LABELS } from "@repo/units"
+import { type Fields, Label, Segments, SlideHeading, SlideShell } from "./Slide"
 
-type Props = {
-  prefs: OnboardingPrefs
-  onChange: <K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) => void
-  onNext: () => void
+export const themeLabels = { ...THEME_LABELS, system: "System" }
+const elevation = "M0 51 18 45 26 47 43 33 54 39 65 30 74 32 91 18 106 31 112 29 128 39"
+
+function Preview({ tone, viewBox = "0 0 128 64" }: { tone: "light" | "dark"; viewBox?: string }) {
+  const colors = getColors(tone)
+  return (
+    <View className="flex-1 overflow-hidden">
+      <Svg width="100%" height="100%" viewBox={viewBox} preserveAspectRatio="none">
+        <Rect width={128} height={64} fill={colors.surface} />
+        <Rect x={10} y={10} width={34} height={5} rx={2.5} fill={colors.ink} />
+        <Rect x={10} y={19} width={22} height={3} rx={1.5} fill={colors.lineStrong} />
+        <Path d={`${elevation}V64H0Z`} fill={colors.chartFill} />
+        <Path d={elevation} fill="none" stroke={colors.chartLine} strokeWidth={2.5} strokeLinejoin="round" />
+      </Svg>
+    </View>
+  )
 }
 
-const THEMES: { value: OnboardingPrefs["theme"]; icon: IconName }[] = [
-  { value: "system", icon: "phone-portrait-outline" },
-  { value: "light", icon: "sunny-outline" },
-  { value: "dark", icon: "moon-outline" },
-]
+const themes = (["system", "light", "dark"] as const).map((value) => ({
+  value,
+  label: themeLabels[value],
+  preview: (
+    <View className="w-full p-1 py-2">
+      <View className="h-[48px] flex-row overflow-hidden rounded-md border border-line-strong">
+        {value === "system" ? (
+          <>
+            <Preview tone="light" viewBox="0 0 64 64" />
+            <Preview tone="dark" viewBox="64 0 64 64" />
+          </>
+        ) : <Preview tone={value} />}
+      </View>
+    </View>
+  ),
+}))
 
-/** Tapping a card repaints the running app, this slide included: `onChange`
- *  resolves through the same NativeWind scheme everything else reads. */
-export default function AppearanceSlide({ prefs, onChange, onNext }: Props) {
-  const { colors } = useTheme()
-
-  // Captured once so the sample clock does not re-render on every tick.
+export default function AppearanceSlide({ prefs, onChange, ...navigation }: Fields) {
   const sampleTime = useMemo(() => new Date(), [])
-
-  function formatSample(format: OnboardingPrefs["timeFormat"]): string {
-    const hours = sampleTime.getHours()
-    const minutes = String(sampleTime.getMinutes()).padStart(2, "0")
-    if (format === "24h") {
-      return `${String(hours).padStart(2, "0")}:${minutes}`
-    }
-    const suffix = hours >= 12 ? "PM" : "AM"
-    const twelve = hours % 12 === 0 ? 12 : hours % 12
-    return `${twelve}:${minutes} ${suffix}`
-  }
-
+  const twelveHour = prefs.timeFormat === "12h"
+  const time = sampleTime.toLocaleTimeString("en-US", {
+    hour: twelveHour ? "numeric" : "2-digit",
+    minute: "2-digit",
+    hourCycle: twelveHour ? "h12" : "h23",
+  })
   return (
-    <SlideShell
-      footer={
-        <PrimaryButton
-          label="Continue"
-          icon="arrow-forward"
-          onPress={onNext}
-        />
-      }
-    >
-      <SlideHeading
-        icon="color-palette-outline"
-        title="Make it yours"
-        subtitle="Pick a look and the app changes as you tap — so you can see it before you commit."
-      />
-
-      <Text
-        className="text-xs font-semibold uppercase tracking-widest mb-3"
-        style={{ color: colors.inkMuted }}
-      >
-        Theme
-      </Text>
-
-      <View className="flex-row gap-2.5 mb-7">
-        {THEMES.map((option) => {
-          const selected = prefs.theme === option.value
-          return (
-            <Pressable
-              key={option.value}
-              onPress={() => onChange("theme", option.value)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              accessibilityLabel={THEME_LABELS[option.value]}
-              className="flex-1 rounded-2xl border-2 p-2.5 active:opacity-80"
-              style={{
-                borderColor: selected ? colors.accent : colors.line,
-                backgroundColor: selected ? colors.accentSoft : colors.surface,
-              }}
-            >
-              <ThemePreview scheme={option.value} />
-
-              <View className="flex-row items-center gap-1.5 mt-2.5">
-                <Ionicons
-                  name={option.icon}
-                  size={14}
-                  color={selected ? colors.accent : colors.inkMuted}
-                />
-                <Text
-                  className="text-[13px] font-semibold"
-                  style={{ color: selected ? colors.accentText : colors.inkSecondary }}
-                >
-                  {THEME_LABELS[option.value]}
-                </Text>
-              </View>
-            </Pressable>
-          )
-        })}
+    <SlideShell {...navigation}>
+      <SlideHeading title="Appearance" />
+      <Label weight="semibold" className="mb-2.5 text-[14px] text-ink">Theme</Label>
+      <Segments label="Theme" options={themes} value={prefs.theme} onChange={(value) => onChange("theme", value)} />
+      <View className="mt-6 mb-2.5 flex-row flex-wrap items-baseline gap-3">
+        <Label weight="semibold" className="text-[14px] text-ink">Time format</Label>
+        <Label className="text-[14px] text-ink-secondary tabular-nums">{time}</Label>
       </View>
-
-      {/* Time format, with a live sample of the difference. */}
-      <Text
-        className="text-xs font-semibold uppercase tracking-widest mb-3"
-        style={{ color: colors.inkMuted }}
-      >
-        Time format
-      </Text>
-
-      <View
-        className="rounded-2xl border px-4 py-4"
-        style={{ borderColor: colors.line, backgroundColor: colors.surface }}
-      >
-        <Segmented
-          value={prefs.timeFormat}
-          onChange={(v) => onChange("timeFormat", v)}
-          options={[
-            { label: "24-hour", value: "24h" },
-            { label: "12-hour", value: "12h" },
-          ]}
-        />
-
-        <View
-          className="flex-row items-center justify-between rounded-xl px-3.5 py-3 mt-3"
-          style={{ backgroundColor: colors.surfaceMuted }}
-        >
-          <View className="flex-row items-center gap-2">
-            <Ionicons name="time-outline" size={15} color={colors.inkMuted} />
-            <Text className="text-[13px]" style={{ color: colors.inkSecondary }}>
-              {TIME_LABELS[prefs.timeFormat]} clock
-            </Text>
-          </View>
-          <Text className="text-[15px] font-semibold" style={{ color: colors.ink }}>
-            {formatSample(prefs.timeFormat)}
-          </Text>
-        </View>
-      </View>
+      <Segments label="Time format" value={prefs.timeFormat} onChange={(value) => onChange("timeFormat", value)}
+        options={[
+          { label: TIME_LABELS["24h"], value: "24h" },
+          { label: TIME_LABELS["12h"], value: "12h" },
+        ]} />
     </SlideShell>
   )
 }

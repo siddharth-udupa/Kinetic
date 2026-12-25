@@ -1,64 +1,75 @@
-import { Text, View } from "react-native"
-import { Ionicons } from "@expo/vector-icons"
-import {
-  ChoiceCard,
-  PrimaryButton,
-  SlideHeading,
-  SlideShell,
-} from "./primitives"
-import { SYSTEMS, type OnboardingPrefs, type UnitSystem } from "@repo/units"
+import { Pressable, View } from "react-native"
+import { Flag, Gauge, SlidersHorizontal } from "lucide-react-native"
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
+import { SYSTEMS, type UnitChoice } from "@repo/units"
 import { useTheme } from "@/hooks/useTheme"
+import { Label, type Navigation, SlideHeading, SlideShell } from "./Slide"
 
-type Props = {
-  prefs: OnboardingPrefs
-  onChange: <K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) => void
-  onNext: () => void
-}
+const choices = [
+  ...SYSTEMS,
+  { value: "custom", label: "Custom", summary: "Choose each unit separately" },
+] as const
+const icons = { metric: Gauge, imperial: Flag, custom: SlidersHorizontal }
 
-/** One decision, not five: a system choice settles every unit at once. */
-export default function UnitsSystemSlide({ prefs, onChange, onNext }: Props) {
+type Props = Navigation & { choice: UnitChoice; onChange: (value: UnitChoice) => void }
+
+function UnitCard({ option, checked, onChange }: {
+  option: typeof choices[number]
+  checked: boolean
+  onChange: Props["onChange"]
+}) {
   const { colors } = useTheme()
-  const system: UnitSystem = prefs.distanceUnit === "imperial" ? "imperial" : "metric"
+  const { value, label, summary } = option
+  const Icon = icons[value]
+  const pressed = useSharedValue(1)
+  const fill = checked ? colors.accentSoft : colors.surface
+  const border = checked ? colors.accent : colors.line
+  const ring = checked ? colors.accent : colors.lineStrong
+  const card = useAnimatedStyle(() => ({
+    backgroundColor: withTiming(fill, { duration: 230 }),
+    borderColor: withTiming(border, { duration: 210 }),
+    transform: [{ scale: pressed.get() }],
+  }))
+  const radio = useAnimatedStyle(() => ({
+    borderColor: withTiming(ring, { duration: 180 }),
+  }))
+  const dot = useAnimatedStyle(() => ({
+    opacity: withTiming(checked ? 1 : 0, { duration: 160 }),
+    transform: [{ scale: withTiming(checked ? 1 : 0, {
+      duration: 250, easing: Easing.bezier(0.2, 0.8, 0.3, 1),
+    }) }],
+  }))
 
   return (
-    <SlideShell
-      footer={
-        <PrimaryButton
-          label="Continue"
-          icon="arrow-forward"
-          onPress={onNext}
-        />
-      }
-    >
-      <SlideHeading
-        icon="options-outline"
-        eyebrow="Step 1 of 2"
-        title="How do you measure?"
-        subtitle="Pick a system and we'll set distance, elevation, pace and weight to match. Nothing else to decide."
-      />
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked }}
+      onPressIn={() => pressed.set(withTiming(0.983, { duration: 90 }))}
+      onPressOut={() => pressed.set(withTiming(1, { duration: 210, easing: Easing.out(Easing.cubic) }))}
+      onPress={() => onChange(value)}>
+      <Animated.View style={[{ borderWidth: 2, borderRadius: 16 }, card]}>
+        <View className="flex-row items-center gap-3 p-3">
+          <Icon size={22} color={checked ? colors.accentText : colors.inkMuted} />
+          <View className="flex-1">
+            <Label weight="semibold" className="text-[16px] leading-[24px] text-ink">{label}</Label>
+            <Label className="mt-0.5 text-[14px] leading-[20px] text-ink-secondary">{summary}</Label>
+          </View>
+          <Animated.View style={[{ width: 20, height: 20, borderRadius: 10, borderWidth: 2,
+            alignItems: "center", justifyContent: "center" }, radio]}>
+            <Animated.View style={[{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accent }, dot]} />
+          </Animated.View>
+        </View>
+      </Animated.View>
+    </Pressable>
+  )
+}
 
-      <View>
-        {SYSTEMS.map((option) => (
-          <ChoiceCard
-            key={option.value}
-            icon={option.icon}
-            title={option.label}
-            subtitle={option.summary}
-            chips={option.chips}
-            selected={system === option.value}
-            onPress={() => onChange("distanceUnit", option.value)}
-          />
+export default function UnitsSystemSlide({ choice, onChange, ...navigation }: Props) {
+  return (
+    <SlideShell {...navigation}>
+      <SlideHeading title="Choose your units" />
+      <View accessibilityRole="radiogroup" accessibilityLabel="Measurement system" className="gap-3">
+        {choices.map((option) => (
+          <UnitCard key={option.value} option={option} checked={choice === option.value} onChange={onChange} />
         ))}
-      </View>
-
-      <View
-        className="flex-row items-center gap-2 mt-5 rounded-xl px-4 py-3"
-        style={{ backgroundColor: colors.surfaceMuted }}
-      >
-        <Ionicons name="information-circle-outline" size={16} color={colors.inkMuted} />
-        <Text className="flex-1 text-[13px] leading-5" style={{ color: colors.inkSecondary }}>
-          Want a mix? The next screen lets you override any single unit.
-        </Text>
       </View>
     </SlideShell>
   )

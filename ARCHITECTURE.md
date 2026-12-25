@@ -1013,7 +1013,7 @@ Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `5.0.0-rc
 |---|---|---|
 | `/` | `src/app/index.tsx` | ⭐ **the gate** — 3-way redirect |
 | `/(auth)/auth` | `src/app/(auth)/auth.tsx` | Combined sign-in / sign-up + Google OAuth |
-| `/(onboarding)` | `src/app/(onboarding)/index.tsx` | 3-slide carousel |
+| `/(onboarding)` | `src/app/(onboarding)/index.tsx` | Five steps, or six with Custom units. Shares step order and preset resolution with web. |
 | `/(app)/dashboard` | `src/app/(app)/dashboard.tsx` | Feed + hand-rolled tab bar + FABs |
 | `/(app)/routes` | `…/routes/index.tsx` | Private saved routes with lazy map cards |
 | `/(app)/routes/new`, `/(app)/routes/[id]` | `…/routes/[id].tsx` | Create or edit a road route |

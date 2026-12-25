@@ -1,142 +1,83 @@
-import { Text } from "react-native"
-import {
-  Banner,
-  PrimaryButton,
-  ReviewRow,
-  ReviewSection,
-  SlideHeading,
-  SlideShell,
-} from "./primitives"
 import {
   ELEVATION_LABELS,
   PACE_LABELS,
   SPEED_LABELS,
   SYSTEM_LABELS,
-  THEME_LABELS,
   TIME_LABELS,
   WEIGHT_LABELS,
   type OnboardingPrefs,
+  type Step,
+  type UnitChoice,
 } from "@repo/units"
+import { ChevronRight } from "lucide-react-native"
+import { Pressable, View } from "react-native"
 import { useTheme } from "@/hooks/useTheme"
+import { distanceLabels } from "./UnitsDetailSlide"
+import { themeLabels } from "./AppearanceSlide"
+import { Banner } from "./primitives"
+import { Label, SlideHeading, SlideShell } from "./Slide"
 
 type Props = {
   prefs: OnboardingPrefs
   username: string
-  hasUsername: boolean
-  onEdit: (slide: number) => void
+  units: UnitChoice
+  onBack: () => void
+  onEdit: (slide: Step) => void
   onFinish: () => void
   isSaving: boolean
   error: string | null
 }
 
-/** Slide indices the review rows jump back to. */
-export const REVIEW_TARGETS = {
-  username: 1,
-  system: 2,
-  detail: 3,
-  appearance: 4,
-} as const
-
-/** Everything chosen in one place, each row tappable to go back and change it. */
-export default function ReviewSlide({
-  prefs,
-  username,
-  hasUsername,
-  onEdit,
-  onFinish,
-  isSaving,
-  error,
-}: Props) {
+function ReviewItem({ label, value, onEdit }: { label: string; value: string; onEdit: () => void }) {
   const { colors } = useTheme()
+  return (
+    <Pressable accessibilityRole="button" onPress={onEdit} accessibilityLabel={`Change ${label}, ${value}`}
+      className="flex-1 flex-row items-center gap-1 rounded-lg px-2 py-1.5 active:bg-surface-muted">
+      <View className="flex-1">
+        <Label className="text-[13px] leading-[19px] text-ink-secondary">{label}</Label>
+        <Label weight="semibold" className="text-[14px] leading-[20px] text-ink">{value}</Label>
+      </View>
+      <ChevronRight size={15} color={colors.inkMuted} />
+    </Pressable>
+  )
+}
+
+export default function ReviewSlide({
+  prefs, username, units, onBack, onEdit, onFinish, isSaving, error,
+}: Props) {
+  const editUnits = () => onEdit(units === "custom" ? "details" : "units")
+  const editAppearance = () => onEdit("appearance")
 
   return (
-    <SlideShell
-      footer={
-        <>
-          {error ? (
-            <Banner tone="danger" icon="alert-circle-outline">
-              {error}
-            </Banner>
-          ) : null}
-          <PrimaryButton
-            label={hasUsername ? "Start running" : "Add your username"}
-            icon={hasUsername ? "checkmark" : "arrow-back"}
-            loading={isSaving}
-            onPress={onFinish}
+    <SlideShell onBack={onBack} onNext={onFinish} nextLabel="Finish" loading={isSaving}>
+      <SlideHeading title="Review your setup" />
+      {error && <View accessibilityRole="alert"><Banner tone="danger" icon="alert-circle-outline">{error}</Banner></View>}
+
+      <View className="rounded-2xl border border-line bg-surface px-2">
+        <View className="flex-row py-1">
+          <ReviewItem label="Username" value={`@${username}`} onEdit={() => onEdit("username")} />
+        </View>
+        <View className="flex-row gap-2 border-t border-line py-1">
+          <ReviewItem
+            label="Unit system"
+            value={units === "custom" ? "Custom" : SYSTEM_LABELS[units]}
+            onEdit={() => onEdit("units")}
           />
-        </>
-      }
-    >
-      <SlideHeading
-        icon="checkmark-done-outline"
-        title="You're all set"
-        subtitle="Tap any row to change it. Nothing here is locked in."
-      />
-
-      {hasUsername ? null : (
-        <Banner tone="info" icon="person-outline">
-          You'll need a username before we can finish. Tap below to add one.
-        </Banner>
-      )}
-
-      <ReviewSection title="Profile">
-        <ReviewRow
-          label="Username"
-          value={hasUsername ? `@${username}` : "Not set yet"}
-          onPress={() => onEdit(REVIEW_TARGETS.username)}
-          isLast
-        />
-      </ReviewSection>
-
-      <ReviewSection title="Units">
-        <ReviewRow
-          label="System"
-          value={SYSTEM_LABELS[prefs.distanceUnit]}
-          onPress={() => onEdit(REVIEW_TARGETS.system)}
-        />
-        <ReviewRow
-          label="Elevation"
-          value={ELEVATION_LABELS[prefs.elevationUnit]}
-          onPress={() => onEdit(REVIEW_TARGETS.detail)}
-        />
-        <ReviewRow
-          label="Pace"
-          value={PACE_LABELS[prefs.paceUnit]}
-          onPress={() => onEdit(REVIEW_TARGETS.detail)}
-        />
-        <ReviewRow
-          label="Speed"
-          value={SPEED_LABELS[prefs.speedUnit]}
-          onPress={() => onEdit(REVIEW_TARGETS.detail)}
-        />
-        <ReviewRow
-          label="Weight"
-          value={WEIGHT_LABELS[prefs.weightUnit]}
-          onPress={() => onEdit(REVIEW_TARGETS.detail)}
-          isLast
-        />
-      </ReviewSection>
-
-      <ReviewSection title="Appearance">
-        <ReviewRow
-          label="Theme"
-          value={THEME_LABELS[prefs.theme]}
-          onPress={() => onEdit(REVIEW_TARGETS.appearance)}
-        />
-        <ReviewRow
-          label="Time"
-          value={TIME_LABELS[prefs.timeFormat]}
-          onPress={() => onEdit(REVIEW_TARGETS.appearance)}
-          isLast
-        />
-      </ReviewSection>
-
-      <Text
-        className="text-[12px] leading-5 text-center mt-2"
-        style={{ color: colors.inkMuted }}
-      >
-        All of this lives in your profile and can be changed whenever you like.
-      </Text>
+          <ReviewItem label="Distance" value={distanceLabels[prefs.distanceUnit]} onEdit={editUnits} />
+        </View>
+        <View className="flex-row gap-2 py-1">
+          <ReviewItem label="Elevation" value={ELEVATION_LABELS[prefs.elevationUnit]} onEdit={editUnits} />
+          <ReviewItem label="Pace" value={PACE_LABELS[prefs.paceUnit]} onEdit={editUnits} />
+        </View>
+        <View className="flex-row gap-2 py-1">
+          <ReviewItem label="Speed" value={SPEED_LABELS[prefs.speedUnit]} onEdit={editUnits} />
+          <ReviewItem label="Weight" value={WEIGHT_LABELS[prefs.weightUnit]} onEdit={editUnits} />
+        </View>
+        <View className="flex-row gap-2 border-t border-line py-1">
+          <ReviewItem label="Theme" value={themeLabels[prefs.theme]} onEdit={editAppearance} />
+          <ReviewItem label="Time format" value={TIME_LABELS[prefs.timeFormat]} onEdit={editAppearance} />
+        </View>
+      </View>
     </SlideShell>
   )
 }

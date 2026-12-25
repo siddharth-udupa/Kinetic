@@ -6,11 +6,12 @@ import {
   TIME_LABELS,
   WEIGHT_LABELS,
   type OnboardingPrefs,
+  type Step,
+  type UnitChoice,
 } from "@repo/units"
 import { ChevronRight } from "lucide-react"
 import { distanceLabels, themeLabels } from "@/components/PreferenceFields"
 import { Banner, SlideHeading, SlideShell } from "./primitives"
-import type { Step, UnitChoice } from "./steps"
 
 type Props = {
   prefs: OnboardingPrefs

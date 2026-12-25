@@ -1,7 +1,6 @@
-import { SYSTEMS } from "@repo/units"
+import { SYSTEMS, type UnitChoice } from "@repo/units"
 import { useId } from "react"
 import { ChoiceCard, SlideHeading, SlideShell } from "./primitives"
-import type { UnitChoice } from "./steps"
 
 type Props = {
   choice: UnitChoice
