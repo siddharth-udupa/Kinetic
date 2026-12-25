@@ -55,6 +55,8 @@ export type MapProps = {
   /** Which route in `routes` is drawn at full strength; the rest stay faint. */
   activeRouteId?: string
   isStatic?: boolean
+  /** Layered tabs need a texture that follows the parent view's opacity. */
+  androidView?: "texture" | "surface"
   providerId?: TileProviderId
   style?: StyleProp<ViewStyle>
   boundsPadding?: { top: number; bottom: number; left: number; right: number }
@@ -141,6 +143,7 @@ export default function MapView({
   routes,
   activeRouteId,
   isStatic = false,
+  androidView = isStatic ? "texture" : undefined,
   providerId = DEFAULT_TILE_PROVIDER,
   style,
   boundsPadding,
@@ -362,7 +365,7 @@ export default function MapView({
         onDidFinishLoadingStyle={editor ? () => editor.onMapError(false) : undefined}
         style={mapStyles}
         mapStyle={mapStyle}
-        androidView={isStatic ? "texture" : undefined}
+        androidView={androidView}
         dragPan={!isStatic}
         touchZoom={!isStatic}
         doubleTapZoom={!isStatic && !editor}

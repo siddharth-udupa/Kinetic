@@ -1,18 +1,21 @@
-import { useCallback, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type ViewToken, type FlatListProps } from "react-native"
 import { FeedSkeleton } from "./ui/loading/FeedSkeleton"
 import { Loading } from "./ui/loading/Skeleton"
 import WeeklyStreakBar from "./WeeklyStreakBar"
-import ActivtyCard from "./ActivtyCard"
+import ActivityCard from "./ActivtyCard"
+import { useTabMaps } from "@/hooks/useTabMaps"
 import { Ionicons } from "@expo/vector-icons"
 import type { ActivityCardType } from "@repo/types"
 import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore"
 import type { User } from "@/lib/auth-client"
 import { useTheme } from "@/hooks/useTheme"
 
+const FeedCard = memo(ActivityCard)
 const visibility = { minimumViewTime: 200, itemVisiblePercentThreshold: 5 }
 
 interface ActivityFeedProps {
+  active: boolean
   revision: number
   user: User
   activities: ActivityCardType[]
@@ -27,6 +30,7 @@ interface ActivityFeedProps {
 }
 
 export default function ActivityFeed({
+  active,
   revision,
   user,
   activities,
@@ -42,10 +46,36 @@ export default function ActivityFeed({
   const { preferences } = usePreferences()
   const { colors } = useTheme()
 
-  const [visible, setVisible] = useState(new Set<string>())
+  const showMaps = useTabMaps(active, true)
+  // A delayed FlatList viewability event can arrive after leaving Home.
+  // Remember it for the return without creating a map behind another tab.
+  const pending = useRef<Set<string> | null>(null)
+  const [visible, setVisible] = useState(() => new Set<string>())
   const onVisible = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    setVisible(new Set(viewableItems.map(token => token.key)))
-  }, [])
+    const next = new Set(viewableItems.map(token => token.key))
+    if (!active) {
+      pending.current = next
+      return
+    }
+    pending.current = null
+    setVisible(next)
+  }, [active])
+
+  useEffect(() => {
+    if (!active || !pending.current) return
+    setVisible(pending.current)
+    pending.current = null
+  }, [active])
+
+  const renderItem = useCallback(({ item }: { item: ActivityCardType }) => (
+    <FeedCard
+      activity={item}
+      showMap={showMaps && visible.has(item.activityId)}
+      preferences={preferences ?? DEFAULT_PREFERENCES}
+      user={user}
+    />
+  ), [showMaps, visible, preferences, user])
+
   const scrolled = useRef(false)
 
   return (
@@ -55,18 +85,11 @@ export default function ActivityFeed({
       viewabilityConfig={visibility}
       onViewableItemsChanged={onVisible}
       ListHeaderComponent={
-        <WeeklyStreakBar key={`${user.id}:${revision}`} userId={user.id} />
+        <WeeklyStreakBar active={active} key={`${user.id}:${revision}`} userId={user.id} />
       }
       keyExtractor={(item) => item.activityId}
-      renderItem={({ item }) => (
-        <ActivtyCard
-          activity={item}
-          showMap={visible.has(item.activityId)}
-          preferences={preferences ?? DEFAULT_PREFERENCES}
-          user={user}
-        />
-      )}
-      ListEmptyComponent={
+      renderItem={renderItem}
+      ListEmptyComponent={!active ? null :
         isLoading || refreshing ? (
           <Loading label="Loading your feed"><FeedSkeleton /></Loading>
         ) : error ? (
@@ -89,11 +112,11 @@ export default function ActivityFeed({
       }
       onScrollBeginDrag={() => { scrolled.current = true }}
       onEndReached={() => {
-        if (scrolled.current && hasMore && !error) onLoadMore()
+        if (active && scrolled.current && hasMore && !error) onLoadMore()
       }}
       onEndReachedThreshold={0.5}
       ListFooterComponent={
-        loadingMore ? (
+        loadingMore && active ? (
           <ActivityIndicator className="py-4" color={colors.accent} />
         ) : activities.length > 0 && (hasMore || error) ? (
           <View className="items-center gap-2 py-4">

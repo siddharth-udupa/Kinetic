@@ -281,7 +281,11 @@ export function useUserLocation({
   useEffect(() => {
     // Wait for the stored choice before asking, so a manual point is not
     // immediately overwritten by a prompt the visitor already answered.
-    if (!requestOnMount || !isHydrated || autoRequestedRef.current) return
+    if (!requestOnMount) {
+      autoRequestedRef.current = false
+      return
+    }
+    if (!isHydrated || autoRequestedRef.current) return
     autoRequestedRef.current = true
     void request()
   }, [requestOnMount, isHydrated, request])

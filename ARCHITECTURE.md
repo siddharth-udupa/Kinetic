@@ -1049,6 +1049,20 @@ the destination skeleton only after the session is confirmed. The feed, weekly
 streak, routes, activity details, map, analysis and recording views replace their
 own placeholders as each becomes ready. The shared pulse respects reduced motion.
 
+### Mobile dashboard tabs
+
+Home, Maps, Groups and You mount on first visit and retain their layout and
+scroll position. Only the selected panel receives touches and accessibility
+focus. Record pushes its own stack screen. The tab indicator animates a
+translation without moving the layout.
+
+`useTabMaps` delays cold map creation by 100 ms. Rapid switches keep the
+same MapLibre views attached, including visible Home previews. The Android
+dashboard uses textures so hiding a panel also hides the map. After 20 seconds
+away from a tab, or a memory warning while hidden, its native maps are released.
+The selected loop stays in React state. Leaving the dashboard also starts
+the idle timeout.
+
 ### Mobile error recovery
 
 The root `Slot` uses Expo Router's `unstable_screenErrorBoundary` to retry a failed

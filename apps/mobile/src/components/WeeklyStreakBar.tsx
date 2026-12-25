@@ -12,7 +12,7 @@ import { API_URL } from "@/lib/env"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-export default function WeeklyStreakBar({ userId }: { userId: string }) {
+export default function WeeklyStreakBar({ userId, active }: { userId: string, active: boolean }) {
   const { colors } = useTheme()
   const router = useRouter()
   const [streak, setStreak] = useState<WeeklyStreak | null>()
@@ -39,6 +39,7 @@ export default function WeeklyStreakBar({ userId }: { userId: string }) {
   }, [userId])
 
   useEffect(() => {
+    if (!active) return
     void load()
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") void load()
@@ -47,16 +48,17 @@ export default function WeeklyStreakBar({ userId }: { userId: string }) {
       request.current++
       subscription.remove()
     }
-  }, [load])
+  }, [active, load])
 
   useEffect(() => {
-    if (!streak) return
+    if (!active || !streak) return
     const midnight = new Date(streak.now)
     midnight.setHours(24, 0, 0, 0)
     const timer = setTimeout(load, Math.max(1000, midnight.getTime() - Date.now()))
     return () => clearTimeout(timer)
-  }, [streak, load])
+  }, [active, streak, load])
 
+  if (!active && !streak) return <View className={streakContainer} />
   if (!streak) {
     return (
       <View className={streakContainer}>

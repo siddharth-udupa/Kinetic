@@ -132,10 +132,11 @@ export function TabBar({ activeTab, onSelect, onRecord }: {
         position: "absolute",
         top: 7,
         bottom: 7,
-        left: `${index * 100 / TABS.length}%`,
+        left: 0,
+        transform: [{ translateX: `${index * 100}%` }],
         width: `${100 / TABS.length}%`,
         alignItems: "center",
-        transitionProperty: "left",
+        transitionProperty: "transform",
         transitionDuration: reducedMotion ? 0 : 230,
         transitionTimingFunction: "ease-out",
       }}>

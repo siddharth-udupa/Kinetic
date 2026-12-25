@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useMemo, useRef, useState } from "react"
 import { Pressable, Text, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import type { LoopResponse, LoopRoute } from "@repo/validation"
@@ -12,10 +12,11 @@ import RoutePlannerSheet from "./map/RoutePlannerSheet"
 import TileProviderPicker from "./map/TileProviderPicker"
 
 export type MapScreenProps = {
+  showMap: boolean
   encodedPolyline?: string
 }
 
-export default function MapScreen({ encodedPolyline }: MapScreenProps) {
+export default memo(function MapScreen({ showMap, encodedPolyline }: MapScreenProps) {
   const { colors } = useTheme()
   const router = useRouter()
   const { providerId, selectProvider, camera } = useRouteSession()
@@ -33,7 +34,7 @@ export default function MapScreen({ encodedPolyline }: MapScreenProps) {
   // provider view and the layer controls as they were; the planner below asks
   // again before it will build a loop.
   const { location, status, request, isManual, setManualLocation } =
-    useUserLocation({ requestOnMount: true })
+    useUserLocation({ requestOnMount: showMap })
 
   /* A city-level guess is not a start point: it is usually a network lookup
      rather than a GPS fix, and it can be hundreds of kilometres out. */
@@ -83,6 +84,9 @@ export default function MapScreen({ encodedPolyline }: MapScreenProps) {
     [setManualLocation, stopPicking],
   )
 
+  // Keep the planner and selected loop when idle native resources are released.
+  if (!showMap) return null
+
   return (
     <View className="flex-1 bg-page relative">
       <MapView
@@ -90,7 +94,7 @@ export default function MapScreen({ encodedPolyline }: MapScreenProps) {
         routes={mapRoutes}
         activeRouteId={activeRouteId}
         encodedPolyline={encodedPolyline}
-        isStatic={false}
+        androidView="texture"
         providerId={providerId}
         userLocation={location}
         isPicking={isPicking}
@@ -263,4 +267,4 @@ export default function MapScreen({ encodedPolyline }: MapScreenProps) {
       />
     </View>
   )
-}
+})

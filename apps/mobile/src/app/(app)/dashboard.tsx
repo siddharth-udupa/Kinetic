@@ -1,12 +1,12 @@
-import { useState, Suspense, lazy } from "react"
-import { View, Text, ScrollView, Pressable } from "react-native"
-import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated"
+import { useState, Suspense, lazy, memo, useEffect, type ReactNode } from "react"
+import { View, Text, ScrollView, Pressable, Platform, StyleSheet } from "react-native"
 import { Image } from "expo-image"
-import { useSession, signOut } from "@/lib/auth-client"
-import { Redirect, useRouter } from "expo-router"
+import { useSession, signOut, type User } from "@/lib/auth-client"
+import { Redirect, useIsFocused, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
 import { MapSkeleton } from "@/components/ui/loading/MapSkeletons"
 import ActivityFeed from "@/components/ActivityFeed"
+import { useTabMaps } from "@/hooks/useTabMaps"
 import { useActivities } from "@/hooks/useActivities"
 import { useTheme } from "@/hooks/useTheme"
 import { HeaderIconButton, TabBar, TopBar, type TabKey } from "@/components/ui/shell/Navigation"
@@ -19,10 +19,6 @@ export default function DashboardScreen() {
   const { data: session } = useSession()
   const router = useRouter()
   const { colors } = useTheme()
-  const reducedMotion = useReducedMotion()
-  const [activeTab, setActiveTab] = useState<TabKey>("home")
-
-  const { revision, activities, isLoading, refreshing, error, refetch, hasMore, loadingMore, loadMore } = useActivities(session?.user.id)
 
   if (!session) {
     return <Redirect href="/(auth)/auth" />
@@ -40,52 +36,94 @@ export default function DashboardScreen() {
         <HeaderIconButton icon="notifications-outline" label="Notifications" onPress={() => router.push("/(app)/notifications")} />
       </TopBar>
 
-      <Animated.View key={activeTab} style={{ flex: 1 }} entering={reducedMotion ? undefined : FadeIn.duration(200)}>
-        {activeTab === "home" && (
-          <ActivityFeed
-            user={session.user}
-            revision={revision}
-            activities={activities}
-            isLoading={isLoading}
-            refreshing={refreshing}
-            onRefresh={refetch}
-            hasMore={hasMore}
-            loadingMore={loadingMore}
-            onLoadMore={loadMore}
-            error={error}
-            contentContainerStyle={{ paddingBottom: 32 }}
-          />
-        )}
+      <DashboardTabs user={session.user} />
+    </View>
+  )
+}
 
-        {activeTab === "maps" && (
-          <Suspense fallback={<MapSkeleton />}>
-            <LazyMapScreen />
-          </Suspense>
-        )}
+function DashboardTabs({ user }: { user: User }) {
+  const router = useRouter()
+  const focused = useIsFocused()
+  const [activeTab, setActiveTab] = useState<TabKey>("home")
 
-        {activeTab === "you" ? (
-          <AccountTab user={session.user} />
-        ) : null}
-
-        {activeTab !== "home" && activeTab !== "maps" && activeTab !== "you" ? (
-          <PlaceholderTab tab={activeTab} />
-        ) : null}
-      </Animated.View>
-
-      {/* BOTTOM TAB BAR — in flow rather than absolutely positioned, so the
-          content above it is never hidden underneath it. */}
+  return (
+    <>
+      <View className="flex-1 overflow-hidden">
+        <TabPanel active={activeTab === "home"}>
+          <HomeTab user={user} active={focused && activeTab === "home"} />
+        </TabPanel>
+        <TabPanel active={activeTab === "maps"}>
+          <MapsTab active={focused && activeTab === "maps"} />
+        </TabPanel>
+        <TabPanel active={activeTab === "groups"}>
+          <PlaceholderTab tab="groups" />
+        </TabPanel>
+        <TabPanel active={activeTab === "you"}>
+          <AccountTab user={user} />
+        </TabPanel>
+      </View>
       <TabBar
         activeTab={activeTab}
         onSelect={setActiveTab}
         onRecord={() => router.push("/(app)/recorder/recorder")}
       />
+    </>
+  )
+}
+
+// Keep native views attached at their original size. Changing the key or
+// collapsing the layout tears down map surfaces even during a quick round trip.
+function TabPanel({ active, children }: { active: boolean, children: ReactNode }) {
+  const [visited, setVisited] = useState(active)
+  useEffect(() => {
+    if (active && !visited) setVisited(true)
+  }, [active, visited])
+  if (!active && !visited) return null
+
+  return (
+    <View
+      collapsable={false}
+      style={[StyleSheet.absoluteFill, !active && styles.hidden]}
+      pointerEvents={active ? "auto" : "none"}
+      accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? "auto" : "no-hide-descendants"}
+    >
+      {children}
     </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  hidden: Platform.OS === "web" ? { display: "none" } : { opacity: 0 },
+})
+
+const HomeTab = memo(function HomeTab({ user, active }: { user: User, active: boolean }) {
+  const { refetch, loadMore, ...feed } = useActivities(user.id)
+  return (
+    <ActivityFeed
+      {...feed}
+      active={active}
+      user={user}
+      onRefresh={refetch}
+      onLoadMore={loadMore}
+      contentContainerStyle={{ paddingBottom: 32 }}
+    />
+  )
+})
+
+function MapsTab({ active }: { active: boolean }) {
+  const ready = useTabMaps(active)
+  return (
+    <Suspense fallback={active ? <MapSkeleton /> : null}>
+      <LazyMapScreen showMap={ready} />
+      {active && !ready && <MapSkeleton />}
+    </Suspense>
   )
 }
 
 /** The account tab. Sign-out sits under the profile it acts on, as a full-width
  *  row, so the consequence of the tap is legible before it happens. */
-function AccountTab({ user }: { user: { name?: string | null; email?: string | null; image?: string | null } }) {
+const AccountTab = memo(function AccountTab({ user }: { user: User }) {
   const { colors } = useTheme()
   const router = useRouter()
   const [isSigningOut, setIsSigningOut] = useState(false)
@@ -162,10 +200,10 @@ function AccountTab({ user }: { user: { name?: string | null; email?: string | n
       </View>
     </ScrollView>
   )
-}
+})
 
 /** A tab with no screen yet — the real tabs minus the content. */
-function PlaceholderTab({ tab }: { tab: TabKey }) {
+const PlaceholderTab = memo(function PlaceholderTab({ tab }: { tab: TabKey }) {
   const { colors } = useTheme()
   const label = tab.charAt(0).toUpperCase() + tab.slice(1)
 
@@ -186,4 +224,4 @@ function PlaceholderTab({ tab }: { tab: TabKey }) {
       </Text>
     </View>
   )
-}
+})
