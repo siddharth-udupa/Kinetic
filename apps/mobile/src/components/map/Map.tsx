@@ -144,7 +144,7 @@ export default function MapView({
   activeRouteId,
   isStatic = false,
   androidView = isStatic ? "texture" : undefined,
-  providerId = DEFAULT_TILE_PROVIDER,
+  providerId: selectedProviderId,
   style,
   boundsPadding,
   userLocation,
@@ -156,6 +156,8 @@ export default function MapView({
   // MapLibre paint props take literal colours, so the layer colours come from
   // the theme hook rather than a CSS var.
   const { colors, isDark } = useTheme()
+  // Feed previews have no picker. Explicit providers already account for map overrides.
+  const providerId = selectedProviderId ?? getTileProviderForScheme(DEFAULT_TILE_PROVIDER, isDark ? "dark" : "light")
 
   const decodedRoutes = useMemo(() => {
     if (livePoints && livePoints.length > 0) {

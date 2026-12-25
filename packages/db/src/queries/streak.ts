@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm"
 import { db } from "../db"
 import { activities } from "../schema"
 
-type Workout = { id: string, title: string, day: number }
+type Workout = { id: string, title: string, type: typeof activities.$inferSelect.type, day: number }
 
 export async function getWeeklyStreak(userId: string, timeZone: string, now = new Date()) {
   // Drizzle writes start times as UTC. Legacy undated rows use the database's
@@ -21,7 +21,7 @@ export async function getWeeklyStreak(userId: string, timeZone: string, now = ne
     )
     SELECT (monday::date - date_trunc('week', local_start)::date) / 7 AS "weeksAgo",
       json_agg(json_build_object(
-        'id', activity_id, 'title', coalesce(nullif(title, ''), initcap(type::text)),
+        'id', activity_id, 'type', type, 'title', coalesce(nullif(title, ''), initcap(type::text)),
         'day', extract(isodow FROM local_start) - 1
       ) ORDER BY started DESC) FILTER (WHERE local_start >= monday) AS workouts
     FROM dates

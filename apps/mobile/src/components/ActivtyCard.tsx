@@ -1,6 +1,8 @@
-import { Ionicons as ExpoIonicons, MaterialCommunityIcons as ExpoMaterialCommunityIcons } from "@expo/vector-icons"
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons"
+import { Image } from "expo-image"
 import type { ActivityCardType, PreferencesType } from "@repo/types"
 import {
+  distanceUnitLabel,
   formatDateAndTime,
   formatDurationShort,
   formatPace,
@@ -9,82 +11,18 @@ import {
   mpsToSpeed,
 } from "@repo/units"
 import { useRouter } from "expo-router"
-import { styled } from "nativewind"
-import { useMemo } from "react"
-import { Text, TouchableOpacity, View } from "react-native"
+import { TouchableOpacity, useWindowDimensions, View } from "react-native"
+import { useTheme } from "@/hooks/useTheme"
 import type { User } from "@/lib/auth-client"
+import { FeedText } from "./FeedText"
+import { feedSport } from "./feedSport"
 import ActivityMap from "./map/Map"
-
-// v5 dropped the global `cssInterop` registration, so third-party components
-// need a `styled` wrapper to take `className`. `styled` returns a new component
-// rather than mutating the original, hence these local names.
-const Ionicons = styled(ExpoIonicons)
-const MaterialCommunityIcons = styled(ExpoMaterialCommunityIcons)
 
 interface ActivityCardProps {
   showMap: boolean
   activity: ActivityCardType
   preferences: PreferencesType
   user: User
-}
-
-const getSportIcon = (type: string, size = 22) => {
-  const normalized = type?.toLowerCase() || ""
-
-  if (normalized.includes("walk")) {
-    return <MaterialCommunityIcons name="walk" size={size} className="text-accent" />
-  }
-  if (normalized.includes("run")) {
-    return (
-      <MaterialCommunityIcons name="run" size={size} className="text-accent" />
-    )
-  }
-  if (
-    normalized.includes("ride") ||
-    normalized.includes("cycle") ||
-    normalized.includes("bike")
-  ) {
-    return (
-      <MaterialCommunityIcons name="bike" size={size} className="text-accent" />
-    )
-  }
-  if (normalized.includes("hike")) {
-    return (
-      <MaterialCommunityIcons
-        name="hiking"
-        size={size}
-        className="text-accent"
-      />
-    )
-  }
-  if (normalized.includes("swim")) {
-    return (
-      <MaterialCommunityIcons name="swim" size={size} className="text-accent" />
-    )
-  }
-  return (
-    <MaterialCommunityIcons
-      name="lightning-bolt"
-      size={size}
-      className="text-accent"
-    />
-  )
-}
-
-const getSportLabel = (type: string) => {
-  const normalized = type?.toLowerCase() || ""
-  if (normalized.includes("run")) return "Run"
-  if (normalized.includes("walk")) return "Walk"
-  if (
-    normalized.includes("ride") ||
-    normalized.includes("cycle") ||
-    normalized.includes("bike")
-  ) {
-    return "Ride"
-  }
-  if (normalized.includes("hike")) return "Hike"
-  if (normalized.includes("swim")) return "Swim"
-  return "Activity"
 }
 
 export default function ActivityCard({
@@ -100,19 +38,17 @@ export default function ActivityCard({
     preferences?.timeFormat,
   )
 
-  const isRunOrWalk = ["run", "walk", "hike"].some((type) =>
-    activity.type?.toLowerCase().includes(type),
-  )
-  const isRide = ["ride", "cycle", "bike"].some((type) =>
-    activity.type?.toLowerCase().includes(type),
-  )
+  const { colors } = useTheme()
+  const { width, fontScale } = useWindowDimensions()
+  const showMetricIcons = width >= 380 * fontScale
+  const sport = feedSport(activity.type)
+  const isRunOrWalk = ["Run", "Walk", "Hike"].includes(sport.label)
+  const isRide = sport.label === "Ride"
 
   const distanceVal = metersToDistance(
     activity.distance,
     preferences?.distanceUnit,
   )
-  const distanceUnitLabel =
-    preferences?.distanceUnit === "imperial" ? "mi" : "km"
   const durationStr = formatDurationShort(activity.duration)
 
   let elevation = { label: "Elev gain", value: activity.elevationGain }
@@ -145,83 +81,80 @@ export default function ActivityCard({
     secondaryStatValue = `${speedValue} ${speedUnit}`
   }
 
-  const stats = useMemo(
-    () => [
-      { label: "Distance", value: `${distanceVal} ${distanceUnitLabel}` },
-      { label: secondaryStatLabel, value: secondaryStatValue },
-      { label: "Moving time", value: durationStr },
-    ],
-    [
-      distanceVal,
-      distanceUnitLabel,
-      durationStr,
-      secondaryStatLabel,
-      secondaryStatValue,
-    ],
-  )
-
-  const handlePressCard = () => {
-    if (activity.activityId) {
-      router.push(`/activities/${activity.activityId}`)
-    }
-  }
+  const stats = [
+    { label: "Distance", value: `${distanceVal} ${distanceUnitLabel(preferences.distanceUnit)}`, icon: "map-marker-distance" },
+    { label: secondaryStatLabel, value: secondaryStatValue, icon: "speedometer" },
+    { label: "Moving time", value: durationStr, icon: "timer-outline" },
+  ] as const
 
   return (
-    <TouchableOpacity
-      onPress={handlePressCard}
-      activeOpacity={0.8}
-      accessibilityRole="button"
-      className="w-full max-w-[680px] self-center bg-surface mb-3 border-t border-line"
-    >
-      <View className="px-5 pt-5">
-        <View className="flex-row items-center gap-2">
-          {getSportIcon(activity.type, 19)}
-          <Text className="font-bold text-accent-text">{getSportLabel(activity.type)}</Text>
-          <Text className="flex-1 text-xs text-ink-secondary text-right">{formattedDate} at {formattedTime}</Text>
+    <View className="w-full max-w-[680px] self-center px-3 mb-4">
+      <TouchableOpacity
+        onPress={() => router.push(`/activities/${activity.activityId}`)}
+        activeOpacity={0.8}
+        accessibilityRole="link"
+        className="overflow-hidden rounded-2xl border border-line bg-surface"
+      >
+        <View className="p-4">
+          <View className="flex-row items-center gap-3">
+            <View className="size-10 items-center justify-center overflow-hidden rounded-full bg-surface-muted">
+              {user.image ? (
+                <Image source={user.image} style={{ width: 40, height: 40 }} />
+              ) : (
+                <Ionicons name="person-outline" size={20} color={colors.inkMuted} />
+              )}
+            </View>
+            <View className="flex-1">
+              <FeedText weight="700" numberOfLines={1} className="text-[15px] tracking-tight text-ink">
+                {user.name || "User"}
+              </FeedText>
+              <View className="mt-0.5 flex-row items-center gap-1.5">
+                <Ionicons name="calendar-outline" size={14} color={colors.inkMuted} />
+                <FeedText weight="500" className="flex-1 text-xs text-ink-muted">
+                  {formattedDate} · {formattedTime}
+                </FeedText>
+              </View>
+            </View>
+            <View className="size-10 items-center justify-center rounded-xl border border-accent-soft bg-accent-soft">
+              <MaterialCommunityIcons name={sport.icon} size={22} color={colors.accent} />
+            </View>
+          </View>
+          <FeedText weight="600" className="mt-4 text-sm text-accent-text">{sport.label}</FeedText>
+          <FeedText weight="800" className="mt-1 text-[19px] leading-6 tracking-[-0.57px] text-ink">
+            {activity.title || "Untitled activity"}
+          </FeedText>
+          {activity.description ? (
+            <FeedText numberOfLines={3} className="mt-2 text-[13px] leading-5 text-ink-secondary">
+              {activity.description}
+            </FeedText>
+          ) : null}
+          <View className="mt-4 flex-row py-3">
+            {stats.map(({ label, value, icon }, index) => (
+              <View key={label} className={index ? "flex-1 border-l border-line-strong px-1.5" : "flex-1 pl-1 pr-2"}>
+                <View className="flex-row items-center gap-1">
+                  {showMetricIcons && <MaterialCommunityIcons name={icon} size={14} color={colors.inkMuted} />}
+                  <FeedText weight="500" className="shrink text-xs text-ink-muted">{label}</FeedText>
+                </View>
+                <FeedText weight="800" numberOfLines={1} adjustsFontSizeToFit style={{ fontVariant: ["tabular-nums"] }}
+                  className="mt-1 text-[15px] tracking-[-0.45px] text-ink">
+                  {value}
+                </FeedText>
+              </View>
+            ))}
+          </View>
+          {activity.location ? (
+            <View className="mt-3 flex-row items-center gap-1.5">
+              <Ionicons name="location-outline" size={14} color={colors.inkMuted} />
+              <FeedText weight="500" numberOfLines={1} className="flex-1 text-xs text-ink-muted">{activity.location}</FeedText>
+            </View>
+          ) : null}
         </View>
-        <Text className="mt-2 text-[25px] leading-8 tracking-tight font-black text-ink">
-          {activity.title || "Untitled activity"}
-        </Text>
-        {activity.description ? (
-          <Text numberOfLines={4} className="mt-1 text-sm leading-5 text-ink-secondary">{activity.description}</Text>
-        ) : null}
-        {activity.location ? (
-          <View className="flex-row items-center mt-3.5">
-            <Ionicons
-              name="location-outline"
-              size={15}
-              className="text-ink-muted"
-            />
-            <Text
-              numberOfLines={1}
-              className="flex-1 text-xs leading-4 font-medium text-ink-muted ml-1.5"
-            >
-              {activity.location}
-            </Text>
+        {activity.encodedPolyline ? (
+          <View pointerEvents="none" className="mx-3 mb-3 h-56 overflow-hidden rounded-xl border border-line bg-surface-muted">
+            {showMap && <ActivityMap encodedPolyline={activity.encodedPolyline} isStatic style={{ width: "100%", height: "100%" }} />}
           </View>
         ) : null}
-      </View>
-      {activity.encodedPolyline ? (
-        <View pointerEvents="none" className="h-52 mt-4 bg-surface-muted">
-          {showMap && <ActivityMap encodedPolyline={activity.encodedPolyline} isStatic style={{ width: "100%", height: "100%" }} />}
-        </View>
-      ) : null}
-      <View className="flex-row gap-2 px-5 py-5">
-        {stats.map(stat => (
-          <View key={stat.label} className="flex-1">
-            <Text className="text-xs font-medium text-ink-secondary">{stat.label}</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit className="mt-1 text-xl tracking-tight font-extrabold text-ink">
-              {stat.value}
-            </Text>
-          </View>
-        ))}
-      </View>
-      <View className="mx-5 flex-row items-center gap-2 border-t border-line py-3">
-        <Ionicons name="person-circle-outline" size={19} className="text-ink-muted" />
-        <Text numberOfLines={1} className="flex-1 text-sm text-ink-secondary">{user.name || "Athlete"}</Text>
-        <Text className="font-semibold text-accent-text">View details</Text>
-        <Ionicons name="chevron-forward" size={16} className="text-accent-text" />
-      </View>
-    </TouchableOpacity>
+      </TouchableOpacity>
+    </View>
   )
 }

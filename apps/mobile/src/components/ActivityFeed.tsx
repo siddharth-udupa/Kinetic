@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react"
-import { FlatList, TouchableOpacity, View, Text, ActivityIndicator, type ViewToken, type FlatListProps } from "react-native"
+import { FlatList, TouchableOpacity, View, ActivityIndicator, type ViewToken, type FlatListProps } from "react-native"
+import { FeedFonts, FeedText } from "./FeedText"
 import { FeedSkeleton } from "./ui/loading/FeedSkeleton"
 import { Loading } from "./ui/loading/Skeleton"
 import WeeklyStreakBar from "./WeeklyStreakBar"
@@ -79,64 +80,66 @@ export default function ActivityFeed({
   const scrolled = useRef(false)
 
   return (
-    <FlatList
-      data={activities}
-      extraData={visible}
-      viewabilityConfig={visibility}
-      onViewableItemsChanged={onVisible}
-      ListHeaderComponent={
-        <WeeklyStreakBar active={active} key={`${user.id}:${revision}`} userId={user.id} />
-      }
-      keyExtractor={(item) => item.activityId}
-      renderItem={renderItem}
-      ListEmptyComponent={!active ? null :
-        isLoading || refreshing ? (
-          <Loading label="Loading your feed"><FeedSkeleton /></Loading>
-        ) : error ? (
-          <View className="p-8 items-center justify-center">
-            <Text className="text-danger-text text-sm text-center font-medium">
-              {error}
-            </Text>
-            <TouchableOpacity onPress={onRefresh} accessibilityRole="button" className="mt-3 px-4 py-2">
-              <Text className="text-accent-text font-semibold">Try again</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View className="p-8 items-center justify-center">
-            <Ionicons name="fitness-outline" size={48} color={colors.inkDisabled} />
-            <Text className="text-ink-muted text-sm mt-2 text-center font-medium">
-              Tap Record to start tracking or use + to log a past activity.
-            </Text>
-          </View>
-        )
-      }
-      onScrollBeginDrag={() => { scrolled.current = true }}
-      onEndReached={() => {
-        if (active && scrolled.current && hasMore && !error) onLoadMore()
-      }}
-      onEndReachedThreshold={0.5}
-      ListFooterComponent={
-        loadingMore && active ? (
-          <ActivityIndicator className="py-4" color={colors.accent} />
-        ) : activities.length > 0 && (hasMore || error) ? (
-          <View className="items-center gap-2 py-4">
-            {error && <Text className="text-danger-text text-sm">{error}</Text>}
-            <TouchableOpacity
-              onPress={hasMore ? onLoadMore : onRefresh}
-              accessibilityRole="button"
-              className="rounded-xl bg-surface px-4 py-2"
-            >
-              <Text className="text-ink font-semibold">
-                {error ? "Try again" : "Load more"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ) : null
-      }
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={contentContainerStyle}
-      refreshing={refreshing && activities.length > 0}
-      onRefresh={onRefresh}
-    />
+    <FeedFonts>
+      <FlatList
+        data={activities}
+        extraData={visible}
+        viewabilityConfig={visibility}
+        onViewableItemsChanged={onVisible}
+        ListHeaderComponent={
+          <WeeklyStreakBar active={active} key={`${user.id}:${revision}`} userId={user.id} />
+        }
+        keyExtractor={(item) => item.activityId}
+        renderItem={renderItem}
+        ListEmptyComponent={!active ? null :
+          isLoading || refreshing ? (
+            <Loading label="Loading your feed"><FeedSkeleton /></Loading>
+          ) : error ? (
+            <View className="p-8 items-center justify-center">
+              <FeedText weight="500" className="text-danger-text text-sm text-center">
+                {error}
+              </FeedText>
+              <TouchableOpacity onPress={onRefresh} accessibilityRole="button" className="mt-3 px-4 py-2">
+                <FeedText weight="500" className="text-accent-text">Try again</FeedText>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View className="p-8 items-center justify-center">
+              <Ionicons name="fitness-outline" size={48} color={colors.inkDisabled} />
+              <FeedText weight="500" className="text-ink-muted text-sm mt-2 text-center">
+                Tap Record to start tracking or use + to log a past activity.
+              </FeedText>
+            </View>
+          )
+        }
+        onScrollBeginDrag={() => { scrolled.current = true }}
+        onEndReached={() => {
+          if (active && scrolled.current && hasMore && !error) onLoadMore()
+        }}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={
+          loadingMore && active ? (
+            <ActivityIndicator className="py-4" color={colors.accent} />
+          ) : activities.length > 0 && (hasMore || error) ? (
+            <View className="items-center gap-2 py-4">
+              {error && <FeedText weight="500" className="text-danger-text text-sm">{error}</FeedText>}
+              <TouchableOpacity
+                onPress={hasMore ? onLoadMore : onRefresh}
+                accessibilityRole="button"
+                className="rounded-xl bg-surface px-4 py-2"
+              >
+                <FeedText weight="500" className="text-ink">
+                  {error ? "Try again" : "Load more"}
+                </FeedText>
+              </TouchableOpacity>
+            </View>
+          ) : null
+        }
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={contentContainerStyle}
+        refreshing={refreshing && activities.length > 0}
+        onRefresh={onRefresh}
+      />
+    </FeedFonts>
   )
 }
