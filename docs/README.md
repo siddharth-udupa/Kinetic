@@ -1,13 +1,19 @@
+# Kinetic
+
+[Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [Colour token rename](COLOR-RENAME.md)
+
+Run the commands below from the repository root.
+
 ## Local development
 
 Set up the local tileset before starting the apps. See the
-[tile-provider README](apps/tile-provider/README.md).
+[tile-provider README](../apps/tile-provider/README.md).
 
 ```bash
 pnpm dev
 ```
 
-from the root. This starts all four workspace apps — web (`:3000`),
+This starts all four workspace apps — web (`:3000`),
 mobile/Metro (`:8081`), tile provider (`:4000`) and route engine (`:8003`) — in
 parallel, plus the Valhalla routing server (`:8002`) in Docker. The script waits
 for Valhalla to report healthy before starting the apps, so the engine does not
@@ -26,7 +32,7 @@ the routing container.
 
 If Valhalla is down, routing requests fail with `502`. The engine keeps the
 configured upstream address private and has no public fallback. See the
-[route engine README](apps/route-engine/README.md) for limits and live tests.
+[route engine README](../apps/route-engine/README.md) for limits and live tests.
 
 ## Docker
 
@@ -62,4 +68,4 @@ refuses the Neon hostname, containers otherwise fail with
 resolvers with `DOCKER_DNS` and `DOCKER_DNS_FALLBACK` if your network blocks
 public DNS.
 
-See `ARCHITECTURE.md` §19 for the Dockerfile stages and environment details.
+See [Architecture](ARCHITECTURE.md) §19 for the Dockerfile stages and environment details.

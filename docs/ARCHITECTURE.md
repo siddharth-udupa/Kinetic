@@ -104,8 +104,11 @@ Strava-clone/
 ├── Dockerfile                3-stage: deps → build → standalone runner
 ├── biome.json                formatter (tabs, double quotes) + linter  ← the real linter
 ├── pnpm-workspace.yaml       apps/*, packages/*, allowBuilds for native modules
-├── ROADMAP.md                what to build next
-└── PersonalNotes.md          scratch todo
+└── docs/
+    ├── README.md             local development and Docker
+    ├── ARCHITECTURE.md       system map and invariants
+    ├── ROADMAP.md            what to build next
+    └── COLOR-RENAME.md       colour token rename
 ```
 
 ---
@@ -892,7 +895,7 @@ and 64 Valhalla requests, with up to eight in flight. Only a missing road
 match gets a wider snap retry. Duplicate repair requests are skipped within
 the same search. Each process admits two searches and eight independent
 custom path requests. A full pool returns `429` with `Retry-After`.
-See [route engine](apps/route-engine/README.md) for selection and live tests.
+See [route engine](../apps/route-engine/README.md) for selection and live tests.
 
 ### Manual route planning
 
@@ -1195,7 +1198,7 @@ thread, keeping the last selection visible after release.
 > [!important] The default map on **both** platforms is a self-hosted South-India vector tileset
 > Not OpenStreetMap. `DEFAULT_TILE_PROVIDER = "southIndia"`, served from
 > `apps/tile-provider/data/south-india.mbtiles`. The source extract and generated
-> tileset are local files. See the [tile-provider README](apps/tile-provider/README.md).
+> tileset are local files. See the [tile-provider README](../apps/tile-provider/README.md).
 
 ### The data flow
 

@@ -1,7 +1,7 @@
 # `@repo/shared`
 
 Cross-app constants and the palette. Ships raw TypeScript, like every other
-package here — there is no build step (see `ARCHITECTURE.md`).
+package here — there is no build step (see [architecture](../../docs/ARCHITECTURE.md)).
 
 | File | What it holds |
 | --- | --- |
