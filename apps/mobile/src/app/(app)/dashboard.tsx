@@ -1,5 +1,6 @@
 import { useState, Suspense, lazy, memo, useEffect, type ReactNode } from "react"
 import { View, Text, ScrollView, Pressable, Platform, StyleSheet } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Image } from "expo-image"
 import { useSession, signOut, type User } from "@/lib/auth-client"
 import { Redirect, useIsFocused, useRouter } from "expo-router"
@@ -17,7 +18,6 @@ const LazyMapScreen = lazy(() => import("@/components/MapScreen"))
 
 export default function DashboardScreen() {
   const { data: session } = useSession()
-  const router = useRouter()
   const { colors } = useTheme()
 
   if (!session) {
@@ -29,13 +29,6 @@ export default function DashboardScreen() {
       {/* Follows the resolved theme: a pinned `dark-content` puts dark glyphs on a dark bar. */}
       <ThemeStatusBar />
 
-      <TopBar>
-        <HeaderIconButton icon="add-outline" label="Log activity manually" onPress={() => router.push("/(app)/upload/manual")} />
-        <HeaderIconButton icon="chatbubble-ellipses-outline" label="Messages" onPress={() => router.push("/(app)/messages")} />
-        <HeaderIconButton icon="search-outline" label="Search activities" onPress={() => router.push("/(app)/search")} />
-        <HeaderIconButton icon="notifications-outline" label="Notifications" onPress={() => router.push("/(app)/notifications")} />
-      </TopBar>
-
       <DashboardTabs user={session.user} />
     </View>
   )
@@ -44,16 +37,31 @@ export default function DashboardScreen() {
 function DashboardTabs({ user }: { user: User }) {
   const router = useRouter()
   const focused = useIsFocused()
+  const insets = useSafeAreaInsets()
   const [activeTab, setActiveTab] = useState<TabKey>("home")
+
+  const actions = (
+    <>
+      <HeaderIconButton icon="add-outline" label="Log activity manually" onPress={() => router.push("/(app)/upload/manual")} />
+      <HeaderIconButton icon="chatbubble-ellipses-outline" label="Messages" onPress={() => router.push("/(app)/messages")} />
+      <HeaderIconButton icon="search-outline" label="Search activities" onPress={() => router.push("/(app)/search")} />
+      <HeaderIconButton icon="notifications-outline" label="Notifications" onPress={() => router.push("/(app)/notifications")} />
+    </>
+  )
 
   return (
     <>
+      {activeTab !== "maps" && <TopBar>{actions}</TopBar>}
       <View className="flex-1 overflow-hidden">
         <TabPanel active={activeTab === "home"}>
           <HomeTab user={user} active={focused && activeTab === "home"} />
         </TabPanel>
         <TabPanel active={activeTab === "maps"}>
           <MapsTab active={focused && activeTab === "maps"} />
+          <View className="absolute flex-row rounded-full bg-surface shadow-md"
+            style={{ top: insets.top + 10, right: insets.right + 12 }}>
+            {actions}
+          </View>
         </TabPanel>
         <TabPanel active={activeTab === "groups"}>
           <PlaceholderTab tab="groups" />

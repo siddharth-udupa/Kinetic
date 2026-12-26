@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, type Ref } from "react"
-import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from "react-native"
+import { useEffect, useMemo, useRef, useState, type Ref } from "react"
+import { Platform, View, Text, StyleSheet, type StyleProp, type ViewStyle } from "react-native"
+import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import { MaterialCommunityIcons } from "@expo/vector-icons"
-import type { CameraRef, InitialViewState, LngLatBounds, MapRef, ViewAnnotationRef, ViewState } from "@maplibre/maplibre-react-native"
+import type { CameraRef, InitialViewState, LngLatBounds, MapRef, ViewState } from "@maplibre/maplibre-react-native"
 import { decodePolyline } from "@repo/gpx"
 import {
   getMapLibreStyle,
@@ -47,7 +48,7 @@ export type MapProps = {
     closed: boolean
     pending: boolean
     reset: number
-    onMove?: (index: number, point: Waypoint) => void
+    onMove?: (index: number, point: Waypoint | { dx: number; dy: number }) => Promise<void>
     onSelect?: (index: number) => void
     onLegs?: (indices: number[]) => void
     onMapError: (failed: boolean) => void
@@ -113,13 +114,12 @@ export function routeBounds(points: Waypoint[], minDelta = 0.004): LngLatBounds 
 }
 
 function EditorPin({ editor, index }: { editor: NonNullable<MapProps["editor"]>, index: number }) {
-  const annotation = useRef<ViewAnnotationRef>(null)
+  const [offset, setOffset] = useState<[number, number]>([0, 0])
   if (!MapLibreModule) return null
-
   const { Marker, ViewAnnotation } = MapLibreModule
   const { points, closed, onMove } = editor
   const { lat, lng } = points[index]
-  const badge = { index, count: points.length, closed }
+  const badge = <WaypointBadge index={index} count={points.length} closed={closed} />
   const pin = {
     lngLat: [lng, lat] as [number, number],
     style: styles.pin,
@@ -129,14 +129,34 @@ function EditorPin({ editor, index }: { editor: NonNullable<MapProps["editor"]>,
     },
   }
 
-  // A live view shows the first tap without waiting for a route or an Android
-  // annotation bitmap. Only Edit needs MapLibre's native drag handling.
-  if (!onMove) return <Marker {...pin}><WaypointBadge {...badge} /></Marker>
-
-  return <ViewAnnotation {...pin} ref={annotation} draggable
-    onDragEnd={({ nativeEvent: { lngLat: [lng, lat] } }) => onMove(index, { lat, lng })}>
-    <WaypointBadge {...badge} onLayout={() => annotation.current?.refresh()} />
+  // iOS annotations are live views and support native dragging in place.
+  if (Platform.OS === "ios") return <ViewAnnotation {...pin} draggable={!!onMove}
+    onDragEnd={({ nativeEvent: { lngLat: [lng, lat] } }) => onMove?.(index, { lat, lng })}>
+    {badge}
   </ViewAnnotation>
+
+  // Android snapshots ViewAnnotation offscreen. Keep the same live Marker
+  // mounted when changing tools, including while a route preview is pending.
+  // Offset the entire native marker, so dragging outside its 44pt bounds
+  // never clips the badge. Only the final drop changes the route draft.
+  const drag = Gesture.Pan().enabled(!!onMove).minDistance(5).maxPointers(1).runOnJS(true)
+    .onUpdate(event => setOffset([event.translationX, event.translationY]))
+    .onEnd(async (event, success) => {
+      if (success) await onMove?.(index, { dx: event.translationX, dy: event.translationY })
+      setOffset([0, 0])
+    })
+  const tap = Gesture.Tap().enabled(!!onMove).runOnJS(true)
+    .onEnd((_, success) => { if (success) editor.onSelect?.(index) })
+
+  // The focusable Android view takes the touch before the map can start
+  // panning. Other tools use Marker's ordinary onPress.
+  return <Marker {...pin} offset={offset}>
+    <GestureDetector gesture={Gesture.Race(drag, tap)}>
+      <View focusable={!!onMove} collapsable={false}>
+        {badge}
+      </View>
+    </GestureDetector>
+  </Marker>
 }
 
 export default function MapView({
@@ -272,12 +292,14 @@ export default function MapView({
   /* The Camera is declarative, so a cleared route would snap back to the
      provider default while the next loop is being built. Hold the last route
      bounds and only replace them when a new route arrives. */
-  const lastBoundsRef = useRef<LngLatBounds | null>(null)
+  const lastBoundsRef = useRef<{ bounds: LngLatBounds; origin: MapProps["userLocation"] } | null>(null)
   useEffect(() => {
-    if (cameraBounds) lastBoundsRef.current = cameraBounds
-  }, [cameraBounds])
+    if (cameraBounds) lastBoundsRef.current = { bounds: cameraBounds, origin: userLocation }
+  }, [cameraBounds, userLocation])
 
-  const viewBounds = cameraBounds ?? lastBoundsRef.current
+  // A newly chosen origin should recenter even if the previous loop was far away.
+  const last = lastBoundsRef.current
+  const viewBounds = cameraBounds ?? (last && last.origin === userLocation ? last.bounds : null)
 
   // The camera must stop where the tiles stop: a source's maxzoom only ends
   // tile requests, MapLibre otherwise overzooms the last tiles indefinitely.

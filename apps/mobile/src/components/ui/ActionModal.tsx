@@ -1,4 +1,4 @@
-import BottomSheet, { type BottomSheetProps } from "@gorhom/bottom-sheet"
+import BottomSheet, { BottomSheetScrollView, type BottomSheetProps } from "@gorhom/bottom-sheet"
 import type React from "react"
 import {
   ActivityIndicator,
@@ -94,7 +94,18 @@ type FixedSheetProps = {
   snapPoints: (number | string)[]
 } & Pick<BottomSheetProps, "children" | "index" | "animatedIndex" | "animatedPosition" | "style" | "handleComponent" | "animationConfigs">
 
-export type ActionModalProps = CardProps | SheetProps | FullscreenProps | FixedSheetProps
+type DockedSheetProps = {
+  presentation: "docked"
+  visible: boolean
+  children: React.ReactNode
+  collapsedHeight: number
+  topInset: number
+  expanded: boolean
+  onExpandedChange: (expanded: boolean) => void
+  animatedPosition?: BottomSheetProps["animatedPosition"]
+}
+
+export type ActionModalProps = CardProps | SheetProps | FullscreenProps | FixedSheetProps | DockedSheetProps
 
 const dockedDefaults: Omit<BottomSheetProps, "children"> = {
   accessible: false,
@@ -109,7 +120,7 @@ export function ActionModal(props: ActionModalProps) {
   const reduced = useReducedMotion()
   const { colors } = useTheme()
   if (!props.visible) return null
-  if (props.presentation === "docked") {
+  if (props.presentation === "docked" && "snapPoints" in props) {
     return (
       <BottomSheet {...dockedDefaults}
         ref={props.sheetRef}
@@ -124,6 +135,29 @@ export function ActionModal(props: ActionModalProps) {
         style={props.style}
       >
         {props.children}
+      </BottomSheet>
+    )
+  }
+  if (props.presentation === "docked") {
+    return (
+      <BottomSheet {...dockedDefaults}
+        index={props.expanded ? 1 : 0}
+        snapPoints={[props.collapsedHeight]}
+        enableDynamicSizing
+        topInset={props.topInset}
+        animatedPosition={props.animatedPosition}
+        onChange={index => props.onExpandedChange(index > 0)}
+        backgroundStyle={{ backgroundColor: colors.surface, borderRadius: 22 }}
+        handleIndicatorStyle={{ backgroundColor: colors.lineStrong, width: 42 }}
+        style={{ shadowColor: colors.ink, shadowOpacity: 0.12, shadowRadius: 12, elevation: 8 }}
+      >
+        <BottomSheetScrollView
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }}
+        >
+          {props.children}
+        </BottomSheetScrollView>
       </BottomSheet>
     )
   }

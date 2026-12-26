@@ -7,15 +7,14 @@ export function pointLabel(index: number, count: number, closed: boolean) {
   return !closed && index === count - 1 ? "Finish" : `Point ${index + 1}`
 }
 
-// MapLibre snapshots the view on Android. Use fixed bounds and vector symbols
-// so the first frame doesn't depend on the icon font loading.
-export default function WaypointBadge({ index, count, closed, onLayout }: {
-  index: number, count: number, closed: boolean, onLayout?: () => void
+// Keep a 44-point touch target around the visible pin.
+export default function WaypointBadge({ index, count, closed }: {
+  index: number, count: number, closed: boolean
 }) {
   const { colors } = useTheme()
   const start = index === 0
   const finish = start ? closed : !closed && index === count - 1
-  return <View onLayout={onLayout} collapsable={false} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+  return <View collapsable={false} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
     <View style={{
       width: start && finish ? 44 : 32, height: 32, borderRadius: 16, borderWidth: 2,
       borderColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "center",

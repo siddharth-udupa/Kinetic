@@ -5,19 +5,20 @@ import { useTheme } from "@/hooks/useTheme"
 import { Loading, Metrics, Profile, Skeleton } from "./Skeleton"
 
 export function MapSkeleton() {
+  const insets = useSafeAreaInsets()
   return (
     <Loading label="Loading map" fill>
-      <View className="flex-1 justify-between bg-surface-muted p-3">
-        <View className="flex-row justify-between">
-          <View className="h-11 w-32 items-center justify-center rounded-full bg-surface">
-            <Skeleton className="h-4 w-20 rounded" />
-          </View>
-          <View className="size-11 rounded-full bg-surface" />
+      <View className="flex-1 justify-between bg-surface-muted" style={{ paddingTop: insets.top + 10 }}>
+        <View style={{ marginLeft: insets.left + 12 }} className="h-11 w-28 items-center justify-center rounded-full bg-surface">
+          <Skeleton className="h-4 w-20 rounded" />
         </View>
-        <View className="flex-row gap-2">
-          <View className="h-12 flex-1 rounded-full bg-surface" />
-          <View className="h-12 w-28 rounded-full bg-surface" />
-          <View className="size-12 rounded-full bg-surface" />
+        <View className="rounded-t-3xl bg-surface px-4">
+          <Skeleton className="my-2.5 h-1 w-10 self-center rounded-full" />
+          <View className="flex-row items-center justify-between gap-2 pb-3.5">
+            <Skeleton className="h-5 w-28 rounded" />
+            <Skeleton className="ml-auto h-11 w-28 rounded-full" />
+            <Skeleton className="size-11 rounded-full" />
+          </View>
         </View>
       </View>
     </Loading>
@@ -80,31 +81,25 @@ function ActivitySheet() {
 function RouteEditor() {
   const insets = useSafeAreaInsets()
   return (
-    <View className="flex-1 bg-surface" style={{
-      paddingTop: insets.top,
-      paddingBottom: insets.bottom + 16,
-      paddingLeft: insets.left,
-      paddingRight: insets.right,
-    }}>
-      <View className="flex-row items-center justify-between py-2 pl-16 pr-3">
-        <Skeleton className="h-5 w-1/2 rounded" />
-        <Skeleton className="h-11 w-24 rounded-xl" />
+    <View className="flex-1 justify-between bg-surface-muted">
+      <View className="flex-row justify-end gap-2" style={{ paddingTop: insets.top + 10, paddingRight: insets.right + 14 }}>
+        {["saved", "style", "fit"].map(tool => <Skeleton key={tool} className="size-11 rounded-full" />)}
       </View>
-      <Skeleton className="flex-1" />
-      <View className="px-4 pt-3">
-        <View className="flex-row items-center justify-between">
-          <Skeleton className="h-6 w-1/2 rounded" />
-          <Skeleton className="h-11 w-28 rounded-xl" />
+      <View>
+        <View className="mb-4 flex-row justify-center gap-2">
+          <Skeleton className="h-12 w-40 rounded-full" />
+          <Skeleton className="size-11 rounded-full" />
+          <Skeleton className="size-11 rounded-full" />
         </View>
-        <Skeleton className="my-4 h-3 w-3/4 rounded" />
-        <View className="flex-row justify-around border-t border-line py-3">
-          {["add", "edit", "undo", "redo", "fit"].map(tool => (
-            <Skeleton key={tool} className="size-9 rounded-lg" />
-          ))}
-        </View>
-        <View className="flex-row gap-3">
-          <Skeleton className="h-12 flex-1 rounded-2xl" />
-          <Skeleton className="h-12 flex-1 rounded-2xl" />
+        <View className="rounded-t-3xl bg-surface px-4" style={{ paddingBottom: insets.bottom + 16 }}>
+          <Skeleton className="my-2.5 h-1 w-10 self-center rounded-full" />
+          <View className="flex-row items-center gap-3">
+            <Skeleton className="h-11 w-16 rounded-full" />
+            <View className="flex-1"><Metrics /></View>
+          </View>
+          <Skeleton className="my-6 h-2 rounded-full" />
+          <Skeleton className="my-4 h-3 w-3/4 rounded" />
+          <Skeleton className="mt-3 h-[52px] rounded-full" />
         </View>
       </View>
     </View>
@@ -128,7 +123,7 @@ export function DetailSkeleton({ kind, onBack }: { kind: "activity" | "route", o
         <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack}
           style={{ top: insets.top + 8, left: insets.left + 12 }}
           className="absolute size-11 items-center justify-center rounded-full bg-surface active:opacity-75">
-          <Ionicons name="arrow-back" size={22} color={colors.ink} />
+          <Ionicons name={activity ? "arrow-back" : "close"} size={22} color={colors.ink} />
         </Pressable>
       )}
     </View>

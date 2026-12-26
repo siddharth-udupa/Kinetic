@@ -1054,7 +1054,9 @@ own placeholders as each becomes ready. The shared pulse respects reduced motion
 Home, Maps, Groups and You mount on first visit and retain their layout and
 scroll position. Only the selected panel receives touches and accessibility
 focus. Record pushes its own stack screen. The tab indicator animates a
-translation without moving the layout.
+translation without moving the layout. Maps alone extends to the top of the
+screen with the dashboard actions floating over the map. The bottom tabs stay
+available while planning.
 
 `useTabMaps` delays cold map creation by 100 ms. Rapid switches keep the
 same MapLibre views attached, including visible Home previews. The Android
@@ -1079,18 +1081,25 @@ The shared `RecoveryScreen` shows guidance without exposing exception messages.
 
 `src/components/ui/ActionModal.tsx` hosts native modals. Cards handle confirmations
 and short forms, sheets handle lists and pickers, and the fullscreen presentation
-lets the recorder animate its own metrics view.
+lets the recorder animate its own metrics view. The docked presentation uses
+`@gorhom/bottom-sheet` inside the screen so the map remains interactive. Both
+the handle and scrollable content drive the sheet.
 
 ### Native route planning
 
-Maps opens **Create route** or **My routes** alongside the loop planner.
+The Maps sheet keeps **Create route** and map styles beside **Plan a loop**.
+Expanding it exposes activity, start and finish, target distance and optional
+seed. Choosing a point on the map returns to the expanded planner. Generating
+routes collapses it for comparison. **My routes** opens the private library.
+
 `RouteSession` carries the basemap choice and camera in memory for the signed-in
 stack. A saved plan opens with its full route in view. Edits leave the camera
-alone until the user taps Fit. In `components/map/editor`, Add shows each
-tap as a MapLibre marker before routing finishes. Edit uses draggable
-annotations and ignores empty map taps. The waypoint sheet and undo history
-work in both modes. The bottom panel groups editing tools above My routes and Save,
-with extra padding beyond the device safe area.
+alone until the user taps Fit. In `components/map/editor`, pins stay mounted
+when switching between Add and Edit. Android uses live MapLibre markers,
+offsets the dragged marker and converts its drop back to map coordinates.
+iOS uses native draggable view annotations. Edit ignores empty map taps.
+Undo and redo follow the draggable route summary, which shows distance, time,
+waypoints and relative leg lengths. The waypoint sheet works in both modes.
 Select a leg and tap a new location to insert a stop. If several legs share
 the tapped road, a sheet offers each leg once in travel order. Drag either endpoint
 onto the other to join them and pull the joined marker away to split it.
