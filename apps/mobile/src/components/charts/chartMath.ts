@@ -1,123 +1,96 @@
-import {
-  metersToDistance,
-  metersToElevation,
-  speedToMps,
-  type DistanceUnit,
-  type ElevationUnit,
-  type SpeedUnit,
-} from "@repo/units"
+import { metersToElevation, type DistanceUnit, type ElevationUnit } from "@repo/units"
+import { activityDistance } from "../../lib/activityMetrics"
 
 export type ChartPoint = {
-  distance: number
+  // Keep full precision for the x axis. Rounding to km/mi here merges nearby fixes.
+  meters: number
   altitude: number
-  speed: number
   grade: number
 }
 
 export const MAX_POINTS = 500
-export const GRADE_SMOOTHING_WINDOW = 2 // ±2 neighbours → 5-point moving average
-export const GRADE_CLAMP = 50 // ±50 % - anything beyond is GPS noise
-export const MIN_DIST_FOR_GRADE_M = 0.5 // ignore sub-meter deltas (GPS jitter)
+export const GRADE_SMOOTHING_WINDOW = 2
+export const GRADE_CLAMP = 50
+export const MIN_DIST_FOR_GRADE_M = 0.5
 
-/** Clamp a grade percentage into a sane display range. */
 export function clampGrade(grade: number): number {
   if (!Number.isFinite(grade)) return 0
   return Math.min(GRADE_CLAMP, Math.max(-GRADE_CLAMP, grade))
 }
 
-/** Format a grade for display, e.g. `+5.3%`, `−2.0%`. */
 export function formatGrade(grade: number): string {
   if (!Number.isFinite(grade)) return "—"
-  const sign = grade > 0.05 ? "+" : grade < -0.05 ? "-" : ""
+  const sign = grade > 0.05 ? "+" : grade < -0.05 ? "−" : ""
   return `${sign}${Math.abs(grade).toFixed(1)}%`
 }
 
-function isValidNumber(n: unknown): n is number {
-  return typeof n === "number" && Number.isFinite(n)
+export function profileDistance(meters: number, totalMeters: number, unit: DistanceUnit) {
+  const { distance, distanceUnit } = activityDistance(meters, unit, totalMeters)
+  return `${distance} ${distanceUnit}`
 }
 
-function sampleDelta(current: unknown, previous: unknown): number | undefined {
-  if (isValidNumber(current) && isValidNumber(previous)) return current - previous
+// Keep both endpoints and the low and high point in each bucket, in track order.
+// Simple strides can skip the peak or cut the profile short of the finish.
+function profileIndices(altitudes: number[], fixes: number[]) {
+  const count = fixes.length
+  if (count <= MAX_POINTS) return Array.from({ length: count }, (_, i) => i)
+
+  const indices = [0]
+  const buckets = (MAX_POINTS - 2) / 2
+  for (let b = 0; b < buckets; b++) {
+    const start = 1 + Math.floor(b * (count - 2) / buckets)
+    const stop = 1 + Math.floor((b + 1) * (count - 2) / buckets)
+    let low = start
+    let high = start
+    for (let i = start + 1; i < stop; i++) {
+      const altitude = altitudes[fixes[i]]
+      if (altitude < altitudes[fixes[low]]) low = i
+      if (altitude >= altitudes[fixes[high]]) high = i
+    }
+    indices.push(Math.min(low, high))
+    if (low !== high) indices.push(Math.max(low, high))
+  }
+  indices.push(count - 1)
+  return indices
 }
 
-/**
- * Builds downsampled chart points from raw telemetry streams (meters).
- * Grade % = (Δelev / Δdist) × 100, from the raw arrays so unit conversion cannot
- * skew it. Missing distance and elevation carry forward, and grade holds across gaps.
- */
 export function buildChartData(
   distanceData: number[],
   altitudeData: number[],
-  speedData: number[],
-  distanceUnit: DistanceUnit,
   elevationUnit: ElevationUnit,
-  speedUnit: SpeedUnit
 ): ChartPoint[] {
-  if (!Array.isArray(distanceData) || !Array.isArray(altitudeData)) return []
-  const speeds = Array.isArray(speedData) ? speedData : []
-  const len = Math.min(distanceData.length, altitudeData.length)
-  if (len === 0) return []
+  const count = Math.min(distanceData.length, altitudeData.length)
+  if (count < 2) return []
 
-  // Downsample to MAX_POINTS for render performance.
-  const step = Math.max(1, Math.floor(len / MAX_POINTS))
-  const rawIndex: number[] = []
-  for (let i = 0; i < len; i += step) rawIndex.push(i)
-  const n = rawIndex.length
-  if (n === 0) return []
-
-  // 1. Convert units. One NaN must not kill the chart.
-  const distances: number[] = new Array(n)
-  const altitudes: number[] = new Array(n)
-  const speedsOut: number[] = new Array(n)
-  for (const [j, i] of rawIndex.entries()) {
-    const dRaw = distanceData[i]
-    const aRaw = altitudeData[i]
-    const sRaw = speeds[i] ?? speeds[speeds.length - 1] ?? 0
-    distances[j] = isValidNumber(dRaw)
-      ? metersToDistance(dRaw, distanceUnit)
-      : (j > 0 ? distances[j - 1] : 0)
-    altitudes[j] = isValidNumber(aRaw)
-      ? metersToElevation(aRaw, elevationUnit)
-      : (j > 0 ? altitudes[j - 1] : 0)
-    speedsOut[j] = isValidNumber(sRaw) ? speedToMps(sRaw, speedUnit) : 0
+  const fixes: number[] = []
+  let lastDistance = -1
+  for (let i = 0; i < count; i++) {
+    const meters = distanceData[i]
+    if (!Number.isFinite(meters) || !Number.isFinite(altitudeData[i]) || meters < 0 || meters <= lastDistance) continue
+    fixes.push(i)
+    lastDistance = meters
   }
+  if (fixes.length < 2) return []
 
-  // 2. Raw grade, backward difference per downsampled step.
-  const rawGrades: number[] = new Array(n)
-  rawGrades[0] = 0
-  for (let j = 1; j < n; j++) {
-    const i = rawIndex[j]
-    const p = rawIndex[j - 1]
-    const dAlt = sampleDelta(altitudeData[i], altitudeData[p])
-    const dDist = sampleDelta(distanceData[i], distanceData[p])
-    if (!isValidNumber(dAlt) || !isValidNumber(dDist) || dDist < MIN_DIST_FOR_GRADE_M) {
-      rawGrades[j] = rawGrades[j - 1] // carry forward across gaps / standstill
-    } else {
-      rawGrades[j] = clampGrade((dAlt / dDist) * 100)
-    }
-  }
-
-  // 3. Centered moving average, to kill GPS jitter.
-  const grades: number[] = new Array(n)
-  for (let j = 0; j < n; j++) {
+  // Use the neighbouring raw fixes for each slope. Changing the rendering
+  // budget or the athlete's display units must not change a point's grade.
+  return profileIndices(altitudeData, fixes).map(i => {
+    const start = Math.max(1, i - GRADE_SMOOTHING_WINDOW)
+    const end = Math.min(fixes.length - 1, i + GRADE_SMOOTHING_WINDOW)
     let sum = 0
-    let count = 0
-    for (
-      let k = Math.max(0, j - GRADE_SMOOTHING_WINDOW);
-      k <= Math.min(n - 1, j + GRADE_SMOOTHING_WINDOW);
-      k++
-    ) {
-      sum += rawGrades[k]
-      count++
+    let samples = 0
+    for (let j = start; j <= end; j++) {
+      const previous = fixes[j - 1]
+      const current = fixes[j]
+      const delta = distanceData[current] - distanceData[previous]
+      if (delta < MIN_DIST_FOR_GRADE_M) continue
+      sum += clampGrade(100 * (altitudeData[current] - altitudeData[previous]) / delta)
+      samples++
     }
-    grades[j] = Number((sum / Math.max(1, count)).toFixed(1))
-  }
-  if (n > 1) grades[0] = grades[1] // no artificial 0 % at the start
-
-  return rawIndex.map((_, j) => ({
-    distance: distances[j],
-    altitude: altitudes[j],
-    speed: speedsOut[j],
-    grade: grades[j],
-  }))
+    return {
+      meters: distanceData[fixes[i]],
+      altitude: metersToElevation(altitudeData[fixes[i]], elevationUnit),
+      grade: samples ? Number((sum / samples).toFixed(1)) : 0,
+    }
+  })
 }

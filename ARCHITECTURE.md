@@ -1105,19 +1105,15 @@ Saving invalidates the list on return. Recording state is independent.
 
 ### The activity detail bottom sheet
 
-An animated top inset changes the sheet's layout down to its fixed bottom edge. The scroll
-view therefore measures the visible part of the sheet as it moves between the three snap
-positions. The positions use the measured parent height.
+Activity details use a docked `ActionModal` with fixed Gorhom snap points. The sheet
+opens at 50% of the screen height, collapses to 22% for the map and expands to 100%
+for details. Activities without a recorded route open directly at 100%.
 
-| Snap point | Top inset |
-|---|---|
-| Expanded | 8% |
-| Half | 50% |
-| Collapsed | 78% |
-
-The handle receives the pan gesture. The athlete header, Overview, and Analysis share the
-scrolling viewport. The map's bottom bounds padding accounts for the resting sheet
-position.
+The handle and `BottomSheetScrollView` share the drag. The summary leads with distance
+and duration, followed by the sport's pace or speed and elevation gain. The tab row
+sticks below the safe-area navigation bar. Its back and menu controls stay mounted as
+their floating backgrounds fade into the bar. The map moves with the space revealed by
+the sheet and keeps the athlete's zoom and pan.
 
 ### Native configuration (`app.json`)
 
@@ -1146,22 +1142,18 @@ verified. The current recorder reads only account-scoped keys.
 
 ### Mobile charts (Skia)
 
-`components/charts/ActivityChart.tsx` uses `victory-native` + `@shopify/react-native-skia`.
-The interaction readout runs **entirely on the UI thread** — `useDerivedValue` worklets do a
-nearest-point linear scan and feed `useAnimatedProps` on an `Animated.TextInput`, so dragging the
-chart causes **zero React re-renders**.
+Analysis loads `victory-native` and Skia on demand. On Expo web, Metro serves Skia's
+matching CanvasKit WebAssembly asset before the chart module loads. Missing samples
+and chart failures leave the other tabs usable.
 
-`chartMath.ts` constants:
-```ts
-MAX_POINTS = 500                    // downsample target
-GRADE_SMOOTHING_WINDOW = 2          // ±2 → 5-point moving average
-GRADE_CLAMP = 50                    // ±50% — beyond is GPS noise
-MIN_DIST_FOR_GRADE_M = 0.5          // ignore sub-metre deltas
-```
-Grade is computed from the **raw metre arrays**, never the converted ones, so the unit choice cannot skew the ratio.
+`components/charts/chartMath.ts` keeps the first and last fixes and local peaks and
+valleys in track order, up to 500 points. The x-axis uses metres until display.
+Grade uses metre deltas, ignores movements below 0.5 m, clamps at ±50% and smooths
+across two neighbouring samples on each side.
 
-`ChartErrorBoundary` states the failure mode explicitly: *"The native chart views are not available in
-this build. Rebuild the app to enable chart rendering."* — i.e. the Skia chart cannot work in Expo Go or web.
+`ActivityChart.tsx` starts at the highest point. Taps and horizontal drags select a
+sample. Victory's matched index drives the marker and all three readouts on the UI
+thread, keeping the last selection visible after release.
 
 ---
 
@@ -1457,12 +1449,11 @@ inlines them.
 
 | Item | Where |
 |---|---|
-| Commented-out speed chart references `LineChart`/`Line` which are **not imported** | `charts/ActivityChart.tsx:154` — un-commenting will not compile. |
 | `lat`/`lng` arrays built then discarded | `packages/gpx/src/streams.ts` — dead work on every call. |
 | `MetaDataSchema` exported, zero call sites | `packages/validation` |
 | `preferences.theme` collected, stored, never applied | see [[#14. `apps/web` — routes, data fetching, components]] |
 | The recorder's `3D` toggle only changes a button colour | `is3dMode` is never passed to `MapView` |
-| `segments` / `best_efforts` tabs are hardcoded static cards | mobile `TabViews.tsx` |
+| Segment comparisons and best efforts have no data source yet | Mobile `TabViews.tsx` shows empty states. |
 | Three different `SPORTS` lists (recorder: 3, save: 4, manual: 5) | mobile |
 | Two different "default" preference objects | `useOnboarding.DEFAULT_PREFS` (`system`/`24h`) vs `ActivityFeed.DEFAULT_PREFERENCES` (`light`/`12h`) |
 | `ActivityPoint.speed`/`accuracy` are validated then discarded | mobile normalizer drops them |

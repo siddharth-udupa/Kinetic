@@ -19,7 +19,7 @@
     "dbg": "pnpm --filter db dbg",
     "dbm": "pnpm --filter db dbm",
     "dbp": "pnpm --filter db dbp",
-    "test": "pnpm --filter route-engine test ../../packages/validation/test/route-edit.test.mjs ../../apps/web/test/route-editor.test.mjs ../../apps/web/test/account.test.mjs ../../apps/web/test/onboarding.test.mjs ../../apps/web/test/upload.test.mjs ../../apps/mobile/test/streak-cache.test.mjs"
+    "test": "pnpm --filter route-engine test ../../packages/validation/test/route-edit.test.mjs ../../apps/web/test/route-editor.test.mjs ../../apps/web/test/account.test.mjs ../../apps/web/test/onboarding.test.mjs ../../apps/web/test/upload.test.mjs ../../apps/mobile/test/*.test.mjs"
   },
   "keywords": [],
   "author": "",

@@ -1,51 +1,70 @@
-import { View, Text, TouchableOpacity } from "react-native"
+import { Pressable, View, useWindowDimensions } from "react-native"
+import Animated, { useReducedMotion } from "react-native-reanimated"
+import { FeedText } from "@/components/FeedText"
+import { usePressFeedback } from "@/components/ui/shell/Navigation"
 
-export type TabType = "overview" | "analysis" | "segments" | "best_efforts"
+const TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "analysis", label: "Analysis" },
+  { key: "segments", label: "Segments" },
+  { key: "best_efforts", label: "Best efforts" },
+] as const
+
+export type TabType = typeof TABS[number]["key"]
 
 export type ActivityTabNavigationProps = {
   activeTab: TabType
   onSelectTab: (tab: TabType) => void
 }
 
-const TABS: { key: TabType; label: string }[] = [
-  { key: "overview", label: "Overview" },
-  { key: "analysis", label: "Analysis" },
-  { key: "segments", label: "Segments" },
-  { key: "best_efforts", label: "Best efforts" },
-]
+export default function ActivityTabNavigation({ activeTab, onSelectTab }: ActivityTabNavigationProps) {
+  const reduced = useReducedMotion()
+  const { width, fontScale } = useWindowDimensions()
+  const compact = width < 380 * fontScale
+  const index = TABS.findIndex(tab => tab.key === activeTab)
 
-export default function ActivityTabNavigation({
-  activeTab,
-  onSelectTab,
-}: ActivityTabNavigationProps) {
   return (
-    <View className="mb-4 bg-activity-page px-3">
-      <View className="flex-row">
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key
-
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              onPress={() => onSelectTab(tab.key)}
-              className={`flex-1 items-center justify-center border-b-2 py-3 ${
-                isActive ? "border-accent" : "border-activity-line"
-              }`}
-              activeOpacity={0.8}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-            >
-              <Text
-                className={`text-xs font-bold text-center ${
-                  isActive ? "text-accent-text" : "text-activity-ink-muted"
-                }`}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          )
-        })}
+    <View className="border-b border-activity-line px-2">
+      <View className="flex-row" accessibilityRole="tablist">
+        <Animated.View pointerEvents="none" style={{
+          position: "absolute",
+          left: 0,
+          bottom: -1,
+          width: `${100 / TABS.length}%`,
+          transform: [{ translateX: `${index * 100}%` }],
+          transitionProperty: "transform",
+          transitionTimingFunction: "ease-out",
+          transitionDuration: reduced ? 0 : 240,
+        }}>
+          <View className="mx-2 h-[3px] rounded-full bg-accent" />
+        </Animated.View>
+        {TABS.map(tab => (
+          <TabButton key={tab.key} selected={activeTab === tab.key} label={tab.label}
+            compact={compact} onPress={() => onSelectTab(tab.key)} />
+        ))}
       </View>
     </View>
+  )
+}
+
+function TabButton({ label, selected, compact, onPress }: {
+  label: string
+  selected: boolean
+  compact: boolean
+  onPress: () => void
+}) {
+  const press = usePressFeedback()
+  return (
+    <Pressable {...press.handlers} onPress={onPress} accessibilityRole="tab"
+      accessibilityLabel={label} accessibilityState={{ selected }}
+      className="min-h-12 flex-1 items-center justify-center px-0.5 py-2">
+      <Animated.View style={[{ width: "100%" }, press.style]}>
+        <FeedText weight="600" numberOfLines={1} adjustsFontSizeToFit
+          style={{ fontSize: compact ? 12 : 13 }}
+          className={selected ? "text-center text-accent-text" : "text-center text-activity-ink-secondary"}>
+          {compact && label === "Best efforts" ? "Efforts" : label}
+        </FeedText>
+      </Animated.View>
+    </Pressable>
   )
 }

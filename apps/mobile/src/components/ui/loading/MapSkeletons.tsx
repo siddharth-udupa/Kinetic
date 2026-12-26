@@ -50,20 +50,29 @@ export function RoutesSkeleton() {
 
 function ActivitySheet() {
   return (
-    <View className="h-1/2 rounded-t-3xl bg-activity-page px-5">
-      <View className="my-3.5 h-1.5 w-12 self-center rounded-full bg-activity-handle" />
-      <Profile />
-      <Skeleton className="mt-5 h-7 w-2/3 rounded" />
-      <Skeleton className="mt-3 h-4 w-1/2 rounded" />
-      <View className="my-6 flex-row gap-4">
+    <View className="h-1/2 overflow-hidden rounded-t-[28px] bg-activity-panel px-5">
+      <View className="my-2.5 h-1 w-10 self-center rounded-full bg-activity-handle" />
+      <View className="h-11 flex-row items-center gap-2">
+        <Skeleton className="size-6 rounded-full" />
+        <Skeleton className="h-6 w-1/2 rounded" />
+      </View>
+      <View className="mt-2 flex-row gap-4">
+        {["distance", "duration"].map(metric => (
+          <View key={metric} className="flex-1 gap-2">
+            <Skeleton className="h-3 w-1/2 rounded" />
+            <Skeleton className="h-8 w-3/4 rounded" />
+            <Skeleton className="mt-2 h-3 w-1/2 rounded" />
+            <Skeleton className="h-5 w-3/5 rounded" />
+          </View>
+        ))}
+      </View>
+      <View className="mb-9 mt-8 flex-row gap-4">
         {["overview", "analysis", "segments", "efforts"].map(tab => (
           <Skeleton key={tab} className="h-4 flex-1 rounded" />
         ))}
       </View>
-      <View className="gap-6 rounded-2xl bg-activity-panel p-4">
-        <Metrics />
-        <Metrics />
-      </View>
+      <Profile />
+      <Skeleton className="mt-5 h-4 w-4/5 rounded" />
     </View>
   )
 }
@@ -117,7 +126,7 @@ export function DetailSkeleton({ kind, onBack }: { kind: "activity" | "route", o
       </Loading>
       {onBack && (
         <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack}
-          style={{ top: activity ? Math.max(insets.top, 16) : insets.top + 8, left: insets.left + 12 }}
+          style={{ top: insets.top + 8, left: insets.left + 12 }}
           className="absolute size-11 items-center justify-center rounded-full bg-surface active:opacity-75">
           <Ionicons name="arrow-back" size={22} color={colors.ink} />
         </Pressable>
@@ -129,9 +138,10 @@ export function DetailSkeleton({ kind, onBack }: { kind: "activity" | "route", o
 export function AnalysisSkeleton() {
   return (
     <Loading label="Loading analysis chart">
-      <View className="my-2 gap-3 rounded-2xl border border-activity-line bg-activity-panel p-4">
+      <View className="gap-4 pt-5">
         <Skeleton className="h-5 w-2/5 rounded" />
-        <Skeleton className="h-52 rounded-xl" />
+        <Metrics />
+        <Skeleton className="h-44 rounded-xl" />
       </View>
     </Loading>
   )

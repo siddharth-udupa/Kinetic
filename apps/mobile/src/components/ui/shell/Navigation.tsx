@@ -30,7 +30,7 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
   )
 }
 
-function usePressFeedback() {
+export function usePressFeedback() {
   const scale = useSharedValue(1)
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
   return {

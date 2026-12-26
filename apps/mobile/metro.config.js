@@ -1,10 +1,16 @@
 const { readFileSync } = require("node:fs")
-const { join } = require("node:path")
+const { dirname, join } = require("node:path")
 
 const { getDefaultConfig } = require("expo/metro-config")
 const { withNativewind } = require("nativewind/metro")
 
 const config = getDefaultConfig(__dirname)
+
+// Serve the WebAssembly file that matches Skia's own CanvasKit version.
+config.resolver.assetExts.push("wasm")
+config.resolver.extraNodeModules["canvaskit-wasm"] = dirname(require.resolve(
+  "canvaskit-wasm/package.json", { paths: [require.resolve("@shopify/react-native-skia")] },
+))
 
 config.resolver.blockList = [
   /.*\/apps\/web\/\.next\/.*/,

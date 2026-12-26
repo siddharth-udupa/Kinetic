@@ -17,6 +17,7 @@ import {
 import { COLORS } from "@repo/shared"
 import { hitLegs, type Waypoint } from "@repo/validation"
 import WaypointBadge, { pointLabel } from "./editor/WaypointBadge"
+import RouteTrace from "./RouteTrace"
 import { useTheme } from "@/hooks/useTheme"
 
 let MapLibreModule: typeof import("@maplibre/maplibre-react-native") | null = null
@@ -26,6 +27,8 @@ try {
 } catch {
   MapLibreModule = null
 }
+
+export const hasNativeMap = !!MapLibreModule?.Map
 
 /** One alternative from a route search. `id` only needs to be unique within
  *  the set, so the engine's rank is enough. */
@@ -50,6 +53,7 @@ export type MapProps = {
     onMapError: (failed: boolean) => void
   }
   encodedPolyline?: string
+  showEndpoints?: boolean
   /** A set of alternative routes. When present these replace `encodedPolyline`. */
   routes?: MapRoute[]
   /** Which route in `routes` is drawn at full strength; the rest stay faint. */
@@ -140,6 +144,7 @@ export default function MapView({
   mapRef,
   onCameraChange,
   encodedPolyline,
+  showEndpoints = false,
   routes,
   activeRouteId,
   isStatic = false,
@@ -230,6 +235,19 @@ export default function MapView({
   // edits such as typing a name. Serialize a long route only when it changes.
   const routeData = useMemo(() => routeGeoJSON && JSON.stringify(routeGeoJSON), [routeGeoJSON])
 
+  const endpoints = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point> | null>(() => {
+    const route = decodedRoutes[0]?.points
+    if (!showEndpoints || !route) return null
+    return {
+      type: "FeatureCollection",
+      features: [route[0], route[route.length - 1]].map(({ lng, lat }, i) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [lng, lat] },
+        properties: { start: i === 0 },
+      })),
+    }
+  }, [decodedRoutes, showEndpoints])
+
   const userLocationGeoJSON: GeoJSON.Feature<GeoJSON.Point> | null = useMemo(
     () =>
       userLocation
@@ -313,8 +331,11 @@ export default function MapView({
   const containerStyles = [styles.container, style]
   const mapStyles = style ? [styles.map, style] : styles.map
 
-  // MapLibre is native-only, so Expo Go and the web build get this placeholder.
+  // Saved activities still have an accurate trace without native map tiles.
   if (!MapLibreModule?.Map) {
+    if (showEndpoints && cameraBounds) {
+      return <RouteTrace points={decodedRoutes[0].points} bounds={cameraBounds} padding={boundsPadding} />
+    }
     return (
       <View style={containerStyles} className="bg-page justify-center items-center relative overflow-hidden flex-1 w-full h-full">
         <View className="absolute inset-0 opacity-10 bg-line" />
@@ -488,6 +509,17 @@ export default function MapView({
                 }}
               />
             ) : null}
+          </GeoJSONSource>
+        )}
+
+        {endpoints && (
+          <GeoJSONSource id="activityEndpoints" data={endpoints}>
+            <Layer id="activityStops" type="circle" paint={{
+              "circle-radius": ["case", ["get", "start"], 8, 5],
+              "circle-color": ["case", ["get", "start"], colors.success, colors.ink],
+              "circle-stroke-width": 2,
+              "circle-stroke-color": colors.surface,
+            }} />
           </GeoJSONSource>
         )}
 

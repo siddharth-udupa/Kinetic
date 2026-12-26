@@ -1,95 +1,97 @@
-import ActionModal from "@/components/ui/ActionModal"
+import { Ionicons } from "@expo/vector-icons"
 import { useState } from "react"
-import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native"
-import { Ionicons, Feather } from "@expo/vector-icons"
+import { Pressable, StyleSheet, View } from "react-native"
+import Animated, {
+  type DerivedValue,
+  interpolateColor,
+  useAnimatedStyle,
+  useReducedMotion,
+} from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { FeedText } from "@/components/FeedText"
+import ActionModal from "@/components/ui/ActionModal"
+import { HeaderIconButton } from "@/components/ui/shell/Navigation"
 import { useTheme } from "@/hooks/useTheme"
 
+export const NAV_HEIGHT = 60
+
 export type ActivityHeaderOverlayProps = {
-  topInset: number
+  progress: DerivedValue<number>
+  title: string
   onBack: () => void
-  onShare?: () => void
-  onMore?: () => void
-  onDeleteActivity?: () => void
-  isDeleting?: boolean
+  onDeleteActivity: () => void
+  isDeleting: boolean
 }
 
 export default function ActivityHeaderOverlay({
-  topInset,
+  progress,
+  title,
   onBack,
-  onShare,
-  onMore,
   onDeleteActivity,
-  isDeleting = false,
+  isDeleting,
 }: ActivityHeaderOverlayProps) {
   const { colors } = useTheme()
-  const [isMenuOpen, setIsMenuOpen] = useState(false)
-
-  const handleMorePress = () => {
-    if (onMore) {
-      onMore()
-    }
-    setIsMenuOpen(true)
-  }
-
-  const handleDeletePress = () => {
-    setIsMenuOpen(false)
-    if (onDeleteActivity) {
-      onDeleteActivity()
-    }
-  }
+  const insets = useSafeAreaInsets()
+  const reduced = useReducedMotion()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const bar = useAnimatedStyle(() => ({ opacity: progress.value }))
+  const disc = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.value, [0, 1], [colors.surface, colors.activityPanel]),
+    shadowOpacity: 0.14 * (1 - progress.value),
+    elevation: 4 * (1 - progress.value),
+  }))
+  const heading = useAnimatedStyle(() => ({
+    opacity: progress.value * progress.value,
+    transform: [{ translateY: reduced ? 0 : (1 - progress.value) * 8 }],
+  }))
 
   return (
     <>
-      <View
-        style={{ paddingTop: Math.max(topInset, 16) }}
-        className="absolute top-0 left-0 right-0 px-4 flex-row items-center justify-between z-20 pointer-events-box-none"
-      >
-        <TouchableOpacity
-          onPress={onBack}
-          className="w-10 h-10 rounded-full bg-surface/90 border border-line-strong items-center justify-center shadow-md active:opacity-80"
-        >
-          <Ionicons name="arrow-back" size={20} color={colors.ink} />
-        </TouchableOpacity>
-
-        <View className="flex-row items-center space-x-2">
-          <TouchableOpacity
-            onPress={onShare}
-            className="w-10 h-10 rounded-full bg-surface/90 border border-line-strong items-center justify-center shadow-md active:opacity-80"
-          >
-            <Feather name="share-2" size={18} color={colors.ink} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleMorePress}
-            className="w-10 h-10 rounded-full bg-surface/90 border border-line-strong items-center justify-center shadow-md active:opacity-80"
-          >
-            <Ionicons name="ellipsis-horizontal" size={20} color={colors.ink} />
-          </TouchableOpacity>
+      {/* One pair of touch targets stays in place throughout the gesture. */}
+      <View pointerEvents="box-none" className="absolute inset-x-0 top-0 z-20"
+        style={{ paddingTop: insets.top, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+          backgroundColor: colors.activityPanel,
+          borderBottomColor: colors.activityLine,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+        }, bar]} />
+        <View pointerEvents="box-none" className="flex-row items-center" style={{ height: NAV_HEIGHT }}>
+          <Animated.View style={[styles.disc, disc]}>
+            <HeaderIconButton icon="arrow-back" label="Go back" onPress={onBack} />
+          </Animated.View>
+          <Animated.View pointerEvents="none" aria-hidden style={[{ flex: 1, paddingHorizontal: 12 }, heading]}>
+            <FeedText weight="700" numberOfLines={1} className="text-center text-base text-activity-ink">
+              {title}
+            </FeedText>
+          </Animated.View>
+          <Animated.View style={[styles.disc, disc]}>
+            <HeaderIconButton icon="ellipsis-horizontal" label="Activity options" onPress={() => setMenuOpen(true)} />
+          </Animated.View>
         </View>
       </View>
 
-      <ActionModal presentation="sheet" visible={isMenuOpen} title="Activity options" onClose={() => setIsMenuOpen(false)}>
-        <TouchableOpacity
-          onPress={handleDeletePress}
+      <ActionModal presentation="sheet" visible={menuOpen} title="Activity options" onClose={() => setMenuOpen(false)}>
+        <Pressable
+          accessibilityRole="button"
           disabled={isDeleting}
-          className="flex-row items-center px-4 py-3.5 rounded-xl bg-danger-soft border border-danger/50 active:opacity-75"
+          onPress={() => {
+            setMenuOpen(false)
+            onDeleteActivity()
+          }}
+          className="min-h-14 flex-row items-center gap-3 rounded-2xl bg-danger-soft px-4 active:opacity-70"
         >
-          <View className="w-9 h-9 rounded-full bg-danger-soft items-center justify-center mr-3">
-            {isDeleting ? (
-              <ActivityIndicator size="small" color={colors.danger} />
-            ) : (
-              <Feather name="trash-2" size={18} color={colors.danger} />
-            )}
-          </View>
-          <View className="flex-1">
-            <Text className="text-base font-semibold text-danger-text">
-              Delete Activity
-            </Text>
-            <Text className="text-xs text-danger-text">
-              Permanently remove this activity from your account
-            </Text>
-          </View>
-        </TouchableOpacity>
+          <Ionicons name="trash-outline" size={21} color={colors.dangerText} />
+          <FeedText weight="600" className="flex-1 text-base text-danger-text">Delete activity</FeedText>
+        </Pressable>
       </ActionModal>
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  disc: {
+    borderRadius: 22,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+})
