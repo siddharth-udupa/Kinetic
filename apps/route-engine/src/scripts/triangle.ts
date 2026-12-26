@@ -1,5 +1,4 @@
 import {
-  decodePolyline6,
   destination,
   distanceBetween,
   distanceToShape,
@@ -44,7 +43,7 @@ async function main() {
 
   const { trip, requestId, durationMs } = await route(request)
   const leg = trip.legs[0]
-  const shape = decodePolyline6(leg.shape)
+  const shape = leg.points
 
   if (shape.length < 2) {
     throw new Error(`Expected a route shape, got ${shape.length} point(s)`)

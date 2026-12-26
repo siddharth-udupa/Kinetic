@@ -9,18 +9,17 @@ directly.
 
 ## Run
 
-From the repo root, `pnpm dev` starts all four workspace apps, including this
-engine. Valhalla is a separate service; its graph is opt-in and must be running
-on `:8002`:
+From the repo root, `pnpm dev` starts Valhalla on `:8002`, waits for it to
+be healthy and starts all four apps. Build the graph once with
+`./services/valhalla/build.sh`. To start only Valhalla, run
 
 ```bash
-docker compose --profile routing up -d valhalla
+pnpm valhalla:up
 ```
 
-If Valhalla is not running, the engine still boots and `/health` reports it,
-but every loop request returns `502`. There is deliberately no public fallback:
-the candidate batch would be rate-limited, and a shared instance should not
-receive this traffic.
+When launched on its own, the engine still boots if Valhalla is down.
+`/health` reports the outage and routing requests return `502`. There is no
+public fallback.
 
 To run the engine on its own:
 
@@ -37,7 +36,7 @@ pnpm --filter route-engine start
 
 | Env var | Default | Purpose |
 | --- | --- | --- |
-| `PORT` | `8003` | Port to listen on |
+| `PORT` | `8003` | Integer from 0 to 65535. Zero lets the OS choose the port. |
 | `HOST` | `127.0.0.1` | Loopback by default; the engine is not public |
 | `VALHALLA_URL` | `http://localhost:8002` | Valhalla base URL |
 
@@ -72,7 +71,15 @@ curl -s localhost:8003/health | jq
 Every response carries an `x-request-id`. An incoming `x-request-id` is reused
 when it is 128 characters or fewer of `[A-Za-z0-9._:-]`, otherwise a UUID is
 generated. The same id is sent to Valhalla and appears in the engine's
-`[valhalla]` log line.
+`[valhalla]` log line. Responses use `Cache-Control: no-store`. The authenticated
+web API forwards cancellation through the engine to in-flight Valhalla calls.
+Each engine process admits two simultaneous loop searches and eight custom
+paths. Additional requests get `429` with `Retry-After: 2`.
+
+The HTTP server rejects JSON bodies larger than 256 KiB with `413`. The web
+API limits planner input to 16 KiB. The engine caps each Valhalla response at
+2,000,000 bytes and validates the trip, units, leg count and decoded geometry.
+Invalid upstream data yields `502` when no usable result is available.
 
 ### `POST /path`
 
@@ -87,8 +94,8 @@ The engine searches up to 75 m for non-motorway alternatives and checks the
 whole proposed route. The editor asks before applying the moves. A regular
 request returns a path or an error and never applies a correction.
 
-With the local South India graph running, include the NH66, NICE Road and
-short-leg regression tests by running `TEST_VALHALLA=1 pnpm test` at the root.
+With the local South India graph running, `TEST_VALHALLA=1 pnpm test` at the
+root also checks NH66, NICE Road, short legs and both loop profiles over HTTP.
 
 ### `POST /loop`
 
@@ -118,8 +125,8 @@ Example response with the polyline shortened for display.
       "elevationGainMeters": 34,
       "accuracy": 0.1192,
       "loopiness": 0.5111,
-      "repeatedRoadPercent": 0.7,
-      "repeatedRoadMeters": 60,
+      "repeatedRoadPercent": 0.5,
+      "repeatedRoadMeters": 40,
       "selfIntersections": 0,
       "sharpTurns": 1,
       "uTurns": 0,
@@ -156,7 +163,8 @@ at a bend can belong to the same stretch. A measured stretch over 50 m or
 total overlap above 4% rules out a candidate at every route length.
 
 **Repair.** If fewer than six loops pass, the engine tries up to eight repairs
-per batch. When the route revisits a junction, it can skip the excursion while
+per batch. It skips identical repair requests across batches in the same search.
+When the route revisits a junction, it can skip the excursion while
 choosing new control points at one quarter, one half and three quarters of the
 remaining circuit. Valhalla routes these points again for the same profile.
 Distance, duration, climb and the polyline all come from that new trip, which
@@ -171,7 +179,8 @@ nearby starts only after exhausting the search at the requested start. A start
 offset above 150 m triggers a warning.
 
 A request has a budget of 25 s and 64 Valhalla calls with up to eight calls in
-flight. A failed snap can receive one retry with a wider radius. If Valhalla
+flight. Only a missing road match (Valhalla code 171) gets one retry with a
+wider radius. Disconnected roads skip the retry. If Valhalla
 becomes unavailable during the search, the engine returns any accepted loops
 with a warning, or `502` when it has none.
 
@@ -209,7 +218,7 @@ a cheap shape score for candidate loops and needs no extra routing calls.
 | `src/index.ts` | Boots the HTTP server |
 | `src/env.ts` | Environment parsing |
 | `src/server/` | Express app, request ids, routes and error handling |
-| `src/valhalla/` | Typed `/route` and `/status` client |
+| `src/valhalla/` | Validated `/route`, `/locate` and `/status` client |
 | `src/geo/` | `destination`, `decodePolyline6`, shape metrics and loop analysis |
 | `src/loop/` | Loop seeds, batch routing, quality checks, repair, distance correction and alternative starts |
 | `src/scripts/triangle.ts` | End-to-end check against a live Valhalla |
@@ -223,6 +232,6 @@ a cheap shape score for candidate loops and needs no extra routing calls.
   coordinates, so a via cannot be validated from the response. `distanceToShape`
   measures the requested via against the decoded route geometry instead, which
   also catches a via that snapped far from where it was asked to be.
-- **Valhalla returns HTTP errors as JSON.** The client turns them into a typed
-  `ValhallaError` with the request id and original body, so callers never parse
-  Valhalla's error shape themselves.
+- **Valhalla returns HTTP errors as JSON.** The client classifies known
+  routing rejections on `ValhallaError`. The engine keeps upstream error
+  text out of client responses and logs.

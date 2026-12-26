@@ -43,4 +43,5 @@ export type Candidate = RouteQuality & {
 export type Budget = {
   calls: number
   deadline: number
+  signal?: AbortSignal
 }

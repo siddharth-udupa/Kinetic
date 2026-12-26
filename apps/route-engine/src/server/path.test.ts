@@ -27,7 +27,7 @@ function located(...positions: Waypoint[][]) {
 
 function trip(...lines: Waypoint[][]) {
   return Response.json({ trip: {
-    summary: { length: 0.315, time: 120.4 },
+    summary: { length: lines.length === 1 ? 0.157 : 0.315, time: 120.4 },
     legs: lines.map(line => ({
       shape: encodePolyline(line.map(p => ({ lat: p.lat * 10, lng: p.lng * 10 }))),
       summary: { length: 0.157 },
@@ -200,4 +200,49 @@ test("retries a split start once and rejects a return that still misses", async 
   })
   assert.equal((await submit({ ...request, closed: true })).status, 422)
   assert.equal(count, 2)
+})
+
+test("a sub-metre join and return stay connected after precision-5 rounding", async t => {
+  const start = { ...a, lat: a.lat + 0.000004 }
+  const junction = { ...b, lat: b.lat + 0.000004 }
+  const next = { ...b, lat: b.lat + 0.000005 }
+  const end = { ...a, lat: a.lat + 0.000005 }
+  t.mock.method(globalThis, "fetch", async () => trip([start, junction], [next, end]))
+  const { status, data } = await submit({ ...request, closed: true })
+  assert.equal(status, 200)
+  const result = PathResultSchema.parse(data)
+  const [out, back] = result.legs.map(leg => decodePolyline(leg.shape))
+  assert.deepEqual(out.at(-1), back[0])
+  assert.deepEqual(back.at(-1), out[0])
+  assert.deepEqual(result.snapped, [start, junction, start])
+})
+
+test("a leg that vanishes at map precision is rejected", async t => {
+  const points = [
+    { lat: 12.000004, lng: 77.000004 },
+    { lat: 11.999996, lng: 76.999996 },
+  ]
+  t.mock.method(globalThis, "fetch", async () => trip(points))
+  assert.equal((await submit({ ...request, points })).status, 422)
+})
+
+test("malformed numbers, missing summaries and inconsistent leg totals cannot be saved", async t => {
+  const { trip: valid } = await trip([a, b]).json()
+  const legs = valid.legs
+  const replies = [
+    { ...valid, units: "miles" },
+    { ...valid, legs: [{ shape: legs[0].shape }] },
+    { ...valid, summary: { ...valid.summary, time: "120" } },
+    { ...valid, summary: { ...valid.summary, length: 5 } },
+    { ...valid, legs: [null] },
+  ]
+  t.mock.method(globalThis, "fetch", async () => Response.json({ trip: replies.shift() }))
+  while (replies.length) assert.equal((await submit(request)).status, 502)
+})
+
+test("an unchanged road projection cannot be offered as a nearby edit", async t => {
+  const responses = [failure(171), located([], [b], [a], [b])]
+  const calls = t.mock.method(globalThis, "fetch", async () => responses.shift())
+  assert.equal((await submit({ ...request, suggestNearby: true })).status, 422)
+  assert.equal(calls.mock.callCount(), 2)
 })

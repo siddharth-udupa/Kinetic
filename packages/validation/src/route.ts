@@ -4,17 +4,18 @@ import { routeEditError } from "./route-edit"
 /** The two profiles the v1 loop engine supports. */
 export const RouteProfileSchema = z.enum(["bike", "foot"])
 export type RouteProfile = z.infer<typeof RouteProfileSchema>
+const loopSeed = z.number().int().min(0).max(4_294_967_295)
 
 export const LoopRequestSchema = z.object({
   origin: z.object({
     lat: z.number().min(-90).max(90),
     lon: z.number().min(-180).max(180),
   }),
-  /** Target loop length, clamped by the engine to 1–80 km. */
+  /** Target loop length in metres, validated before starting the search. */
   distanceMeters: z.number().int().min(1_000).max(80_000),
   profile: RouteProfileSchema,
   /** 32-bit seed. Omit it and the engine picks one and echoes it back. */
-  seed: z.number().int().min(0).max(4_294_967_295).optional(),
+  seed: loopSeed.optional(),
 })
 export type LoopRequest = z.infer<typeof LoopRequestSchema>
 
@@ -23,34 +24,36 @@ export const MAX_LOOP_ROUTES = 6
 export const LoopRouteSchema = z.object({
   /** 1 is the best route in the response. */
   rank: z.number().int().min(1).max(MAX_LOOP_ROUTES),
-  distanceMeters: z.number(),
-  durationSeconds: z.number(),
-  elevationGainMeters: z.number(),
+  distanceMeters: z.number().int().positive(),
+  durationSeconds: z.number().int().nonnegative(),
+  elevationGainMeters: z.number().int().nonnegative(),
   /** |actual − requested| / requested. 0 is perfect. */
-  accuracy: z.number(),
+  accuracy: z.number().nonnegative(),
   /** Polsby-Popper compactness: 1 is a circle, 0 is an out-and-back. */
-  loopiness: z.number(),
+  loopiness: z.number().nonnegative(),
   /** Share of the route that retraces a road it already used. */
   repeatedRoadPercent: z.number().min(0).max(100),
-  repeatedRoadMeters: z.number(),
+  repeatedRoadMeters: z.number().int().nonnegative(),
   /** Two-dimensional crossings of the route with itself. */
-  selfIntersections: z.number().int(),
+  selfIntersections: z.number().int().nonnegative(),
   /** Reversals and very sharp corners, not ordinary road curvature. */
-  sharpTurns: z.number().int(),
-  uTurns: z.number().int(),
+  sharpTurns: z.number().int().nonnegative(),
+  uTurns: z.number().int().nonnegative(),
   /** Lower is better; the engine ranks on this. */
-  score: z.number(),
+  score: z.number().nonnegative(),
   /** Google polyline at 1e-5 precision, ready for the map components. */
-  polyline: z.string(),
+  polyline: z.string().min(4).regex(/^[?-~]+$/),
 })
 export type LoopRoute = z.infer<typeof LoopRouteSchema>
 
 export const LoopResponseSchema = z.object({
-  seed: z.number().int(),
+  seed: loopSeed,
   profile: RouteProfileSchema,
-  requestedDistanceMeters: z.number(),
+  requestedDistanceMeters: LoopRequestSchema.shape.distanceMeters,
   /** Clean, distinct loops ordered from best to worst. */
-  routes: z.array(LoopRouteSchema).min(1).max(MAX_LOOP_ROUTES),
+  routes: z.array(LoopRouteSchema).min(1).max(MAX_LOOP_ROUTES).refine(routes =>
+    routes.every((route, i) => route.rank === i + 1 && (!i || route.score >= routes[i - 1].score))
+  ),
   warnings: z.array(z.string()),
 })
 export type LoopResponse = z.infer<typeof LoopResponseSchema>

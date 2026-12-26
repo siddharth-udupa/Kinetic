@@ -1,23 +1,22 @@
 import { encodePolyline } from "@repo/gpx"
 import {
-  applyNearby, MAX_NEARBY_METRES, PathPreviewSchema, PathResultSchema, type NearbyPoints, type Waypoint,
+  applyNearby, MAX_NEARBY_METRES, PathPreviewSchema, PathResultSchema, routeEditError,
+  type NearbyPoints, type Waypoint,
 } from "@repo/validation"
 import type { Request, Response } from "express"
 import { distanceBetween as metres } from "../geo/point.js"
-import { decodePolyline6 } from "../geo/polyline.js"
 import { ValhallaError } from "../valhalla/errors.js"
-import { isRecord } from "../valhalla/guards.js"
-import { route } from "../valhalla/route.js"
-import type { Costing, RouteResult, ValhallaLocation } from "../valhalla/types.js"
+import { route, type RouteResult } from "../valhalla/route.js"
+import type { Costing, ValhallaLocation } from "../valhalla/types.js"
 import { findNearby, SNAP_METRES } from "./nearby.js"
 import { requestIdOf } from "./request-id.js"
 
 let active = 0
 
-function routingCode(error: unknown) {
-  if (error instanceof ValhallaError && error.code === "http" && error.statusCode === 400 && isRecord(error.body)) {
-    return error.body.error_code
-  }
+function collapsesAtMapPrecision(line: Waypoint[]): boolean {
+  const lat = Math.round(line[0].lat * 1e5)
+  const lng = Math.round(line[0].lng * 1e5)
+  return line.every(p => Math.round(p.lat * 1e5) === lat && Math.round(p.lng * 1e5) === lng)
 }
 
 function locations(stops: Waypoint[], anchor?: Waypoint): ValhallaLocation[] {
@@ -67,49 +66,47 @@ export async function path(req: Request, res: Response) {
     try {
       trip = (await calculate()).trip
     } catch (error) {
-      if (!suggestNearby || routingCode(error) !== 171) throw error
+      if (!suggestNearby || !(error instanceof ValhallaError) || error.rejection !== "no_access") throw error
       const proposed = await findNearby(input.data, policy, options)
       if ("error" in proposed) return reject(proposed.error)
       // Verify the complete proposed draft under the same rules as preview and save.
+      const draft = applyNearby(input.data, proposed)
+      const issue = routeEditError(draft)
+      if (issue) return reject(issue)
       suggestion = proposed
-      stops = withReturn(applyNearby(input.data, proposed).points)
+      stops = withReturn(draft.points)
       trip = (await calculate()).trip
     }
-    if (closed && trip.legs.length === stops.length - 1) {
-      let first: Waypoint
-      let last: Waypoint | undefined
-      try {
-        first = decodePolyline6(trip.legs[0].shape)[0]
-        last = decodePolyline6(trip.legs[trip.legs.length - 1].shape).at(-1)
-      } catch {
-        return invalid()
-      }
-      if (first && last && metres(first, last) > 0.2) trip = (await calculate(first)).trip
+    if (closed) {
+      const first = trip.legs[0].points[0]
+      const last = trip.legs[trip.legs.length - 1].points.at(-1)
+      if (last && metres(first, last) > 0.2) trip = (await calculate(first)).trip
     }
-    if (!trip.summary || trip.legs.length !== stops.length - 1) return invalid()
     if (trip.summary.has_ferry) return reject("This route uses a ferry. Choose another crossing.")
     if (trip.summary.length > 100) return reject("Shorten the route to 100 km or less.")
     const snapped: Waypoint[] = []
     const legs = []
     for (const [i, leg] of trip.legs.entries()) {
-      let line: Waypoint[]
-      try {
-        line = decodePolyline6(leg.shape)
-      } catch {
-        return invalid()
-      }
-      if (!line.length || line.some(p => Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180)) return invalid()
+      const line = leg.points
       const start = line[0]
       const end = line[line.length - 1]
+      if (metres(start, stops[i]) > SNAP_METRES) return reject(`Move point ${i + 1} closer to a road.`)
+      if (metres(end, stops[i + 1]) > SNAP_METRES) return reject(`Move point ${(i + 1) % points.length + 1} closer to a road.`)
       if (!i) snapped.push(start)
       if (metres(snapped[i], start) > 0.2) return reject("Move the point at the junction to connect both roads.")
-      if (line.length < 2 || !leg.summary?.length || metres(start, end) < 1) return reject("Choose two different road positions.")
-      snapped.push(end)
+      // Sub-metre differences accepted by the snap check can fall on opposite
+      // sides of a precision-5 rounding boundary. Encode a single shared vertex.
+      line[0] = snapped[i]
+      if (closed && i === trip.legs.length - 1) {
+        if (metres(snapped[0], end) > 0.2) return reject("The return misses the start. Move the start point.")
+        line[line.length - 1] = snapped[0]
+      }
+      if (!leg.summary?.length || metres(line[0], line[line.length - 1]) < 1 || collapsesAtMapPrecision(line)) {
+        return reject("Choose two different road positions.")
+      }
+      snapped.push(line[line.length - 1])
       legs.push({ shape: encodePolyline(line), distance: Math.round(leg.summary.length * 1000) })
     }
-    const far = snapped.findIndex((p, i) => metres(p, stops[i]) > SNAP_METRES)
-    if (far >= 0) return reject(`Move point ${far + 1} closer to a road.`)
-    if (closed && metres(snapped[0], snapped[snapped.length - 1]) > 0.2) return reject("The return misses the start. Move the start point.")
     const result = PathResultSchema.safeParse({
       snapped, legs, distance: Math.round(trip.summary.length * 1000), duration: Math.round(trip.summary.time),
     })
@@ -124,11 +121,13 @@ export async function path(req: Request, res: Response) {
     }
     return res.json(result.data)
   } catch (error) {
+    if (abort.signal.aborted) return
     if (!(error instanceof ValhallaError)) throw error
-    const code = routingCode(error)
-    if (code === 171) return reject(`No mapped ${profile === "bike" ? "cycling" : "pedestrian"} access near a pin. Try a side road.`)
-    if (code === 170 || code === 441 || code === 442) return reject("These roads don't connect for this activity. Try another crossing.")
-    if (code === 154) return reject("Shorten the route to 100 km or less.")
+    switch (error.rejection) {
+      case "no_access": return reject(`No mapped ${profile === "bike" ? "cycling" : "pedestrian"} access near a pin. Try a side road.`)
+      case "disconnected": return reject("These roads don't connect for this activity. Try another crossing.")
+      case "too_long": return reject("Shorten the route to 100 km or less.")
+    }
     return res.status(error.code === "timeout" ? 504 : 502).json({ error: "Routing unavailable. Try again." })
   } finally {
     active--

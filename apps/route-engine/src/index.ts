@@ -9,16 +9,18 @@ try {
   await getStatus()
 } catch {
   console.warn(
-    `Valhalla is not available at ${env.valhallaUrl}. Loop requests will fail until it is running.`
+    "Valhalla is unavailable. Routing requests will fail until it is running."
   )
   console.warn("Start the local graph with: pnpm valhalla:up")
 }
 
 const app = buildServer()
 
-const server = app.listen(env.port, env.host, () => {
-  console.log(`Route engine listening on http://${env.host}:${env.port}`)
-  console.log(`Valhalla at ${env.valhallaUrl}`)
+const server = app.listen(env.port, env.host)
+server.once("listening", () => {
+  const address = server.address()
+  const port = address && typeof address === "object" ? address.port : env.port
+  console.log(`Route engine listening on http://${env.host}:${port}`)
 })
 
 server.on("error", (error) => {

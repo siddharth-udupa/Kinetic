@@ -9,7 +9,6 @@ import {
   DETOUR_FACTOR_MAX,
   DETOUR_FACTOR_MIN,
   INTERSECTION_CLUSTER_METERS,
-  INTERSECTION_GRID_METERS,
   INTERSECTION_TOUCH_ANGLE_DEGREES,
   INTERSECTION_TOUCH_METERS,
   MIN_VIA_RADIUS_METERS,
@@ -132,7 +131,9 @@ function seedFromTemplate(
     const controlShape = [origin, ...vias.map((via) => via.point), origin]
     if (
       countSelfIntersections(projectShape(controlShape), {
-        cellSize: INTERSECTION_GRID_METERS,
+        // A seed has at most six edges. A road-scale grid would index every
+        // 100 m cell in the bounding box of each multi-kilometre diagonal.
+        cellSize: targetDistanceMeters,
         touchMeters: INTERSECTION_TOUCH_METERS,
         minTouchAngleDegrees: INTERSECTION_TOUCH_ANGLE_DEGREES,
         minTouchSeparationMeters: 0,

@@ -3,7 +3,49 @@ import { createRequire } from "node:module"
 import test from "node:test"
 
 const { guardDraft } = createRequire(import.meta.url)("../components/map/editor/guardDraft.ts")
+const { requestRoute } = createRequire(import.meta.url)("../app/api/routes/engine.ts")
 const editor = "https://example.test/maps/routes/new"
+
+test("abandoning a loop or preview cancels the engine request while receiving its body", async t => {
+  for (const endpoint of ["loop", "path"]) {
+    const controller = new AbortController()
+    let forwarded
+    const fetch = t.mock.method(globalThis, "fetch", async (_url, { signal }) => {
+      forwarded = signal
+      return new Response(new ReadableStream({
+        start(stream) {
+          signal.addEventListener("abort", () => stream.error(signal.reason), { once: true })
+        },
+      }))
+    })
+    const pending = requestRoute(endpoint, {}, controller.signal)
+    await Promise.resolve()
+    controller.abort()
+    assert.equal(forwarded.aborted, true)
+    assert.equal((await pending).status, 499)
+    assert.equal(fetch.mock.callCount(), 1)
+    fetch.mock.restore()
+  }
+})
+
+test("routing preserves backpressure, hides upstream details and handles broken response streams", async t => {
+  t.mock.method(console, "error", () => {})
+  const replies = [
+    Response.json({}, { status: 429, headers: { "retry-after": "2" } }),
+    Response.json({ error: "internal diagnostic" }, { status: 500 }),
+    new Response(new ReadableStream({ start(stream) { stream.error(new Error("disconnected")) } })),
+  ]
+  const fetch = t.mock.method(globalThis, "fetch", async () => replies.shift())
+  const send = () => requestRoute("loop", {}, new AbortController().signal)
+  const busy = await send()
+  assert.equal(busy.status, 429)
+  assert.equal(busy.headers.get("retry-after"), "2")
+  const failure = await send()
+  assert.equal(failure.status, 502)
+  assert.doesNotMatch(await failure.text(), /internal diagnostic/)
+  assert.equal((await send()).status, 502)
+  assert.equal(fetch.mock.callCount(), 3)
+})
 
 function tab() {
   const movements = []

@@ -57,7 +57,7 @@ updated: 2026-09-29
 
 ## 1. The one-paragraph version
 
-This is a **pnpm monorepo** containing a **Strava clone** with three deployables: a **Next.js 16 web app** (`apps/web` — which is *also* the entire backend: API routes + auth handler), an **Expo/React Native app** (`apps/mobile`), and a **standalone vector-tile HTTP server** (`apps/tile-provider`). Seven shared **workspace packages** (`packages/*`) hold all the real logic — database access, GPX/geometry math, unit conversion, Zod validation, shared types, and the MapLibre style/provider registry. A user records or uploads an activity, the client posts it to **`POST /api/activities`**, a **source-specific normalizer** converts it into one canonical shape, and it is written to **Postgres in a single transaction** alongside a row of `jsonb` chart streams. Everything displayed — maps, elevation profiles, pace — is derived from a **Google-encoded polyline** and those four numeric arrays. The server owns all derived metrics; the mobile app is a thin sensor client.
+This **pnpm monorepo** contains four apps. The **Next.js 16 web app** (`apps/web`) hosts the public API and authentication. The **Expo/React Native app** (`apps/mobile`) shares that API. The vector-tile server (`apps/tile-provider`) serves maps, and the private **route engine** (`apps/route-engine`) uses a local Valhalla graph for planning. Shared workspace packages (`packages/*`) supply database access, GPS math, units, validation, types, theming and map utilities. A user records or uploads an activity, the client posts it to **`POST /api/activities`**, a **source-specific normalizer** converts it into one canonical shape, and it is written to **Postgres in a single transaction** alongside a row of `jsonb` chart streams. Everything displayed — maps, elevation profiles, pace — is derived from a **Google-encoded polyline** and those four numeric arrays. The server owns all derived metrics; the mobile app is a thin sensor client.
 
 > [!tip] The three sentences that explain 90% of the codebase
 > 1. **All three activity sources converge on `NormalizedActivityData`** before touching the database. (`apps/web/lib/normalization/`)
@@ -85,13 +85,16 @@ Strava-clone/
 │   │   ├── src/lib/          locationTask, activeSessionStorage, activityStorage, auth-client
 │   │   └── android/          Prebuild output (committed); no ios/ directory
 │   │
+│   ├── route-engine/         Private Express service for custom routes and loops
+│   │   └── src/              server, valhalla, geo, loop and graph checks
 │   └── tile-provider/        Cpeak HTTP server over one .mbtiles file
 │       ├── src/              index (boot), server, env, routes/{tiles,system}
 │       └── data/             Tilemaker config/process.lua + local tileset files
 │
-├── packages/                 7 shared libraries — raw TypeScript, no build step
+├── packages/                 8 shared libraries — raw TypeScript, no build step
 │   ├── db/                   Drizzle schema, pg pool, query functions, migrations
 │   ├── gpx/                  GPX parse, haversine, polyline codec, Douglas-Peucker, stats, streams
+│   ├── shared/               Theme tokens and brand constants
 │   ├── units/                distance/elevation/speed/pace/duration/date conversions
 │   ├── validation/           Zod schemas (activity types derived from the DB enum)
 │   ├── types/                shared DTO types derived from Drizzle
@@ -158,6 +161,7 @@ graph LR
     WEB["apps/web<br/>Next 16 + API"]
     MOB["apps/mobile<br/>Expo 57"]
     TP["apps/tile-provider<br/>Cpeak"]
+    ENGINE["apps/route-engine<br/>Express"]
   end
 
   subgraph Packages
@@ -183,6 +187,8 @@ graph LR
   MOB -.type-only.-> TYPES
   TP --> TILES
   TP --> VAL
+  ENGINE --> GPX
+  ENGINE --> VAL
 
   TYPES -.type-only.-> DB
   GPX --> TYPES
@@ -203,7 +209,7 @@ graph LR
 | `@repo/db` | Schema, migrations, pg pool, 8 query functions | Validation, business rules, HTTP |
 | `@repo/gpx` | All geometry & time-series math | DB, HTTP, units display |
 | `@repo/units` | Pure conversion + formatting | IO, DB, React |
-| `@repo/validation` | Zod schemas; re-exports `ZodError` | Normalization, DB |
+| `@repo/validation` | Zod schemas, route edits and bounded JSON parsing | Normalization, DB |
 | `@repo/types` | Type aliases only (zero runtime) | Any logic |
 | `@repo/maps` | Provider registry, style builders, tile-server URL | Network calls, DB |
 | `@repo/tiles` | Read-only MBTiles access + XYZ↔TMS math | Serving HTTP, writing tiles |
@@ -872,6 +878,22 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/activities/[id]` | `app/activities/[id]/page.tsx` | **Server RSC** | ⭐ direct DB |
 | `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | Redirect to the consolidated activity detail page. |
 
+### Routing service
+
+Both planners call authenticated web handlers. `app/api/routes/engine.ts`
+forwards each request to the private route engine with a request ID, the
+client's cancellation signal and a deadline covering the response body.
+The web API and Valhalla client share the bounded reader at
+`@repo/validation/read-json`. The engine validates Valhalla responses and
+decodes polyline6 once per leg. Clients receive precision-5 geometry.
+
+`POST /api/routes/loop` calls `POST /loop`. A search can spend 25 seconds
+and 64 Valhalla requests, with up to eight in flight. Only a missing road
+match gets a wider snap retry. Duplicate repair requests are skipped within
+the same search. Each process admits two searches and eight independent
+custom path requests. A full pool returns `429` with `Retry-After`.
+See [route engine](apps/route-engine/README.md) for selection and live tests.
+
 ### Manual route planning
 
 The editor in `components/map/editor` keeps drafts and undo history in memory.
@@ -1296,6 +1318,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | `BETTER_AUTH_SECRET` | Better Auth implicitly | Signs session tokens | ✅ |
 | `BETTER_AUTH_URL` | Better Auth implicitly | Canonical origin → cookie domain/secure | ✅ |
 | `NEXT_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` | Base URL of the tile service | ✅ |
+| `ROUTE_ENGINE_URL` | `app/api/routes/engine.ts` | Private routing service, defaults to `http://localhost:8003` | ✅ |
 | `CLEINT_ID` | `lib/auth.ts` | Google OAuth client id — ⚠️ **misspelled** | ✅ |
 | `CLEINT_SECRET` | `lib/auth.ts` | Google OAuth client secret — ⚠️ **misspelled** | ✅ |
 | `EXPO_PUBLIC_API_URL` | `lib/auth.ts` `trustedOrigins` | Expo app's API base. **Must match the mobile client's `baseURL` or mobile auth fails cross-origin.** | ❌ |
@@ -1307,6 +1330,12 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 |---|---|
 | `EXPO_PUBLIC_API_URL` | `src/lib/env.ts` requires this backend URL at startup. The auth client and mobile API requests use the validated value. |
 | `EXPO_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` (the web var also works as a fallback) |
+
+### `apps/route-engine/.env`
+
+`HOST` defaults to loopback, `PORT` to `8003` and `VALHALLA_URL` to
+`http://localhost:8002`. Keep these services private. The engine has no
+public fallback.
 
 ### `apps/tile-provider/.env`
 
@@ -1330,7 +1359,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 
 | Command | Runs |
 |---|---|
-| `pnpm dev` | web + mobile + tile-provider + route-engine **in parallel** |
+| `pnpm dev` | Wait for local Valhalla, then start web, mobile, tile-provider and route-engine in parallel |
 | `pnpm web` | `pnpm --filter web dev` → `next dev --turbopack` |
 | `pnpm app` | `pnpm --filter mobile dev` → `expo start` |
 | `pnpm app:android` | `pnpm --filter mobile android` → prebuild + `run:android` (dev client) |
@@ -1343,7 +1372,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 ### Local dev order
 
 1. `pnpm dbm` (or `dbp`) — apply migrations to Postgres
-2. `pnpm dev` — all four workspace apps; Valhalla is a separate service
+2. Build the local graph once with `./services/valhalla/build.sh`. Run `pnpm dev` to start Valhalla and all four apps.
 3. `pnpm app:android` — the mobile app needs `EXPO_PUBLIC_API_URL` pointing at your **LAN** IP, not `localhost`
 
 ### Linting
@@ -1525,6 +1554,16 @@ inlines them.
 | 5 | `packages/validation/src/zodSchema.ts` | The input contract |
 | 6 | `packages/gpx/src/{parser,verify,haversine,simplify,polyline,stats,streams}.ts` | The math |
 | 7 | `packages/db/src/queries/activities.ts` | `CreateActivity` — the transaction |
+
+### "How are routes generated?"
+
+| Concern | File |
+|---|---|
+| Authenticated engine calls | `apps/web/app/api/routes/{engine,routing}.ts` |
+| Loop search and request budget | `apps/route-engine/src/loop/{search,candidate,budget}.ts` |
+| Route quality and geometry | `apps/route-engine/src/loop/quality.ts`, `apps/route-engine/src/geo/analysis.ts` |
+| Custom paths and pin corrections | `apps/route-engine/src/server/{path,nearby}.ts` |
+| Valhalla transport and validation | `apps/route-engine/src/valhalla/{client,route,locate,status}.ts` |
 
 ### "How does the route library load?"
 

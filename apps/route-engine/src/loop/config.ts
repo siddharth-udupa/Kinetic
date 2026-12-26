@@ -1,5 +1,3 @@
-export const MIN_DISTANCE_METERS = 1_000
-export const MAX_DISTANCE_METERS = 80_000
 export const MIN_ROUTE_LENGTH_RATIO = 0.5
 /** A route this far past the target cannot be rescued by ranking. */
 export const MAX_ROUTE_LENGTH_RATIO = 2
@@ -145,10 +143,3 @@ export const DUPLICATE_CELL_METERS = 25
 /** Shape term saturates at a rounded loop rather than an out-and-back. */
 export const COMPACTNESS_SCORE_TARGET = 0.45
 export const ELEVATION_NOISE_THRESHOLD = 2
-
-export function clampDistance(distanceMeters: number): number {
-  return Math.max(
-    MIN_DISTANCE_METERS,
-    Math.min(MAX_DISTANCE_METERS, distanceMeters)
-  )
-}

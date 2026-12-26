@@ -1,10 +1,15 @@
 import type { Request, Response } from "express"
-import { LoopRequestSchema } from "@repo/validation"
+import { LoopRequestSchema, type LoopResponse } from "@repo/validation"
 import {
   generateLoop,
   type LoopDiagnostics,
 } from "../loop/index.js"
 import { requestIdOf } from "./request-id.js"
+
+// Each search can make eight Valhalla calls at once. Keep a separate allowance
+// for interactive /path previews and reject excess searches without queuing.
+const MAX_ACTIVE_SEARCHES = 2
+let active = 0
 
 export async function loop(
   request: Request,
@@ -21,13 +26,31 @@ export async function loop(
     return
   }
 
+  if (active >= MAX_ACTIVE_SEARCHES) {
+    response.status(429).set("Retry-After", "2").json({ error: "Busy. Retry in a moment." })
+    return
+  }
+
+  const controller = new AbortController()
+  response.once("close", () => controller.abort())
   let diagnostics: LoopDiagnostics | undefined
-  const result = await generateLoop(parsed.data, {
-    requestId,
-    onDiagnostics: (stats) => {
-      diagnostics = stats
-    },
-  })
+  let result: LoopResponse
+  active++
+  try {
+    result = await generateLoop(parsed.data, {
+      requestId,
+      signal: controller.signal,
+      onDiagnostics: (stats) => {
+        diagnostics = stats
+      },
+    })
+  } catch (error) {
+    if (controller.signal.aborted) return
+    throw error
+  } finally {
+    active--
+  }
+  if (controller.signal.aborted) return
 
   const best = result.routes[0]
 
