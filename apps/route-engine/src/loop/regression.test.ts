@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { EventEmitter } from "node:events"
 import { test, type TestContext } from "node:test"
 import { decodePolyline, encodePolyline } from "@repo/gpx"
 import {
@@ -7,13 +8,19 @@ import {
   type LoopRequest,
 } from "@repo/validation"
 import type { Request, Response as ExpressResponse } from "express"
-import { countSelfIntersections, distanceBetween, type GeoPoint } from "../geo/index.js"
+import {
+  countSelfIntersections, distanceBetween, distanceToShape, projectShape,
+  shapeLength, shoelaceArea, type GeoPoint,
+} from "../geo/index.js"
 import { errorHandler } from "../server/error-handler.js"
 import { loop } from "../server/loop.js"
 import type { ValhallaRouteRequest } from "../valhalla/index.js"
 import { createBudget } from "./budget.js"
 import { routeCandidate } from "./candidate.js"
-import { CANDIDATE_COUNT, MAX_CONTINUOUS_REPEAT_METERS } from "./config.js"
+import {
+  ALTERNATIVE_START_COUNT, ALTERNATIVE_START_SEEDS, CANDIDATE_CONCURRENCY, CANDIDATE_COUNT,
+  MAX_CONTINUOUS_REPEAT_METERS, MAX_VALHALLA_CALLS, MIN_ATTEMPT_TIMEOUT_MS,
+} from "./config.js"
 import { analyseRoute, createRouteMatcher } from "./quality.js"
 import { mulberry32 } from "./random.js"
 import { searchLoops } from "./search.js"
@@ -40,12 +47,14 @@ function stubValhalla(t: TestContext, reply: (body: ValhallaRouteRequest) => Res
   )
 }
 
-async function requestLoop(body: LoopRequest) {
+async function requestLoop(body: LoopRequest, events = new EventEmitter()) {
   let status = 200
   let payload: unknown
   const request = { body } as Request
   const response = {
     locals: { requestId: "regression" },
+    once: events.once.bind(events),
+    set() { return this },
     status(code: number) {
       status = code
       return this
@@ -96,7 +105,7 @@ for (const profile of ["bike", "foot"] as const) {
     })
     const { status, payload } = await requestLoop({ ...input, profile })
     assert.equal(status, 200)
-    assert.ok(repairs > 0)
+    assert.equal(repairs, 1)
     const { routes } = LoopResponseSchema.parse(payload)
     assert.equal(routes.length, 1)
     assert.deepEqual(decodePolyline(routes[0].polyline), clean)
@@ -125,7 +134,7 @@ test("an outbound-only response cannot become a round trip", async (t) => {
 })
 
 test("an upstream outage at an alternative start returns 502 without a saved loop", async (t) => {
-  stubValhalla(t, ({ locations }) => Response.json({}, {
+  stubValhalla(t, ({ locations }) => Response.json({ error_code: 442 }, {
     status: locations[0].lat === 0 && locations[0].lon === 0 ? 400 : 503,
   }))
   assert.equal((await requestLoop(input)).status, 502)
@@ -139,6 +148,92 @@ test("an optional batch outage preserves an accepted loop", async (t) => {
   const { routes, warnings } = LoopResponseSchema.parse(payload)
   assert.equal(routes.length, 1)
   assert.ok(warnings.some((warning) => warning.includes("Stopped early")))
+})
+
+test("a wider snap is attempted once only for missing road access and within budget", async t => {
+  const [seed] = generateCandidateSeeds(origin, 2_000, 1, mulberry32(7))
+  const radii: number[] = []
+  stubValhalla(t, ({ locations }) => {
+    radii.push(locations[1].radius ?? 0)
+    return Response.json({ error_code: 171 }, { status: 400 })
+  })
+  const budget = createBudget()
+  await assert.rejects(routeCandidate({ ...context, budget }, seed), { rejection: "no_access" })
+  assert.equal(radii.length, 2)
+  assert.ok(radii[1] > radii[0])
+
+  budget.calls = MAX_VALHALLA_CALLS - 1
+  await assert.rejects(routeCandidate({ ...context, budget }, seed), { rejection: "no_access" })
+  assert.equal(radii.length, 3)
+  assert.equal(budget.calls, MAX_VALHALLA_CALLS)
+
+  budget.calls = 0
+  budget.deadline = performance.now() + MIN_ATTEMPT_TIMEOUT_MS - 1
+  assert.equal(await routeCandidate({ ...context, budget }, seed), null)
+  assert.equal(radii.length, 3)
+})
+
+test("disconnected roads skip relaxed retries and router configuration failures surface as 502", async t => {
+  let calls = 0
+  let code = 442
+  stubValhalla(t, () => {
+    calls++
+    return Response.json({ error_code: code, error: "private routing details" }, { status: 400 })
+  })
+  assert.equal((await requestLoop(input)).status, 422)
+  assert.equal(calls, CANDIDATE_COUNT + ALTERNATIVE_START_COUNT * ALTERNATIVE_START_SEEDS)
+  calls = 0
+  code = 130
+  const result = await requestLoop(input)
+  assert.equal(result.status, 502)
+  assert.doesNotMatch(JSON.stringify(result.payload), /private routing details/)
+  assert.equal(calls, CANDIDATE_CONCURRENCY)
+})
+
+test("malformed upstream trips and invalid polyline6 values are gateway errors", async t => {
+  const good = { summary: { length: 2, time: 10 }, legs: [{ shape: encode6(square(origin)) }] }
+  let reply: unknown
+  stubValhalla(t, () => Response.json({ trip: reply }))
+  for (const bad of [
+    { legs: good.legs },
+    { ...good, summary: { length: "2", time: 10 } },
+    { ...good, summary: { length: 2, time: -10 } },
+    { ...good, legs: [null] },
+    { ...good, legs: [...good.legs, ...good.legs] },
+    { ...good, legs: [{ ...good.legs[0], elevation: [null, 3000] }] },
+    ...["??_", "_______??", "\u007f??", encode6([{ lat: 91, lng: 0 }])].map(shape => (
+      { ...good, legs: [{ shape }] }
+    )),
+  ]) {
+    reply = bad
+    const result = await requestLoop(input)
+    assert.equal(result.status, 502)
+    assert.equal((result.payload as { code: string }).code, "invalid_response")
+  }
+})
+
+test("disconnects abort every worker and release capacity for subsequent loops", async t => {
+  t.mock.method(console, "log", () => {})
+  t.mock.method(console, "error", () => {})
+  const signals: AbortSignal[] = []
+  t.mock.method(globalThis, "fetch", (_url: string, { signal }: { signal: AbortSignal }) => {
+    signals.push(signal)
+    return new Promise<Response>((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+    })
+  })
+  const first = new EventEmitter()
+  const second = new EventEmitter()
+  const pending = [requestLoop(input, first), requestLoop(input, second)]
+  assert.equal((await requestLoop(input)).status, 429)
+  first.emit("close")
+  second.emit("close")
+  for (const { payload } of await Promise.all(pending)) assert.equal(payload, undefined)
+  assert.equal(signals.length, 2 * CANDIDATE_CONCURRENCY)
+  assert.ok(signals.every(signal => signal.aborted))
+
+  stubValhalla(t, () => trip(square(origin)))
+  assert.equal((await requestLoop(input)).status, 200)
 })
 
 function square({ lat, lng }: GeoPoint): GeoPoint[] {
@@ -172,8 +267,13 @@ test("one request can return six clean distinct loops ranked best first", async 
 
   const { status, payload } = await requestLoop(input)
   assert.equal(status, 200)
-  const { routes } = LoopResponseSchema.parse(payload)
+  const result = LoopResponseSchema.parse(payload)
+  const { routes } = result
   assert.equal(routes.length, MAX_LOOP_ROUTES)
+  assert.equal(LoopResponseSchema.safeParse({ ...result, routes: [routes[0], routes[0]] }).success, false)
+  assert.equal(LoopResponseSchema.safeParse({
+    ...result, routes: [{ ...routes[0], durationSeconds: -1 }],
+  }).success, false)
   assert.equal(new Set(routes.map(({ polyline }) => polyline)).size, MAX_LOOP_ROUTES)
   for (const [index, route] of routes.entries()) {
     assert.equal(route.rank, index + 1)
@@ -183,11 +283,21 @@ test("one request can return six clean distinct loops ranked best first", async 
   }
 })
 
+test("the offset warning identifies a distant alternative even when the top route starts at the pin", async t => {
+  const shifted = square({ lat: -0.002, lng: -0.002 })
+  let calls = 0
+  stubValhalla(t, () => calls++ % 2 ? trip(shifted, 1.9) : trip(square(origin)))
+  const { payload } = await requestLoop(input)
+  const { routes, warnings } = LoopResponseSchema.parse(payload)
+  assert.equal(routes.length, 2)
+  assert.ok(warnings.some(warning => warning.startsWith("Route 2 starts about")))
+})
+
 test("distance refinement scales and routes from each fallback seed's start", async (t) => {
   const requests: ValhallaRouteRequest["locations"][] = []
   stubValhalla(t, ({ locations }) => {
     const [{ lat, lon }] = locations
-    if (lat === 0 && lon === 0) return Response.json({}, { status: 400 })
+    if (lat === 0 && lon === 0) return Response.json({ error_code: 442 }, { status: 400 })
     requests.push(locations)
     return Response.json({
       trip: {
@@ -267,6 +377,34 @@ test("a figure-eight fails the crossing check and a square passes", () => {
   const full = [...outbound, origin]
   assert.equal(analyseRoute(full).selfIntersections, 1)
   assert.equal(analyseRoute(square(origin)).selfIntersections, 0)
+})
+
+test("a short circuit across the antimeridian stays local in every projection", () => {
+  const shape = square({ lat: 0, lng: 179.998 }).map(({ lat, lng }) => ({
+    lat, lng: lng > 180 ? lng - 360 : lng,
+  }))
+  const open = shape.slice(0, -1)
+  assert.ok(Math.abs(projectShape(open).length - shapeLength(open)) < 0.01)
+  assert.ok(Math.abs(shoelaceArea(shape) - shoelaceArea(square(origin))) < 0.01)
+  assert.ok(distanceToShape({ lat: 0, lng: 180 }, shape) < 0.01)
+  assert.ok(distanceToShape(origin, shape) > 1_000_000)
+  assert.equal(generateCandidateSeeds({ lat: 0, lng: 180 }, 80_000, 16, mulberry32(7)).length, 16)
+})
+
+test("starting along a straight road does not add overlap at the finish", () => {
+  const middle = { lat: 0.002, lng: 0 }
+  const route = [middle, ...square(origin).slice(0, -1), middle]
+  assert.equal(analyseRoute(route).repeatedRoadMeters, 0)
+})
+
+test("revisiting a junction near the start still counts as a crossing", () => {
+  const junction = { lat: 0, lng: 0.0002 }
+  const route = [
+    origin, junction, { lat: 0.002, lng: 0.0002 }, { lat: 0.002, lng: 0.003 },
+    { lat: 0, lng: 0.003 }, junction, { lat: -0.002, lng: 0.0002 },
+    { lat: -0.002, lng: -0.002 }, { lat: 0, lng: -0.002 }, origin,
+  ]
+  assert.equal(analyseRoute(route).selfIntersections, 1)
 })
 
 test("a 200 m out-and-back in a 10 km loop is detected at a via or at the start", () => {

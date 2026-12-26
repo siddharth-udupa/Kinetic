@@ -1,12 +1,6 @@
-import { distanceBetween } from "./point.js"
+import { projectShape, type ProjectedShape } from "./analysis.js"
+import { distanceBetween, METERS_PER_DEGREE, normalizeLongitude } from "./point.js"
 import type { GeoPoint } from "./types.js"
-
-const EARTH_RADIUS_METERS = 6_371_000
-const METERS_PER_DEGREE = (Math.PI / 180) * EARTH_RADIUS_METERS
-
-function toRadians(degrees: number): number {
-  return (degrees * Math.PI) / 180
-}
 
 /**
  * Shortest distance in metres from `point` to a polyline.
@@ -19,19 +13,21 @@ export function distanceToShape(point: GeoPoint, shape: GeoPoint[]): number {
   if (shape.length === 0) return Number.POSITIVE_INFINITY
   if (shape.length === 1) return distanceBetween(point, shape[0])
 
-  const metersPerLng = METERS_PER_DEGREE * Math.cos(toRadians(point.lat))
+  const metersPerLng = METERS_PER_DEGREE * Math.cos((point.lat * Math.PI) / 180)
+  const anchor = shape[0].lng
+  const offset = normalizeLongitude(anchor - point.lng)
 
   function local(p: GeoPoint): { x: number; y: number } {
     return {
-      x: (p.lng - point.lng) * metersPerLng,
+      x: (normalizeLongitude(p.lng - anchor) + offset) * metersPerLng,
       y: (p.lat - point.lat) * METERS_PER_DEGREE,
     }
   }
 
   let closest = Number.POSITIVE_INFINITY
 
+  let a = local(shape[0])
   for (let i = 0; i < shape.length - 1; i++) {
-    const a = local(shape[i])
     const b = local(shape[i + 1])
     const dx = b.x - a.x
     const dy = b.y - a.y
@@ -44,6 +40,7 @@ export function distanceToShape(point: GeoPoint, shape: GeoPoint[]): number {
         : Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / lengthSq))
 
     closest = Math.min(closest, Math.hypot(a.x + t * dx, a.y + t * dy))
+    a = b
   }
 
   return closest
@@ -62,26 +59,12 @@ export function shapeLength(shape: GeoPoint[]): number {
  * Area enclosed by a shape in square metres, via the shoelace formula on a
  * local equirectangular projection at the shape's mean latitude.
  */
-export function shoelaceArea(shape: GeoPoint[]): number {
-  if (shape.length < 3) return 0
-
-  const meanLat =
-    shape.reduce((sum, point) => sum + point.lat, 0) / shape.length
-  const meanLng =
-    shape.reduce((sum, point) => sum + point.lng, 0) / shape.length
-  const metersPerLng = METERS_PER_DEGREE * Math.cos(toRadians(meanLat))
-
-  function local(p: GeoPoint): { x: number; y: number } {
-    return {
-      x: (p.lng - meanLng) * metersPerLng,
-      y: (p.lat - meanLat) * METERS_PER_DEGREE,
-    }
-  }
-
+export function shoelaceArea(shape: GeoPoint[] | ProjectedShape): number {
+  const { points } = Array.isArray(shape) ? projectShape(shape) : shape
   let twiceArea = 0
-  for (let i = 0; i < shape.length; i++) {
-    const a = local(shape[i])
-    const b = local(shape[(i + 1) % shape.length])
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]
+    const b = points[(i + 1) % points.length]
     twiceArea += a.x * b.y - b.x * a.y
   }
 

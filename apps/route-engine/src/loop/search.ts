@@ -23,6 +23,7 @@ import {
   type RejectionCode,
 } from "./quality.js"
 import { repairSeed } from "./repair.js"
+import { buildCandidateRequest } from "./request.js"
 import {
   generateCandidateSeeds,
   scaleSeed,
@@ -119,14 +120,16 @@ async function routeSeeds(
         }
         // Valhalla answered with a rejection for this seed (a bad via, an
         // unroutable waypoint) rather than failing as a service.
-        if (error.code === "http" && error.statusCode === 400) {
+        if (error.rejection) {
           consecutiveTransportFailures = 0
           continue
         }
 
         lastTransportFailure = error
         consecutiveTransportFailures += 1
-        if (error.code === "unreachable" || consecutiveTransportFailures >= failureLimit) {
+        if (error.code === "unreachable" || error.code === "invalid_response" ||
+          (error.code === "http" && (error.statusCode ?? 500) < 500) ||
+          consecutiveTransportFailures >= failureLimit) {
           circuitBroken = error
           stoppedEarly = true
           stopBudget(context.budget)
@@ -179,6 +182,7 @@ export async function searchLoops(
   const ranked: Candidate[] = []
   const rejectionCounts = emptyRejectionCounts()
   const codes = new Map<Candidate, RejectionCode[]>()
+  const attemptedRepairs = new Set<string>()
   let accepted: Candidate[] = []
   let stoppedEarly = false
   let generatedCount = 0
@@ -190,6 +194,7 @@ export async function searchLoops(
     if (!seeds.length || !canCall(context.budget)) return []
     generatedCount += seeds.length
     const batch = await routeSeeds(context, seeds)
+    context.budget.signal?.throwIfAborted()
     stoppedEarly ||= batch.stoppedEarly
     for (const candidate of batch.candidates) {
       const reasons = rejectionCodes(candidate)
@@ -256,7 +261,13 @@ export async function searchLoops(
       const reasons = codes.get(candidate)
       if (!reasons?.includes("overlap") && !reasons?.includes("self_intersection")) continue
       const seed = repairSeed(candidate, context.targetDistanceMeters)
-      if (seed) repairs.push(seed)
+      if (!seed) continue
+      // Different seeds often snap to the same spur. Spend the repair budget
+      // once per distinct reroute, including the snap policy, across both batches.
+      const key = JSON.stringify(buildCandidateRequest(seed, context.profile, context.requestId))
+      if (attemptedRepairs.has(key)) continue
+      attemptedRepairs.add(key)
+      repairs.push(seed)
       if (repairs.length === MAX_REPAIRS) break
     }
     repairCount += repairs.length

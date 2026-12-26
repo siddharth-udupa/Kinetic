@@ -12,7 +12,7 @@ const location = z.object({
 
 /** One list of mode-accessible road positions per input point, in request order. */
 export async function locate(request: ValhallaRouteRequest, options: CallOptions) {
-  const { data, requestId } = await requestJson<unknown>(
+  const { data, requestId } = await requestJson(
     "/locate", { method: "POST", body: JSON.stringify(request) }, options
   )
   const result = z.array(location).length(request.locations.length).safeParse(data)

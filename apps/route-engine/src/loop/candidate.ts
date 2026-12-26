@@ -1,9 +1,9 @@
 import type { RouteProfile } from "@repo/validation"
 import {
-  decodePolyline6,
   distanceBetween,
   distanceToShape,
   loopiness as shapeLoopiness,
+  projectShape,
   shapeLength,
   shoelaceArea,
   type GeoPoint,
@@ -14,7 +14,6 @@ import {
   DEFAULT_ATTEMPT_TIMEOUT_MS,
   MAX_CLOSURE_METERS,
   MAX_ROUTE_LENGTH_RATIO,
-  MIN_ATTEMPT_TIMEOUT_MS,
   MIN_ROUTE_LENGTH_RATIO,
 } from "./config.js"
 import { distanceAccuracy, elevationGain } from "./metrics.js"
@@ -38,26 +37,20 @@ type RouteAttempt = {
   allowedViaDistance: number
 }
 
-/**
- * Valhalla answers `400` when it cannot snap one of the requested points. That
- * is worth one retry with a much wider radius, because the usual cause is a
- * control point inside a building or a park, not a graph with no route.
- */
-function isSnapFailure(error: unknown): boolean {
-  return error instanceof ValhallaError && error.statusCode === 400
-}
-
 async function requestRoute(
   context: CandidateContext,
   seed: CandidateSeed,
-  timeoutMs: number,
   relaxed: boolean
 ): Promise<RouteAttempt> {
   const { profile, requestId, budget } = context
 
   budget.calls += 1
   const request = buildCandidateRequest(seed, profile, requestId, relaxed)
-  const { trip } = await route(request, { requestId, timeoutMs })
+  const { trip } = await route(request, {
+    requestId,
+    signal: budget.signal,
+    timeoutMs: Math.min(DEFAULT_ATTEMPT_TIMEOUT_MS, remainingBudgetMs(budget)),
+  })
 
   return {
     trip,
@@ -80,35 +73,22 @@ export async function routeCandidate(
 
   if (!canCall(budget)) return null
 
-  let timeoutMs = Math.min(
-    DEFAULT_ATTEMPT_TIMEOUT_MS,
-    remainingBudgetMs(budget)
-  )
-  if (timeoutMs < MIN_ATTEMPT_TIMEOUT_MS) return null
-
   let attempt: RouteAttempt
   try {
-    attempt = await requestRoute(context, seed, timeoutMs, false)
+    attempt = await requestRoute(context, seed, false)
   } catch (error) {
-    if (!isSnapFailure(error) || !canCall(budget)) throw error
-
-    timeoutMs = Math.min(DEFAULT_ATTEMPT_TIMEOUT_MS, remainingBudgetMs(budget))
-    if (timeoutMs < MIN_ATTEMPT_TIMEOUT_MS) throw error
-    attempt = await requestRoute(context, seed, timeoutMs, true)
+    // Only "no suitable edges" can be rescued by a wider snap (171).
+    if (!(error instanceof ValhallaError) || error.rejection !== "no_access" || !canCall(budget)) throw error
+    attempt = await requestRoute(context, seed, true)
   }
+  if (budget.signal?.aborted) return null
 
   const { trip, allowedViaDistance } = attempt
   const [leg] = trip.legs
-  if (trip.legs.length !== 1 || typeof leg?.shape !== "string") return null
-  const shape = decodePolyline6(leg.shape)
-  if (shape.length < 2) return null
+  const shape = leg.points
+  if (trip.summary.has_ferry || shape.length < 2) return null
   const measuredLength = shapeLength(shape)
-
-  const summaryLength = trip.summary.length * 1_000
-  const distanceMeters =
-    summaryLength > 0 && Number.isFinite(summaryLength)
-      ? summaryLength
-      : measuredLength
+  const distanceMeters = Math.round(trip.summary.length * 1_000)
 
   if (
     measuredLength < targetDistanceMeters * MIN_ROUTE_LENGTH_RATIO ||
@@ -124,25 +104,19 @@ export async function routeCandidate(
     return null
   }
 
-  if (trip.summary.has_ferry) return null
-
-  const viaDistances = seed.vias.map((via) =>
-    distanceToShape(via.point, shape)
-  )
-  if (viaDistances.some((distance) => distance > allowedViaDistance)) {
+  if (seed.vias.some((via) => distanceToShape(via.point, shape) > allowedViaDistance)) {
     return null
   }
 
-  if (
-    distanceBetween(shape[0], shape[shape.length - 1]) >
-    MAX_CLOSURE_METERS
-  ) {
-    return null
-  }
+  const closure = distanceBetween(shape[0], shape[shape.length - 1])
+  if (closure > MAX_CLOSURE_METERS) return null
 
-  const loopiness = shapeLoopiness(shoelaceArea(shape), measuredLength)
+  const projected = projectShape(shape)
+  // The area includes the segment closing the polygon. Include the same
+  // segment in its perimeter, while keeping the routed distance unchanged.
+  const loopiness = shapeLoopiness(shoelaceArea(projected), measuredLength + closure)
   const accuracy = distanceAccuracy(distanceMeters, targetDistanceMeters)
-  const quality = analyseRoute(shape)
+  const quality = analyseRoute(projected)
 
   const candidate: Candidate = {
     seed,

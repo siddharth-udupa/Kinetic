@@ -5,6 +5,7 @@ import {
   projectShape,
   sampleShape,
   type GeoPoint,
+  type ProjectedShape,
 } from "../geo/index.js"
 import {
   COMPACTNESS_SCORE_TARGET,
@@ -67,8 +68,8 @@ function exceedsTurnLimit(
   return count > minCount && per10Km(count, distanceMeters) > limitPer10Km
 }
 
-export function analyseRoute(shape: GeoPoint[]): RouteQuality {
-  const projected = projectShape(shape)
+export function analyseRoute(shape: GeoPoint[] | ProjectedShape): RouteQuality {
+  const projected = Array.isArray(shape) ? projectShape(shape) : shape
 
   const overlap = analyseOverlap(projected, {
     stepMeters: OVERLAP_SAMPLE_STEP_METERS,

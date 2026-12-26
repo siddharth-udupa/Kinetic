@@ -2,6 +2,25 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { activityFor, applyNearby, estimatedSeconds, forActivity, hitLegs, movePoint, nearbyPrompt, routeEditError, toggleReturn } from "../src/route-edit.ts"
 import { PathPreviewSchema, PathSchema } from "../src/route.ts"
+import { readJson } from "../src/read-json.ts"
+
+test("route JSON is bounded by bytes across chunks and releases a cancelled stream", async () => {
+  const bytes = new TextEncoder().encode('{"label":"🚲"}')
+  let cancelled = false
+  const response = (close) => new Response(new ReadableStream({
+    start(stream) {
+      for (const byte of bytes) stream.enqueue(Uint8Array.of(byte))
+      if (close) stream.close()
+    },
+    cancel() { cancelled = true },
+  }))
+  assert.deepEqual(await readJson(response(true), bytes.length), { label: "🚲" })
+  const large = response(false)
+  assert.equal(await readJson(large, bytes.length - 1), null)
+  assert.ok(cancelled)
+  assert.equal(large.body.locked, false)
+  assert.equal(await readJson(new Response("{")), null)
+})
 
 const a = { lat: 12, lng: 77 }
 const b = { lat: 12.1, lng: 77 }

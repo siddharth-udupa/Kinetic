@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto"
+import { readJson } from "@repo/validation/read-json"
 import { env } from "../env.js"
 import { ValhallaError } from "./errors.js"
-import { errorMessageOf, isRecord } from "./guards.js"
 import type { CallOptions } from "./types.js"
 
 const DEFAULT_TIMEOUT_MS = 10_000
+const MAX_RESPONSE_BYTES = 2_000_000
 
 function transportError(
   error: unknown,
@@ -18,7 +19,7 @@ function transportError(
   return new ValhallaError(
     timedOut
       ? `Valhalla did not answer within ${timeoutMs} ms`
-      : `Valhalla is unreachable at ${env.valhallaUrl}`,
+      : "Valhalla is unreachable",
     {
       code: timedOut ? "timeout" : "unreachable",
       requestId,
@@ -27,11 +28,11 @@ function transportError(
   )
 }
 
-export async function requestJson<T>(
+export async function requestJson(
   path: string,
   init: RequestInit,
   options: CallOptions
-): Promise<{ data: T; requestId: string; durationMs: number }> {
+): Promise<{ data: unknown; requestId: string; durationMs: number }> {
   const requestId = options.requestId ?? randomUUID()
   const requestedTimeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   // Node's AbortSignal.timeout rejects fractional delays. The loop budget is
@@ -42,9 +43,11 @@ export async function requestJson<T>(
   const startedAt = performance.now()
 
   let response: Response
+  let body: unknown
   try {
     response = await fetch(`${env.valhallaUrl}${path}`, {
       ...init,
+      redirect: "error",
       headers: {
         ...(init.body ? { "content-type": "application/json" } : {}),
         "x-request-id": requestId,
@@ -52,20 +55,11 @@ export async function requestJson<T>(
       },
       signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     })
+    body = await readJson(response, MAX_RESPONSE_BYTES)
   } catch (error) {
-    console.error(
-      `[valhalla] ${requestId} request failed: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    )
-    throw transportError(error, requestId, timeoutMs)
-  }
-
-  let text: string
-  try {
-    text = await response.text()
-  } catch (error) {
-    throw transportError(error, requestId, timeoutMs)
+    const failure = transportError(error, requestId, timeoutMs)
+    if (!options.signal?.aborted) console.error(`[valhalla] ${requestId} ${path} ${failure.code}`)
+    throw failure
   }
 
   const durationMs = performance.now() - startedAt
@@ -74,26 +68,9 @@ export async function requestJson<T>(
     `[valhalla] ${requestId} ${method} ${path} ${response.status} ${durationMs.toFixed(0)}ms`
   )
 
-  let body: unknown = null
-  if (text.length > 0) {
-    try {
-      body = JSON.parse(text)
-    } catch (error) {
-      throw new ValhallaError(
-        `Valhalla returned a non-JSON response (HTTP ${response.status})`,
-        {
-          code: "invalid_response",
-          requestId,
-          statusCode: response.status,
-          cause: error,
-        }
-      )
-    }
-  }
-
   if (!response.ok) {
     throw new ValhallaError(
-      errorMessageOf(body) ?? `Valhalla returned HTTP ${response.status}`,
+      `Valhalla returned HTTP ${response.status}`,
       {
         code: "http",
         requestId,
@@ -103,14 +80,5 @@ export async function requestJson<T>(
     )
   }
 
-  if (!isRecord(body)) {
-    throw new ValhallaError("Valhalla returned an empty response", {
-      code: "invalid_response",
-      requestId,
-      statusCode: response.status,
-      body,
-    })
-  }
-
-  return { data: body as T, requestId, durationMs }
+  return { data: body, requestId, durationMs }
 }

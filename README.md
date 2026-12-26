@@ -24,8 +24,9 @@ actionable message instead of starting a route engine that cannot route. Use
 `pnpm dev:apps` to run only the workspace apps, and `pnpm valhalla:down` to stop
 the routing container.
 
-If Valhalla is not running, loop requests fail with a `502` naming the Valhalla
-URL; the engine does not fall back to a public instance.
+If Valhalla is down, routing requests fail with `502`. The engine keeps the
+configured upstream address private and has no public fallback. See the
+[route engine README](apps/route-engine/README.md) for limits and live tests.
 
 ## Docker
 

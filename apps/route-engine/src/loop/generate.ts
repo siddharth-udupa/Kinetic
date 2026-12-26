@@ -7,10 +7,7 @@ import {
   ACCURACY_WARNING_THRESHOLD,
   CANDIDATE_COUNT,
   COMPACTNESS_WARNING_THRESHOLD,
-  MAX_DISTANCE_METERS,
-  MIN_DISTANCE_METERS,
   START_OFFSET_WARNING_METERS,
-  clampDistance,
 } from "./config.js"
 import { LoopError } from "./errors.js"
 import { createRouteMatcher } from "./quality.js"
@@ -34,6 +31,7 @@ export type LoopDiagnostics = {
 }
 
 export type GenerateLoopOptions = {
+  signal?: AbortSignal
   requestId?: string
   /** Test hook; production always uses `CANDIDATE_COUNT`. */
   candidateCount?: number
@@ -64,21 +62,16 @@ export async function generateLoop(
   input: LoopRequest,
   options: GenerateLoopOptions = {}
 ): Promise<LoopResponse> {
+  options.signal?.throwIfAborted()
   const requestId =
     options.requestId ?? `loop_${randomInt(0, 4_294_967_296)}`
-  const targetDistanceMeters = clampDistance(input.distanceMeters)
+  const targetDistanceMeters = input.distanceMeters
   const seed = resolveSeed(input.seed)
   const random = mulberry32(seed)
   const warnings: string[] = []
 
   function warn(message: string): void {
     if (!warnings.includes(message)) warnings.push(message)
-  }
-
-  if (targetDistanceMeters !== input.distanceMeters) {
-    warn(
-      `Distance was clamped to the supported ${MIN_DISTANCE_METERS / 1_000}–${MAX_DISTANCE_METERS / 1_000} km range.`
-    )
   }
 
   const origin = { lat: input.origin.lat, lng: input.origin.lon }
@@ -89,7 +82,7 @@ export async function generateLoop(
       profile: input.profile,
       targetDistanceMeters,
       requestId,
-      budget: createBudget(),
+      budget: createBudget(options.signal),
     },
     random,
     options.candidateCount ?? CANDIDATE_COUNT,
@@ -114,16 +107,16 @@ export async function generateLoop(
 
   const best = selected[0]
 
-  const startOffsetMeters = distanceBetween(origin, best.shape[0])
-  if (startOffsetMeters > START_OFFSET_WARNING_METERS) {
-    warn(
-      `The route starts about ${Math.round(startOffsetMeters)} m from your location, on the nearest usable road.`
-    )
+  for (const [index, candidate] of selected.entries()) {
+    const offset = distanceBetween(origin, candidate.shape[0])
+    if (offset > START_OFFSET_WARNING_METERS) {
+      warn(`Route ${index + 1} starts about ${Math.round(offset)} m from your chosen start.`)
+    }
   }
 
   if (best.accuracy > ACCURACY_WARNING_THRESHOLD) {
     warn(
-      `Closest route is ${Math.round(best.accuracy * 100)}% away from the requested distance.`
+      `The best route is ${Math.round(best.accuracy * 100)}% away from the requested distance.`
     )
   }
 
