@@ -239,8 +239,9 @@ a cheap shape score for candidate loops and needs no extra routing calls.
 | File | Purpose |
 | --- | --- |
 | `src/index.ts` | Boots the HTTP server |
+| `src/app.ts` | Express app; default-exported entrypoint for Vercel |
 | `src/env.ts` | Environment parsing |
-| `src/server/` | Express app, request ids, routes and error handling |
+| `src/server/` | Request ids, routes and error handling |
 | `src/valhalla/` | Validated `/route`, `/locate` and `/status` client |
 | `src/geo/` | `destination`, `decodePolyline6`, shape metrics and loop analysis |
 | `src/loop/` | Loop seeds, batch routing, quality checks, repair, distance correction and alternative starts |
