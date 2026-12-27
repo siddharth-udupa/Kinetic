@@ -1,6 +1,11 @@
 {
-  "extends": "../../tsconfig.node.json",
   "compilerOptions": {
+    "target": "ES2022",
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
     "outDir": "dist",
     "rootDir": "./src",
     /* The shared packages ship raw TypeScript with extensionless internal

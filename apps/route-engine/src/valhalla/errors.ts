@@ -35,7 +35,14 @@ export class ValhallaError extends Error {
       cause?: unknown
     }
   ) {
-    super(message, { cause: options.cause })
+    super(message)
+    if (options.cause !== undefined) {
+      Object.defineProperty(this, "cause", {
+        value: options.cause,
+        configurable: true,
+        writable: true,
+      })
+    }
     this.name = "ValhallaError"
     this.code = options.code
     this.requestId = options.requestId
