@@ -58,7 +58,7 @@ async function openTileset(file: string): Promise<{
 
 const { db, metadata, version } = await openTileset(env.dbPath)
 
-const app = buildServer({ db, version })
+const app = buildServer({ db, metadata, version })
 
 console.log(
   `Serving ${metadata.name ?? "tileset"} (${metadata.format ?? "unknown format"}) ` +

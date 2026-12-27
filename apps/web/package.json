@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack",
     "dev:webpack": "next dev --webpack",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --keepAliveTimeout 15000",
+    "test:http": "node --test test/http.test.mjs",
     "lint": "biome lint"
   },
   "dependencies": {

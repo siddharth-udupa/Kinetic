@@ -6,6 +6,7 @@ import {
   type TileCoord,
 } from "@repo/tiles"
 import type { Cpeak, CpeakRequest, Handler } from "cpeak"
+import { matchesIfNoneMatch } from "../cache.js"
 
 type TileRoutesOptions = {
   db: MbtilesDb
@@ -23,14 +24,6 @@ const CACHE_CONTROL = "public, max-age=21600"
 function parseCoord(params: CpeakRequest["params"]): TileCoord {
   const { z, x, y } = params
   return TileCoordSchema.parse({ z, x, y: y.replace(/\.pbf$/i, "") })
-}
-
-function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
-  if (header?.trim() === "*") return true
-
-  // Entity tags are quoted and can themselves contain commas.
-  const tags = header?.match(/(?:W\/)?"[^"]*"/g)
-  return tags?.some((tag) => tag === etag || tag === `W/${etag}`) ?? false
 }
 
 export function tileRoutes(app: Cpeak, { db, version }: TileRoutesOptions) {

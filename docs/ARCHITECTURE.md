@@ -76,6 +76,7 @@ Strava-clone/
 │   │   ├── components/       Navbar, ActivityFeed/Card, map/, charts/, onboarding/
 │   │   ├── lib/              auth.ts, auth-client.ts, normalization/
 │   │   ├── proxy.ts          Next 16 middleware (route gating)
+│   │   ├── http/             Nginx config and Docker build for public assets
 │   │   └── next.config.ts    output: standalone, transpilePackages
 │   │
 │   ├── mobile/               Expo SDK 57 — iOS/Android client
@@ -131,8 +132,8 @@ Strava-clone/
 | Path aliases | `apps/web/tsconfig.json` aliases only `@repo/db` and `@repo/validation`. Everything else resolves through pnpm's `node_modules` symlinks. |
 | `tsconfig` inheritance | `tsconfig.base.json` (strict) → `tsconfig.package.json` (Bundler) for packages, → `tsconfig.node.json` (NodeNext) for the Node services, → `tsconfig.react.json` (Bundler, ES2017) for web. Packages use Bundler because they ship raw TS into Next and Metro, where extensionless relative imports are the norm. |
 | Linting | Root and web package lint commands both run `biome lint`. |
-| Tests | `pnpm test` runs Node tests with the route engine's `tsx` loader. |
-| Build/Docker | `apps/web` is built (`next build` → `.next/standalone`) for the `web` target. The `tiles` target ships a `pnpm deploy` of the tile-provider and runs it through `tsx`. The `mobile` target runs Metro (`expo start --web`). `compose.yaml` starts all three. |
+| Tests | `pnpm test` runs the tile provider and route engine suites plus shared, web and mobile tests with Node's `tsx` loader. |
+| Build/Docker | The `web` Docker target runs Next standalone. Compose uses this image for `web-next` and builds the public `web` proxy from its static files. The `tiles` target runs a production deployment through `tsx`. The `mobile` target runs Metro (`expo start --web`). |
 
 ### TypeScript config chain
 
@@ -859,11 +860,11 @@ Web development uses Turbopack by default. Run `pnpm --filter web dev:webpack` t
 
 ### Config
 
-```ts
-// next.config.ts — the whole file
-{ output: "standalone", transpilePackages: ["@repo/db","@repo/gpx","@repo/types","@repo/validation","@repo/units"] }
-```
-There are **no** rewrites, headers, redirects, images config, or experimental flags.
+`next.config.ts` selects standalone output, transpiles the shared packages,
+allows Google avatar images and disables the `X-Powered-By` header.
+Both `pnpm --filter web start` and the standalone Docker image use a 15-second
+HTTP keep-alive timeout. Next keeps its streaming compression, ETags and
+per-response cache policy. Compose offloads public assets as described in §19.
 
 ### Route map
 
@@ -889,6 +890,9 @@ client's cancellation signal and a deadline covering the response body.
 The web API and Valhalla client share the bounded reader at
 `@repo/validation/read-json`. The engine validates Valhalla responses and
 decodes polyline6 once per leg. Clients receive precision-5 geometry.
+Express skips ETags for its `no-store` responses. On `/loop` and `/path`, the
+engine negotiates gzip, Brotli or deflate for JSON of at least 1 KiB. The web
+API checks the size of the decompressed body.
 
 `POST /api/routes/loop` calls `POST /loop`. A search can spend 25 seconds
 and 64 Valhalla requests, with up to eight in flight. Only a missing road
@@ -1291,8 +1295,8 @@ flowchart TD
 | Endpoint | Response |
 |---|---|
 | `GET /tiles/:z/:x/:y[.pbf]` | `application/vnd.mapbox-vector-tile` + `content-encoding: gzip`, **ETag = tileset fingerprint (size + mtime) + tile coordinate**, `cache-control: public, max-age=21600` (six hours), **304** on matching `If-None-Match`, `400` with Zod issues, `404` JSON |
-| `GET /health` | `{ status, format, minzoom, maxzoom }` |
-| `GET /metadata` | the full MBTiles metadata table incl. `vectorLayers` |
+| `GET /health` | `{ status, format, minzoom, maxzoom }` from startup, `no-store` |
+| `GET /metadata` | Startup metadata incl. `vectorLayers`, weak ETag revalidation and precompressed gzip/Brotli variants for JSON of at least 1 KiB |
 
 All three are unauthenticated and CORS-open for any origin (a single `app.beforeEach(cors())`).
 
@@ -1376,7 +1380,7 @@ public fallback.
 | `pnpm engine` | `pnpm --filter route-engine dev` → `tsx watch src/index.ts` |
 | `pnpm lint` | `biome lint` (the only real linter) |
 | `pnpm dbg` / `dbm` / `dbp` | `drizzle-kit generate` / `migrate` / `push` |
-| `pnpm test` | Route engine, shared route edits and web navigation |
+| `pnpm test` | Tile provider, route engine, shared, web and mobile tests |
 
 ### Local dev order
 
@@ -1403,6 +1407,7 @@ flowchart LR
   D --> S["source<br/>COPY . ."]
   S --> WB["web-build<br/>ARG DATABASE_URL<br/>ARG NEXT_PUBLIC_TILE_SERVER_URL<br/>pnpm --filter web build"]
   WB --> W["web<br/>.next/standalone → /app<br/>CMD node apps/web/server.js"]
+  W -->|.next/static| H["apps/web/http/Dockerfile<br/>Brotli + gzip → Nginx"]
   S --> TB["tiles-build<br/>pnpm deploy --prod<br/>tile-provider"]
   TB --> T["tiles<br/>tsx src/index.ts<br/>TILES_DB_PATH=/app/data/south-india.mbtiles"]
   S --> M["mobile<br/>expo start --web --port 8081"]
@@ -1416,8 +1421,8 @@ flowchart LR
   the runtime value comes from the environment. `NEXT_PUBLIC_TILE_SERVER_URL` is a build arg because
   Next inlines `NEXT_PUBLIC_*` into the browser bundle.
 - The tile target runs `pnpm deploy --prod --legacy` to get a self-contained copy of the tile-provider,
-  its workspace packages and production dependencies. `tsx` stays a devDependency, so the runtime
-  installs it globally.
+  its workspace packages and production dependencies. The tile provider and route engine start with
+  `node --import tsx src/index.ts` so the TypeScript loader runs in the server process.
 - The mobile target runs `pnpm deploy --legacy` for just the mobile workspace, then the Expo/Metro dev
   server. It is not a production mobile build; native binaries still ship through EAS (`f2e55542-…`,
   owner `redstonenights-team`). `metro.config.js` reads `packages/shared/theme.css` through a relative
@@ -1429,9 +1434,17 @@ flowchart LR
 
 | Service | Port | Notes |
 | --- | --- | --- |
-| `web` | 3000 | Next.js app + API + Better Auth. Reads `apps/web/.env` if present. |
+| `web` | 3000 | Nginx serves the Next build's static assets and proxies other requests to `web-next`. |
+| `web-next` | 3000 (internal) | Next.js app, API and Better Auth. Reads `apps/web/.env` if present. |
 | `tiles` | 4000 | Read-only bind mount of `apps/tile-provider/data`; `TILES_DB_PATH=/app/data/south-india.mbtiles`. |
 | `mobile` | 8081 | Expo/Metro bundler and web preview. Reads `apps/mobile/.env` if present. |
+
+Compose supplies `web-next` as a build context for `web`. Both images therefore
+use the same build ID and chunk names. The HTTP image precompresses JS and CSS
+of at least 1 KiB with Brotli and gzip. Nginx serves whole JS, CSS and WOFF2
+files under `/_next/static/` with immutable caching. It passes byte ranges,
+missing assets and all application traffic to Next with request and response
+buffering disabled. Its upstream pool retires idle sockets after 10 seconds.
 
 The `.mbtiles` is deliberately **not** baked into the image. `.dockerignore` excludes `**/*.mbtiles` and
 `**/*.osm.pbf` (they are hundreds of MB), and Compose mounts the data directory into the tile container

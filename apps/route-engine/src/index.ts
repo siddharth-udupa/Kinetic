@@ -14,9 +14,7 @@ try {
   console.warn("Start the local graph with: pnpm valhalla:up")
 }
 
-const app = buildServer()
-
-const server = app.listen(env.port, env.host)
+const server = buildServer().listen(env.port, env.host)
 server.once("listening", () => {
   const address = server.address()
   const port = address && typeof address === "object" ? address.port : env.port

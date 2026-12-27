@@ -382,22 +382,28 @@ importers:
       '@repo/validation':
         specifier: workspace:*
         version: link:../../packages/validation
+      compression:
+        specifier: ^1.8.1
+        version: 1.8.1(supports-color@8.1.1)
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
       express:
         specifier: ^5.3.0
         version: 5.3.0(supports-color@8.1.1)
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
     devDependencies:
+      '@types/compression':
+        specifier: ^1.8.1
+        version: 1.8.1
       '@types/express':
         specifier: ^5.0.6
         version: 5.0.6
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.4
-      tsx:
-        specifier: ^4.23.15
-        version: 4.23.15
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -416,13 +422,19 @@ importers:
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
-    devDependencies:
-      '@types/node':
-        specifier: ^22.10.0
-        version: 22.20.4
+      negotiator:
+        specifier: ^1.0.0
+        version: 1.0.0
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
+    devDependencies:
+      '@types/negotiator':
+        specifier: ^0.6.4
+        version: 0.6.5
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.4
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -2736,6 +2748,9 @@ packages:
   '@types/body-parser@1.19.6':
     resolution: {integrity: sha512-HLFeCYgz89uk22N5Qg3dvGvsv46B8GLvKKo1zKG4NybA8U2DiEO3w9lqGg29t/tfLRJpJ6iQxnVw4OnB7MoM9g==}
 
+  '@types/compression@1.8.1':
+    resolution: {integrity: sha512-kCFuWS0ebDbmxs0AXYn6e2r2nrGAb5KwQhknjSPSPgJcGd8+HVSILlUyFhGqML2gk39HcG7D1ydW9/qpYkN00Q==}
+
   '@types/connect@3.4.38':
     resolution: {integrity: sha512-K6uROf1LD88uDQqJCktA4yzL1YYAK6NgfsI0v/mTgyPKWsX1CnJ0XPSDhViejru1GcRkLWb8RlzFYJRqGUbaug==}
 
@@ -2795,6 +2810,9 @@ packages:
 
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
+
+  '@types/negotiator@0.6.5':
+    resolution: {integrity: sha512-MPOlB48mfWhoUlynY0ga7CFsXIPcH6vGPkjzXMn2p+4PH1QUyn2KPtw0hrLLmO6SaX4zse3X6h2x/083vveAlA==}
 
   '@types/node@20.19.43':
     resolution: {integrity: sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA==}
@@ -7947,6 +7965,11 @@ snapshots:
       '@types/connect': 3.4.38
       '@types/node': 22.20.4
 
+  '@types/compression@1.8.1':
+    dependencies:
+      '@types/express': 5.0.6
+      '@types/node': 22.20.4
+
   '@types/connect@3.4.38':
     dependencies:
       '@types/node': 20.19.43
@@ -8009,6 +8032,8 @@ snapshots:
       '@types/istanbul-lib-report': 3.0.3
 
   '@types/ms@2.1.0': {}
+
+  '@types/negotiator@0.6.5': {}
 
   '@types/node@20.19.43':
     dependencies:

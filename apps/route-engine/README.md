@@ -28,7 +28,7 @@ pnpm engine
 ```
 
 `pnpm engine` is `pnpm --filter route-engine dev`, so it watches `src/` and
-restarts on change. Production-ish start without the watcher:
+restarts on change. For a single Node process without a watcher, run
 
 ```bash
 pnpm --filter route-engine start
@@ -75,6 +75,15 @@ generated. The same id is sent to Valhalla and appears in the engine's
 web API forwards cancellation through the engine to in-flight Valhalla calls.
 Each engine process admits two simultaneous loop searches and eight custom
 paths. Additional requests get `429` with `Retry-After: 2`.
+
+Express skips ETag generation for these non-cacheable responses. For `/path`
+and `/loop`, replies of at least 1 KiB can use Brotli, gzip or deflate according
+to `Accept-Encoding`. Smaller replies stay plain. The web API's fetch client
+decompresses the body before applying its size limit.
+
+Connections stay reusable for 15 seconds between requests. Node allows 10
+seconds for headers and 30 seconds for the incoming request, checked every
+5 seconds. The separate routing deadlines start after body parsing.
 
 The HTTP server rejects JSON bodies larger than 256 KiB with `413`. The web
 API limits planner input to 16 KiB. The engine caps each Valhalla response at

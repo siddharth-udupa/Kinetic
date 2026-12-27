@@ -36,11 +36,11 @@ configured upstream address private and has no public fallback. See the
 
 ## Docker
 
-`compose.yaml` runs the three local servers together:
+`compose.yaml` exposes three local ports.
 
 | Service | URL | What it is |
 | --- | --- | --- |
-| `web` | http://localhost:3000 | Next.js app, API and Better Auth |
+| `web` | http://localhost:3000 | Nginx serves public assets and forwards pages, API and auth to `web-next` |
 | `tiles` | http://localhost:4000 | Tile server for `apps/tile-provider/data/south-india.mbtiles` |
 | `mobile` | http://localhost:8081 | Expo/Metro bundler and web preview |
 
@@ -48,6 +48,13 @@ configured upstream address private and has no public fallback. See the
 pnpm compose:up      # docker compose up --build
 pnpm compose:down    # docker compose down
 ```
+
+The `web` image takes its assets from the `web-next` image and precompresses
+JavaScript and CSS at build time. Rebuild them together with
+`docker compose build web`. Use `docker compose logs web-next` for Next.js logs.
+Run `pnpm --filter web test:http` against the running stack to check compression,
+cache validation, byte ranges and redirects. The development server and direct
+Next.js starts work independently of Nginx.
 
 The `.mbtiles` file is mounted read-only from `apps/tile-provider/data`; it is
 not baked into the image. The tile server's health is at
@@ -62,7 +69,7 @@ restart `mobile` (Metro inlines those values when it bundles).
 `apps/mobile` still ships through EAS; the container only runs its development
 server so it can sit next to `web` and `tiles`.
 
-The `web` service pins Docker DNS to `1.1.1.1` / `8.8.8.8`. If the host router
+The `web-next` service pins Docker DNS to `1.1.1.1` / `8.8.8.8`. If the host router
 refuses the Neon hostname, containers otherwise fail with
 `getaddrinfo EAI_AGAIN` even though `DATABASE_URL` is correct. Override the
 resolvers with `DOCKER_DNS` and `DOCKER_DNS_FALLBACK` if your network blocks
