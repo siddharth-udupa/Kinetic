@@ -1,26 +1,19 @@
 "use client"
 
-import type { ThemeScheme } from "@repo/shared"
-import {
-  ELEVATION,
-  PACE,
-  SPEED,
-  SYSTEMS,
-  THEME_LABELS,
-  TIME_LABELS,
-  WEIGHT,
-  type OnboardingPrefs,
-} from "@repo/units"
+import type { OnboardingPrefs } from "@repo/units"
 import { ChevronRight, LogOut, Palette, Ruler, UserRound } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
-import { ICONS, type IconName } from "@/components/onboarding/icons"
-import { Banner, SettingRow, ThemePreview } from "@/components/onboarding/primitives"
+import { useEffect, useState } from "react"
+import { AppearanceFields, UnitFields } from "@/components/PreferenceFields"
+import { Banner } from "@/components/onboarding/primitives"
 import { Avatar, FOCUS } from "@/components/shell/nav-primitives"
 import { useTheme } from "@/hooks/useTheme"
+import { patchAccount } from "@/lib/page-account"
 import { signOut } from "@/lib/auth-client"
+import { createPreferenceSaver } from "./preferenceSaver"
 
 type SettingsUser = {
+  id: string
   name: string
   email: string
   image?: string | null
@@ -35,32 +28,12 @@ const SECTIONS: { id: SectionId; label: string; detail: string; icon: typeof Use
   { id: "units", label: "Units", detail: "Distance, pace and speed", icon: Ruler },
 ]
 
-const THEMES: { value: ThemeScheme; icon: IconName }[] = [
-  { value: "system", icon: "phone-portrait-outline" },
-  { value: "light", icon: "sunny-outline" },
-  { value: "dark", icon: "moon-outline" },
-]
-
 function usernameError(value: string): string | null {
   if (value.length === 0) return null
   if (value.length < 3) return "At least 3 characters."
   if (value.length > 20) return "Maximum 20 characters."
   if (!/^[a-z0-9_]+$/.test(value)) return "Letters, numbers and underscores only."
   return null
-}
-
-async function patch(url: string, body: unknown, fallback: string): Promise<string | null> {
-  try {
-    const response = await fetch(url, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    })
-    const payload = (await response.json().catch(() => null)) as { error?: string } | null
-    return response.ok ? null : (payload?.error ?? fallback)
-  } catch {
-    return fallback
-  }
 }
 
 export default function SettingsView({
@@ -74,45 +47,27 @@ export default function SettingsView({
   const [section, setSection] = useState<SectionId>("account")
   const [prefs, setPrefs] = useState(initialPrefs)
   const [prefsError, setPrefsError] = useState<string | null>(null)
-  const [savingKey, setSavingKey] = useState<keyof OnboardingPrefs | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [save] = useState(() => createPreferenceSaver(
+    initialPrefs,
+    patch => patchAccount(user.id, "/api/preferences", patch, "Couldn't save that change."),
+    setSaving,
+    (error, rollback) => {
+      setPrefs(current => ({ ...current, ...rollback }))
+      setPrefsError(error)
+    },
+  ))
 
-  // The saved theme is the one this page edits. The cookie can be stale (or
-  // absent) when the athlete arrives, so put the app on the saved choice once.
-  const seeded = useRef(false)
+  // Keep the theme cookie in sync with optimistic edits and confirmed rollbacks.
   useEffect(() => {
-    if (seeded.current) return
-    seeded.current = true
-    if (scheme !== initialPrefs.theme) setScheme(initialPrefs.theme)
-  }, [scheme, initialPrefs.theme, setScheme])
+    if (scheme !== prefs.theme) setScheme(prefs.theme)
+  }, [scheme, prefs.theme, setScheme])
 
-  function updatePref<K extends keyof OnboardingPrefs>(
-    key: K,
-    value: OnboardingPrefs[K],
-    onError?: () => void,
-  ) {
+  function updatePref<K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) {
     if (prefs[key] === value) return
-
-    const previous = prefs[key]
-    setPrefs((current) => ({ ...current, [key]: value }))
+    setPrefs(current => ({ ...current, [key]: value }))
     setPrefsError(null)
-    setSavingKey(key)
-
-    void (async () => {
-      const err = await patch("/api/preferences", { [key]: value }, "Couldn't save that change.")
-      setSavingKey(null)
-      if (!err) return
-
-      setPrefs((current) => ({ ...current, [key]: previous }))
-      setPrefsError(err)
-      onError?.()
-    })()
-  }
-
-  function handleTheme(value: ThemeScheme) {
-    const previous = prefs.theme
-    if (value === previous) return
-    setScheme(value)
-    updatePref("theme", value, () => setScheme(previous))
+    void save(key, value)
   }
 
   return (
@@ -177,7 +132,7 @@ export default function SettingsView({
           >
             {section !== "account" ? (
               <p className="mb-4 text-xs text-ink-muted" role="status">
-                {savingKey ? "Saving…" : "Changes save automatically"}
+                {saving ? "Saving…" : "Changes save automatically"}
               </p>
             ) : null}
 
@@ -189,7 +144,7 @@ export default function SettingsView({
 
             {section === "account" ? <AccountSection user={user} /> : null}
             {section === "appearance" ? (
-              <AppearanceSection prefs={prefs} onChange={updatePref} onThemeChange={handleTheme} />
+              <AppearanceSection prefs={prefs} onChange={updatePref} />
             ) : null}
             {section === "units" ? <UnitsSection prefs={prefs} onChange={updatePref} /> : null}
           </section>
@@ -225,7 +180,7 @@ function AccountSection({ user }: { user: SettingsUser }) {
     setSaving(true)
     setError(null)
     setSaved(false)
-    const err = await patch("/api/user", { username: normalized }, "Couldn't save your username.")
+    const err = await patchAccount(user.id, "/api/user", { username: normalized }, "Couldn't save your username.")
     setSaving(false)
     if (err) {
       setError(err)
@@ -265,6 +220,7 @@ function AccountSection({ user }: { user: SettingsUser }) {
             <span className="mr-1 text-[15px] text-ink-muted">@</span>
             <input
               id="settings-username"
+              readOnly={saving}
               className="min-w-0 flex-1 bg-transparent text-sm font-medium text-ink outline-none placeholder:text-ink-muted"
               value={username}
               onChange={(event) => {
@@ -322,77 +278,19 @@ function AccountSection({ user }: { user: SettingsUser }) {
 function AppearanceSection({
   prefs,
   onChange,
-  onThemeChange,
 }: {
   prefs: OnboardingPrefs
   onChange: <K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) => void
-  onThemeChange: (value: ThemeScheme) => void
 }) {
   return (
     <>
       <SectionIntro title="Appearance" subtitle="Pick a look and a clock format. Changes apply right away." />
 
-      <h3 className="mb-3 text-sm font-semibold text-ink-secondary">
-        Theme
-      </h3>
-      <fieldset className="m-0 border-0 p-0">
-        <legend className="sr-only">Theme</legend>
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          {THEMES.map((option) => {
-            const selected = prefs.theme === option.value
-            const Icon = ICONS[option.icon]
-
-            return (
-              <label
-                key={option.value}
-                className={`min-w-0 cursor-pointer rounded-2xl border-2 p-2.5 transition active:opacity-80 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${
-                  selected
-                    ? "bg-surface md:bg-accent-soft"
-                    : "border-line hover:bg-surface-hover"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="settings-theme"
-                  value={option.value}
-                  checked={selected}
-                  onChange={() => onThemeChange(option.value)}
-                  className="sr-only"
-                />
-                <ThemePreview scheme={option.value} />
-                <span className="mt-2.5 flex items-center gap-1.5">
-                  <Icon
-                    size={14}
-                    strokeWidth={2}
-                    className={`shrink-0 ${selected ? "text-accent" : "text-ink-muted"}`}
-                    aria-hidden
-                  />
-                  <span
-                    className={`truncate text-[13px] font-semibold ${
-                      selected ? "text-accent-text" : "text-ink-secondary"
-                    }`}
-                  >
-                    {THEME_LABELS[option.value]}
-                  </span>
-                </span>
-              </label>
-            )
-          })}
-        </div>
-      </fieldset>
-
-      <div className="mt-5 border-y border-line py-4">
-        <SettingRow<"timeFormat">
-          label="Time format"
-          icon="time-outline"
-          value={prefs.timeFormat}
-          onChange={(value) => onChange("timeFormat", value)}
-          options={[
-            { label: TIME_LABELS["24h"], value: "24h" },
-            { label: TIME_LABELS["12h"], value: "12h" },
-          ]}
-        />
-      </div>
+      <AppearanceFields
+        prefs={prefs}
+        onThemeChange={(value) => onChange("theme", value)}
+        onTimeChange={(value) => onChange("timeFormat", value)}
+      />
     </>
   )
 }
@@ -409,41 +307,7 @@ function UnitsSection({
       <SectionIntro title="Units" subtitle="How distance, elevation and pace are shown across the app." />
 
       <div className="border-y border-line py-4">
-        <SettingRow<"distanceUnit">
-          label="Measurement system"
-          icon="speedometer-outline"
-          value={prefs.distanceUnit}
-          onChange={(value) => onChange("distanceUnit", value)}
-          options={SYSTEMS.map((system) => ({ label: system.label, value: system.value }))}
-        />
-        <SettingRow<"elevationUnit">
-          label={ELEVATION.label}
-          icon={ELEVATION.icon}
-          value={prefs.elevationUnit}
-          onChange={(value) => onChange("elevationUnit", value)}
-          options={ELEVATION.options}
-        />
-        <SettingRow<"paceUnit">
-          label={PACE.label}
-          icon={PACE.icon}
-          value={prefs.paceUnit}
-          onChange={(value) => onChange("paceUnit", value)}
-          options={PACE.options}
-        />
-        <SettingRow<"speedUnit">
-          label={SPEED.label}
-          icon={SPEED.icon}
-          value={prefs.speedUnit}
-          onChange={(value) => onChange("speedUnit", value)}
-          options={SPEED.options}
-        />
-        <SettingRow<"weightUnit">
-          label={WEIGHT.label}
-          icon={WEIGHT.icon}
-          value={prefs.weightUnit}
-          onChange={(value) => onChange("weightUnit", value)}
-          options={WEIGHT.options}
-        />
+        <UnitFields prefs={prefs} onChange={onChange} />
       </div>
     </>
   )

@@ -9,7 +9,7 @@ Identify security weaknesses in the requested scope, establish the evidence for 
 
 # Workflow
 
-1. Read `AGENTS.md` and the relevant parts of `ARCHITECTURE.md` from the repo root. Start with §13 for auth, §14 for the API surface, and §20 for invariants. Use the implementation to establish actual behavior.
+1. Read `AGENTS.md` and the relevant parts of `docs/ARCHITECTURE.md` from the repo root. Start with §13 for auth, §14 for the API surface, and §20 for invariants. Use the implementation to establish actual behavior.
 2. Identify entry points and trust boundaries. Inventory relevant route handlers, server actions, server-rendered data reads, and service endpoints. Include direct access to the route engine or tile provider when it falls within scope.
 3. Trace authentication and authorization from session resolution to each sensitive read or mutation. Check session-derived write identity, ownership constraints, and visibility rules at the data access layer. Follow shared helpers and alternate callers across packages to find inconsistent enforcement.
 4. Trace untrusted input from parsing through validation to its destination. Include uploads, query parameters, and upstream service requests where relevant. Check size, rate, and work limits and inspect responses and logs for sensitive data exposure.

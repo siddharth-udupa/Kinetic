@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, type Ref } from "react"
-import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from "react-native"
+import { useEffect, useMemo, useRef, useState, type Ref } from "react"
+import { Platform, View, Text, StyleSheet, type StyleProp, type ViewStyle } from "react-native"
+import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import { MaterialCommunityIcons } from "@expo/vector-icons"
-import type { CameraRef, InitialViewState, LngLatBounds, MapRef, ViewAnnotationRef, ViewState } from "@maplibre/maplibre-react-native"
+import type { CameraRef, InitialViewState, LngLatBounds, MapRef, ViewState } from "@maplibre/maplibre-react-native"
 import { decodePolyline } from "@repo/gpx"
 import {
   getMapLibreStyle,
+  resolveArchiveUrl,
   getTileProvider,
   getTileProviderForScheme,
   getTileProviderScheme,
@@ -17,7 +19,10 @@ import {
 import { COLORS } from "@repo/shared"
 import { hitLegs, type Waypoint } from "@repo/validation"
 import WaypointBadge, { pointLabel } from "./editor/WaypointBadge"
+import RouteTrace from "./RouteTrace"
 import { useTheme } from "@/hooks/useTheme"
+
+const archiveUrl = resolveArchiveUrl(process.env.EXPO_PUBLIC_PMTILES_URL)
 
 let MapLibreModule: typeof import("@maplibre/maplibre-react-native") | null = null
 
@@ -26,6 +31,8 @@ try {
 } catch {
   MapLibreModule = null
 }
+
+export const hasNativeMap = !!MapLibreModule?.Map
 
 /** One alternative from a route search. `id` only needs to be unique within
  *  the set, so the engine's rank is enough. */
@@ -44,17 +51,20 @@ export type MapProps = {
     closed: boolean
     pending: boolean
     reset: number
-    onMove?: (index: number, point: Waypoint) => void
+    onMove?: (index: number, point: Waypoint | { dx: number; dy: number }) => Promise<void>
     onSelect?: (index: number) => void
     onLegs?: (indices: number[]) => void
     onMapError: (failed: boolean) => void
   }
   encodedPolyline?: string
+  showEndpoints?: boolean
   /** A set of alternative routes. When present these replace `encodedPolyline`. */
   routes?: MapRoute[]
   /** Which route in `routes` is drawn at full strength; the rest stay faint. */
   activeRouteId?: string
   isStatic?: boolean
+  /** Layered tabs need a texture that follows the parent view's opacity. */
+  androidView?: "texture" | "surface"
   providerId?: TileProviderId
   style?: StyleProp<ViewStyle>
   boundsPadding?: { top: number; bottom: number; left: number; right: number }
@@ -107,13 +117,12 @@ export function routeBounds(points: Waypoint[], minDelta = 0.004): LngLatBounds 
 }
 
 function EditorPin({ editor, index }: { editor: NonNullable<MapProps["editor"]>, index: number }) {
-  const annotation = useRef<ViewAnnotationRef>(null)
+  const [offset, setOffset] = useState<[number, number]>([0, 0])
   if (!MapLibreModule) return null
-
   const { Marker, ViewAnnotation } = MapLibreModule
   const { points, closed, onMove } = editor
   const { lat, lng } = points[index]
-  const badge = { index, count: points.length, closed }
+  const badge = <WaypointBadge index={index} count={points.length} closed={closed} />
   const pin = {
     lngLat: [lng, lat] as [number, number],
     style: styles.pin,
@@ -123,14 +132,34 @@ function EditorPin({ editor, index }: { editor: NonNullable<MapProps["editor"]>,
     },
   }
 
-  // A live view shows the first tap without waiting for a route or an Android
-  // annotation bitmap. Only Edit needs MapLibre's native drag handling.
-  if (!onMove) return <Marker {...pin}><WaypointBadge {...badge} /></Marker>
-
-  return <ViewAnnotation {...pin} ref={annotation} draggable
-    onDragEnd={({ nativeEvent: { lngLat: [lng, lat] } }) => onMove(index, { lat, lng })}>
-    <WaypointBadge {...badge} onLayout={() => annotation.current?.refresh()} />
+  // iOS annotations are live views and support native dragging in place.
+  if (Platform.OS === "ios") return <ViewAnnotation {...pin} draggable={!!onMove}
+    onDragEnd={({ nativeEvent: { lngLat: [lng, lat] } }) => onMove?.(index, { lat, lng })}>
+    {badge}
   </ViewAnnotation>
+
+  // Android snapshots ViewAnnotation offscreen. Keep the same live Marker
+  // mounted when changing tools, including while a route preview is pending.
+  // Offset the entire native marker, so dragging outside its 44pt bounds
+  // never clips the badge. Only the final drop changes the route draft.
+  const drag = Gesture.Pan().enabled(!!onMove).minDistance(5).maxPointers(1).runOnJS(true)
+    .onUpdate(event => setOffset([event.translationX, event.translationY]))
+    .onEnd(async (event, success) => {
+      if (success) await onMove?.(index, { dx: event.translationX, dy: event.translationY })
+      setOffset([0, 0])
+    })
+  const tap = Gesture.Tap().enabled(!!onMove).runOnJS(true)
+    .onEnd((_, success) => { if (success) editor.onSelect?.(index) })
+
+  // The focusable Android view takes the touch before the map can start
+  // panning. Other tools use Marker's ordinary onPress.
+  return <Marker {...pin} offset={offset}>
+    <GestureDetector gesture={Gesture.Race(drag, tap)}>
+      <View focusable={!!onMove} collapsable={false}>
+        {badge}
+      </View>
+    </GestureDetector>
+  </Marker>
 }
 
 export default function MapView({
@@ -138,10 +167,12 @@ export default function MapView({
   mapRef,
   onCameraChange,
   encodedPolyline,
+  showEndpoints = false,
   routes,
   activeRouteId,
   isStatic = false,
-  providerId = DEFAULT_TILE_PROVIDER,
+  androidView = isStatic ? "texture" : undefined,
+  providerId: selectedProviderId,
   style,
   boundsPadding,
   userLocation,
@@ -153,6 +184,8 @@ export default function MapView({
   // MapLibre paint props take literal colours, so the layer colours come from
   // the theme hook rather than a CSS var.
   const { colors, isDark } = useTheme()
+  // Feed previews have no picker. Explicit providers already account for map overrides.
+  const providerId = selectedProviderId ?? getTileProviderForScheme(DEFAULT_TILE_PROVIDER, isDark ? "dark" : "light")
 
   const decodedRoutes = useMemo(() => {
     if (livePoints && livePoints.length > 0) {
@@ -225,6 +258,19 @@ export default function MapView({
   // edits such as typing a name. Serialize a long route only when it changes.
   const routeData = useMemo(() => routeGeoJSON && JSON.stringify(routeGeoJSON), [routeGeoJSON])
 
+  const endpoints = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point> | null>(() => {
+    const route = decodedRoutes[0]?.points
+    if (!showEndpoints || !route) return null
+    return {
+      type: "FeatureCollection",
+      features: [route[0], route[route.length - 1]].map(({ lng, lat }, i) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [lng, lat] },
+        properties: { start: i === 0 },
+      })),
+    }
+  }, [decodedRoutes, showEndpoints])
+
   const userLocationGeoJSON: GeoJSON.Feature<GeoJSON.Point> | null = useMemo(
     () =>
       userLocation
@@ -249,12 +295,14 @@ export default function MapView({
   /* The Camera is declarative, so a cleared route would snap back to the
      provider default while the next loop is being built. Hold the last route
      bounds and only replace them when a new route arrives. */
-  const lastBoundsRef = useRef<LngLatBounds | null>(null)
+  const lastBoundsRef = useRef<{ bounds: LngLatBounds; origin: MapProps["userLocation"] } | null>(null)
   useEffect(() => {
-    if (cameraBounds) lastBoundsRef.current = cameraBounds
-  }, [cameraBounds])
+    if (cameraBounds) lastBoundsRef.current = { bounds: cameraBounds, origin: userLocation }
+  }, [cameraBounds, userLocation])
 
-  const viewBounds = cameraBounds ?? lastBoundsRef.current
+  // A newly chosen origin should recenter even if the previous loop was far away.
+  const last = lastBoundsRef.current
+  const viewBounds = cameraBounds ?? (last && last.origin === userLocation ? last.bounds : null)
 
   // The camera must stop where the tiles stop: a source's maxzoom only ends
   // tile requests, MapLibre otherwise overzooms the last tiles indefinitely.
@@ -289,7 +337,7 @@ export default function MapView({
      light and dark produce the same object, and render the basemap layers as
      declarative children instead — their paint props update in place. */
   const mapStyle = useMemo(
-    () => getMapLibreStyle(familyId, "light", { layers: !isVectorProvider }),
+    () => getMapLibreStyle(familyId, "light", { layers: !isVectorProvider, archiveUrl }),
     [familyId, isVectorProvider]
   )
   const baseLayers = useMemo(
@@ -308,8 +356,11 @@ export default function MapView({
   const containerStyles = [styles.container, style]
   const mapStyles = style ? [styles.map, style] : styles.map
 
-  // MapLibre is native-only, so Expo Go and the web build get this placeholder.
+  // Saved activities still have an accurate trace without native map tiles.
   if (!MapLibreModule?.Map) {
+    if (showEndpoints && cameraBounds) {
+      return <RouteTrace points={decodedRoutes[0].points} bounds={cameraBounds} padding={boundsPadding} />
+    }
     return (
       <View style={containerStyles} className="bg-page justify-center items-center relative overflow-hidden flex-1 w-full h-full">
         <View className="absolute inset-0 opacity-10 bg-line" />
@@ -362,7 +413,7 @@ export default function MapView({
         onDidFinishLoadingStyle={editor ? () => editor.onMapError(false) : undefined}
         style={mapStyles}
         mapStyle={mapStyle}
-        androidView={isStatic ? "texture" : undefined}
+        androidView={androidView}
         dragPan={!isStatic}
         touchZoom={!isStatic}
         doubleTapZoom={!isStatic && !editor}
@@ -483,6 +534,17 @@ export default function MapView({
                 }}
               />
             ) : null}
+          </GeoJSONSource>
+        )}
+
+        {endpoints && (
+          <GeoJSONSource id="activityEndpoints" data={endpoints}>
+            <Layer id="activityStops" type="circle" paint={{
+              "circle-radius": ["case", ["get", "start"], 8, 5],
+              "circle-color": ["case", ["get", "start"], colors.success, colors.ink],
+              "circle-stroke-width": 2,
+              "circle-stroke-color": colors.surface,
+            }} />
           </GeoJSONSource>
         )}
 

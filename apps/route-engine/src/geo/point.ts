@@ -2,6 +2,7 @@ import { haversineDistance } from "@repo/gpx"
 import type { GeoPoint } from "./types.js"
 
 const EARTH_RADIUS_METERS = 6_371_000
+export const METERS_PER_DEGREE = (Math.PI / 180) * EARTH_RADIUS_METERS
 
 function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180
@@ -12,7 +13,7 @@ function toDegrees(radians: number): number {
 }
 
 /** Wraps a longitude back into [-180, 180). */
-function normalizeLongitude(lng: number): number {
+export function normalizeLongitude(lng: number): number {
   return ((lng + 540) % 360) - 180
 }
 

@@ -13,6 +13,7 @@ import {
   CORRECTION_RADIUS_MAX,
   CORRECTION_RADIUS_MIN,
   MAX_CORRECTIONS,
+  MAX_DISTANCE_ERROR,
   MAX_REFINE_DISTANCE_ERROR,
   MAX_REPAIRS,
   TARGET_TOLERANCE,
@@ -23,6 +24,7 @@ import {
   type RejectionCode,
 } from "./quality.js"
 import { repairSeed } from "./repair.js"
+import { buildCandidateRequest } from "./request.js"
 import {
   generateCandidateSeeds,
   scaleSeed,
@@ -84,7 +86,9 @@ async function routeSeeds(
   let lastTransportFailure: ValhallaError | undefined
   let consecutiveTransportFailures = 0
   let nextIndex = 0
-  const failureLimit = Math.min(CANDIDATE_CONCURRENCY, seeds.length)
+  // A deduplicated repair or correction can be a batch of one. One
+  // transient failure alone cannot establish that the router is down.
+  const failureLimit = Math.max(2, Math.min(CANDIDATE_CONCURRENCY, seeds.length))
 
   async function worker(): Promise<void> {
     while (true) {
@@ -119,31 +123,34 @@ async function routeSeeds(
         }
         // Valhalla answered with a rejection for this seed (a bad via, an
         // unroutable waypoint) rather than failing as a service.
-        if (error.code === "http" && error.statusCode === 400) {
+        if (error.rejection) {
           consecutiveTransportFailures = 0
           continue
         }
 
         lastTransportFailure = error
         consecutiveTransportFailures += 1
-        if (error.code === "unreachable" || consecutiveTransportFailures >= failureLimit) {
+        if (error.code === "unreachable" || error.code === "invalid_response" ||
+          (error.code === "http" && (error.statusCode ?? 500) < 500) ||
+          consecutiveTransportFailures >= failureLimit) {
           circuitBroken = error
           stoppedEarly = true
           stopBudget(context.budget)
-          return
         }
+        // Let the remaining workers establish whether the router is healthy
+        // before replacing a failed request with another one.
+        return
       }
     }
   }
 
-  const workerCount = Math.min(CANDIDATE_CONCURRENCY, seeds.length)
-  await Promise.all(
-    Array.from({ length: workerCount }, () => worker())
-  )
+  while (!stoppedEarly && nextIndex < seeds.length) {
+    const workerCount = Math.min(CANDIDATE_CONCURRENCY, seeds.length - nextIndex)
+    await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  }
 
   if (failed !== undefined) throw failed
-  const upstreamError = circuitBroken ?? (candidates.length ? undefined : lastTransportFailure)
-  return { candidates, stoppedEarly, upstreamError }
+  return { candidates, stoppedEarly, upstreamError: circuitBroken ?? lastTransportFailure }
 }
 
 export type LoopSearchResult = {
@@ -179,18 +186,24 @@ export async function searchLoops(
   const ranked: Candidate[] = []
   const rejectionCounts = emptyRejectionCounts()
   const codes = new Map<Candidate, RejectionCode[]>()
+  const attemptedRepairs = new Set<string>()
+  const corrected: Candidate[] = []
   let accepted: Candidate[] = []
+  let upstreamError: ValhallaError | undefined
   let stoppedEarly = false
   let generatedCount = 0
   let repairCount = 0
-  let refinedCount = 0
   let alternativeStartCount = 0
 
   async function runBatch(seeds: CandidateSeed[]): Promise<Candidate[]> {
     if (!seeds.length || !canCall(context.budget)) return []
     generatedCount += seeds.length
     const batch = await routeSeeds(context, seeds)
+    context.budget.signal?.throwIfAborted()
     stoppedEarly ||= batch.stoppedEarly
+    // A single timeout or 5xx can coincide with ordinary routing rejections.
+    // Keep searching unless the worker pool stopped the budget for an outage.
+    upstreamError = batch.upstreamError ?? upstreamError
     for (const candidate of batch.candidates) {
       const reasons = rejectionCodes(candidate)
       codes.set(candidate, reasons)
@@ -205,11 +218,6 @@ export async function searchLoops(
         accepted.push(candidate)
       }
       if (accepted.length === MAX_LOOP_ROUTES) break
-    }
-    if (batch.upstreamError) {
-      if (!accepted.length) throw batch.upstreamError
-      stoppedEarly = true
-      stopBudget(context.budget)
     }
     return batch.candidates
   }
@@ -227,51 +235,68 @@ export async function searchLoops(
       return
     }
 
-    const targets = pool.filter((candidate) =>
-      candidate.seed.correction === 1 &&
-      candidate.accuracy > TARGET_TOLERANCE &&
-      candidate.accuracy <= MAX_REFINE_DISTANCE_ERROR &&
-      codes.get(candidate)?.every((reason) => reason === "distance")
-    ).slice(0, MAX_CORRECTIONS)
-    const seeds = targets.map((candidate) => {
+    const seeds: CandidateSeed[] = []
+    for (const candidate of pool) {
+      if (corrected.length >= MAX_CORRECTIONS) break
+      const useShape = candidate.shapeAccuracy > MAX_DISTANCE_ERROR && candidate.accuracy <= MAX_DISTANCE_ERROR
+      const error = useShape ? candidate.shapeAccuracy : candidate.accuracy
+      if (
+        candidate.seed.correction !== 1 ||
+        error <= TARGET_TOLERANCE || error > MAX_REFINE_DISTANCE_ERROR ||
+        codes.get(candidate)?.some(reason => reason !== "distance") ||
+        corrected.some(other => routesLookAlike(candidate, other))
+      ) continue
+      corrected.push(candidate)
       const factor = clamp(
-        context.targetDistanceMeters / candidate.distanceMeters,
+        context.targetDistanceMeters / (useShape ? candidate.measuredDistanceMeters : candidate.distanceMeters),
         CORRECTION_RADIUS_MIN,
         CORRECTION_RADIUS_MAX
       )
-      return scaleSeed(candidate.seed, factor)
-    })
-    refinedCount += seeds.length
+      seeds.push(scaleSeed(candidate.seed, factor))
+    }
     await runBatch(seeds)
   }
 
-  async function tryCircuits(): Promise<Candidate[]> {
-    const batch = await runBatch(freshSeeds(context.origin, candidateCount))
-    if (accepted.length === MAX_LOOP_ROUTES || !canCall(context.budget)) {
-      return batch
-    }
-
+  function repairSeeds(pool: Candidate[], start: "origin" | "junction") {
     const repairs: CandidateSeed[] = []
-    for (const candidate of batch.sort(compareCandidates)) {
+    for (const candidate of pool) {
       const reasons = codes.get(candidate)
       if (!reasons?.includes("overlap") && !reasons?.includes("self_intersection")) continue
-      const seed = repairSeed(candidate, context.targetDistanceMeters)
-      if (seed) repairs.push(seed)
+      const seed = repairSeed(candidate, context.targetDistanceMeters, start)
+      if (!seed) continue
+      // Different seeds often snap to the same spur. Spend the repair budget
+      // once per distinct reroute, including the snap policy, across both batches.
+      const key = JSON.stringify(buildCandidateRequest(seed, context.profile, context.requestId))
+      if (attemptedRepairs.has(key)) continue
+      attemptedRepairs.add(key)
+      repairs.push(seed)
       if (repairs.length === MAX_REPAIRS) break
     }
     repairCount += repairs.length
-    await runBatch(repairs)
-    return batch
+    return repairs
   }
 
-  const first = await tryCircuits()
-  if (accepted.length < MAX_LOOP_ROUTES && first.length && canCall(context.budget)) {
-    await tryCircuits()
+  // Correct a promising circuit before spending another full batch on new
+  // shapes. The same stretch of road gets one correction across both passes.
+  for (let pass = 0; pass < 2 && canCall(context.budget); pass++) {
+    const batch = await runBatch(freshSeeds(context.origin, candidateCount))
+    if (!batch.length || !canCall(context.budget)) break
+    if (accepted.length < MAX_LOOP_ROUTES) {
+      await runBatch(repairSeeds(batch.sort(compareCandidates), "origin"))
+    }
+    await refineDistance(ranked)
+    if (accepted.length === MAX_LOOP_ROUTES) break
   }
-  await refineDistance(ranked)
 
-  // A start on a cul-de-sac can route every seed and still yield no circuit.
-  // Keep the requested start whenever it has even one clean route.
+  // Use actual junctions on the routed roads before guessing nearby starts.
+  // Never move the start when the requested pin already yielded a clean loop.
+  if (!accepted.length && canCall(context.budget)) {
+    const junctions = repairSeeds(ranked, "junction")
+    alternativeStartCount += new Set(junctions.map(({ origin }) => `${origin.lat},${origin.lng}`)).size
+    const nearby = await runBatch(junctions)
+    await refineDistance(nearby.sort(compareCandidates))
+  }
+
   if (!accepted.length) {
     for (const origin of alternativeOrigins(context.origin, context.targetDistanceMeters)) {
       if (!canCall(context.budget)) break
@@ -282,12 +307,15 @@ export async function searchLoops(
     }
   }
 
+  // An incomplete search cannot reliably say there is no route here.
+  if (!accepted.length && upstreamError) throw upstreamError
+
   return {
     ranked,
     accepted,
     candidateCount: generatedCount,
     routedCount: ranked.length,
-    refinedCount,
+    refinedCount: corrected.length,
     repairCount,
     alternativeStartCount,
     stoppedEarly: stoppedEarly || !canCall(context.budget),

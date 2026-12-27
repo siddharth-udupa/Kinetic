@@ -49,6 +49,12 @@
   --color-accent-soft: rgb(252 76 2 / 0.07);
   --color-on-accent: #ffffff;
 
+  /* Fixed Google mark colours in both themes. */
+  --color-google-crossbar: #4285f4;
+  --color-google-base: #34a853;
+  --color-google-left: #fbbc05;
+  --color-google-top: #ea4335;
+
   /* Status */
   --color-danger: #dc2626;
   /* Solid destructive fill. Unlike `danger` it stays a true red in dark mode,
@@ -149,6 +155,12 @@
     --color-accent-text: #ff9a6e;
     --color-accent-soft: rgb(252 76 2 / 0.16);
     --color-on-accent: #ffffff;
+
+    /* Fixed Google mark colours in both themes. */
+    --color-google-crossbar: #4285f4;
+    --color-google-base: #34a853;
+    --color-google-left: #fbbc05;
+    --color-google-top: #ea4335;
 
     /* Status */
     --color-danger: #f87171;

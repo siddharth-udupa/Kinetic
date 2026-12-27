@@ -1,5 +1,4 @@
 import type { NextFunction, Request, Response } from "express"
-import { ZodError } from "@repo/validation"
 import { LoopError } from "../loop/index.js"
 import { ValhallaError } from "../valhalla/index.js"
 import { requestIdOf } from "./request-id.js"
@@ -8,16 +7,30 @@ export function errorHandler(
   error: unknown,
   _request: Request,
   response: Response,
-  _next: NextFunction
+  next: NextFunction
 ): void {
-  if (response.headersSent) return
-
-  if (error instanceof ZodError) {
-    response.status(400).json({
-      error: "Invalid loop request",
-      issues: error.issues,
-    })
+  if (response.destroyed) return
+  if (response.headersSent) {
+    next(error)
     return
+  }
+
+  // Request schema errors are handled at the endpoints. Only classify
+  // express.json failures here, never an unrelated SyntaxError from our code.
+  if (error instanceof Error && "type" in error) {
+    switch (error.type) {
+      case "entity.parse.failed":
+      case "request.size.invalid":
+        response.status(400).json({ error: "Invalid JSON body" })
+        return
+      case "entity.too.large":
+        response.status(413).json({ error: "Request body too large" })
+        return
+      case "charset.unsupported":
+      case "encoding.unsupported":
+        response.status(415).json({ error: "Unsupported request encoding" })
+        return
+    }
   }
 
   if (error instanceof LoopError) {
@@ -38,18 +51,13 @@ export function errorHandler(
       `[route-engine] ${error.requestId} ${error.code}: ${error.message}`
     )
     response.status(502).json({
-      error: error.message,
+      error: "Routing unavailable. Try again.",
       code: error.code,
       requestId: error.requestId,
     })
     return
   }
 
-  if (error instanceof SyntaxError) {
-    response.status(400).json({ error: "Invalid JSON body" })
-    return
-  }
-
-  console.error(error)
+  console.error(`[route-engine] ${requestIdOf(response)} unexpected failure`, error)
   response.status(500).json({ error: "Internal server error" })
 }

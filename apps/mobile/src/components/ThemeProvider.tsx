@@ -45,7 +45,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => setHydrated(true), [])
 
-  const scheme: ColorScheme = override ?? (systemScheme === "dark" ? "dark" : "light")
+  // Inline colours (icons, inputs and Reanimated) must also match the light
+  // server render until hydration finishes, just like the CSS variables below.
+  const scheme: ColorScheme = Platform.OS === "web" && !hydrated
+    ? "light"
+    : override ?? (systemScheme === "dark" ? "dark" : "light")
 
   const setScheme = useCallback((next: ThemeScheme) => {
     if (Platform.OS !== "web") {

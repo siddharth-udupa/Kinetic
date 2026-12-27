@@ -1,55 +1,22 @@
-"use client"
-
-import { ICONS } from "./icons"
-
-type Props = {
-  /** 1-based. */
-  step: number
-  total: number
-  /** Omit to hide the skip action. The row keeps its height, so layout never jumps. */
-  onSkip?: () => void
-}
-
-/** One continuous bar, not a bar plus a dot strip. A minimum width keeps step one from reading as empty. */
-export default function ProgressHeader({ step, total, onSkip }: Props) {
-  const ChevronForward = ICONS["chevron-forward"]
-
+export default function ProgressHeader({ step, total }: { step: number; total: number }) {
   return (
-    <div className="px-6 pt-3 pb-5 sm:pt-5">
-      <div className="mx-auto w-full max-w-xl">
-        <div className="flex h-11 items-center justify-between">
-          <p className="text-xs font-semibold tracking-widest text-ink-muted uppercase">
-            Step {step} of {total}
-          </p>
-
-          {onSkip ? (
-            <button
-              type="button"
-              onClick={onSkip}
-              aria-label="Skip setup"
-              className="flex h-9 cursor-pointer items-center gap-1 rounded-full bg-surface-muted pr-3 pl-4 text-sm font-semibold transition active:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <span className="text-ink-secondary">Skip</span>
-              <ChevronForward size={14} strokeWidth={2} className="text-ink-muted" aria-hidden />
-            </button>
-          ) : (
-            <div className="h-9" aria-hidden />
-          )}
-        </div>
-
+    <div className="flex shrink-0 items-center gap-4 py-4 sm:py-6">
+      <span className="text-sm font-medium text-ink-secondary tabular-nums" aria-live="polite">
+        Step {step} of {total}
+      </span>
+      <div
+        className="h-1.5 flex-1 overflow-hidden rounded-full bg-line"
+        role="progressbar"
+        aria-label="Setup progress"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={step}
+        aria-valuetext={`Step ${step} of ${total}`}
+      >
         <div
-          className="h-1.5 overflow-hidden rounded-full bg-line"
-          role="progressbar"
-          aria-valuemin={1}
-          aria-valuemax={total}
-          aria-valuenow={step}
-          aria-label={`Step ${step} of ${total}`}
-        >
-          <div
-            className="h-1.5 rounded-full bg-accent transition-[width] duration-380 ease-[cubic-bezier(0.215,0.61,0.355,1)]"
-            style={{ width: `${Math.max((step / total) * 100, 7)}%` }}
-          />
-        </div>
+          className="h-full origin-left rounded-full bg-accent motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
+          style={{ transform: `scaleX(${step / total})` }}
+        />
       </div>
     </div>
   )

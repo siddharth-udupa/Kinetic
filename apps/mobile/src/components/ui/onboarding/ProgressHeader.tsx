@@ -1,80 +1,22 @@
-import { useEffect } from "react"
-import { Pressable, Text, View } from "react-native"
-import { Ionicons } from "@expo/vector-icons"
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated"
+import { View } from "react-native"
+import Animated, { Easing, useAnimatedStyle, withTiming } from "react-native-reanimated"
 import { useTheme } from "@/hooks/useTheme"
+import { Label } from "./Slide"
 
-type Props = {
-  /** 1-based. */
-  step: number
-  total: number
-  /** Omit to hide the skip action. The username slide passes nothing, so the
-   *  row keeps its height and the layout never jumps. */
-  onSkip?: () => void
-}
-
-/**
- * The single source of "how far along am I". The 7% floor stops step one reading as empty.
- */
-export default function ProgressHeader({ step, total, onSkip }: Props) {
+export default function ProgressHeader({ step, total }: { step: number; total: number }) {
   const { colors } = useTheme()
-  const progress = useSharedValue(step / total)
-
-  useEffect(() => {
-    progress.value = withTiming(step / total, {
-      duration: 380,
-      easing: Easing.out(Easing.cubic),
-    })
-  }, [progress, step, total])
-
-  const fill = useAnimatedStyle(() => ({
-    width: `${Math.max(progress.value * 100, 7)}%`,
+  const progress = useAnimatedStyle(() => ({
+    transform: [{ scaleX: withTiming(step / total, { duration: 300, easing: Easing.out(Easing.cubic) }) }],
   }))
-
+  const text = `Step ${step} of ${total}`
   return (
-    <View className="px-6">
-      <View className="flex-row items-center justify-between h-11">
-        <Text
-          className="text-xs font-semibold uppercase tracking-widest"
-          style={{ color: colors.inkMuted }}
-        >
-          Step {step} of {total}
-        </Text>
-
-        {onSkip ? (
-          <Pressable
-            onPress={onSkip}
-            accessibilityRole="button"
-            accessibilityLabel="Skip setup"
-            hitSlop={8}
-            className="h-9 pl-4 pr-3 flex-row items-center gap-1 rounded-full active:opacity-70"
-            style={{ backgroundColor: colors.surfaceMuted }}
-          >
-            <Text className="text-sm font-semibold" style={{ color: colors.inkSecondary }}>
-              Skip
-            </Text>
-            <Ionicons name="chevron-forward" size={14} color={colors.inkMuted} />
-          </Pressable>
-        ) : (
-          <View className="h-9" />
-        )}
-      </View>
-
-      <View
-        className="h-1.5 rounded-full overflow-hidden"
-        style={{ backgroundColor: colors.line }}
-      >
-        <Animated.View
-          style={[
-            { height: 6, borderRadius: 3, backgroundColor: colors.accent },
-            fill,
-          ]}
-        />
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="Setup progress"
+      accessibilityLiveRegion="polite" accessibilityValue={{ min: 0, now: step, max: total, text }}
+      className="flex-row items-center gap-4 py-4">
+      <Label weight="medium" className="text-[14px] leading-[20px] text-ink-secondary tabular-nums">{text}</Label>
+      <View className="h-[6px] flex-1 overflow-hidden rounded-full bg-line">
+        <Animated.View style={[{ height: 6, backgroundColor: colors.accent, borderRadius: 3,
+          transformOrigin: "left" }, progress]} />
       </View>
     </View>
   )

@@ -5,8 +5,10 @@ import {
   projectShape,
   sampleShape,
   type GeoPoint,
+  type ProjectedShape,
 } from "../geo/index.js"
 import {
+  ALTERNATIVE_START_DISTANCE_MAX_METERS,
   COMPACTNESS_SCORE_TARGET,
   DUPLICATE_CELL_METERS,
   DUPLICATE_SIMILARITY,
@@ -67,8 +69,8 @@ function exceedsTurnLimit(
   return count > minCount && per10Km(count, distanceMeters) > limitPer10Km
 }
 
-export function analyseRoute(shape: GeoPoint[]): RouteQuality {
-  const projected = projectShape(shape)
+export function analyseRoute(shape: GeoPoint[] | ProjectedShape): RouteQuality {
+  const projected = Array.isArray(shape) ? projectShape(shape) : shape
 
   const overlap = analyseOverlap(projected, {
     stepMeters: OVERLAP_SAMPLE_STEP_METERS,
@@ -112,7 +114,9 @@ export function analyseRoute(shape: GeoPoint[]): RouteQuality {
 export function rejectionCodes(candidate: Candidate): RejectionCode[] {
   const codes: RejectionCode[] = []
 
-  if (candidate.accuracy > MAX_DISTANCE_ERROR) codes.push("distance")
+  if (candidate.accuracy > MAX_DISTANCE_ERROR || candidate.shapeAccuracy > MAX_DISTANCE_ERROR) {
+    codes.push("distance")
+  }
   if (
     candidate.longestRepeatMeters > MAX_CONTINUOUS_REPEAT_METERS ||
     candidate.repeatedRoadFraction > MAX_REPEATED_ROAD_FRACTION
@@ -151,6 +155,7 @@ export function rejectionCodes(candidate: Candidate): RejectionCode[] {
  */
 export function scoreCandidate(candidate: Candidate): number {
   const distance = clamp01(candidate.accuracy / MAX_DISTANCE_ERROR)
+  const startOffset = candidate.startOffsetMeters / ALTERNATIVE_START_DISTANCE_MAX_METERS
   const overlap = clamp01(
     candidate.repeatedRoadFraction / MAX_REPEATED_ROAD_FRACTION
   )
@@ -170,6 +175,7 @@ export function scoreCandidate(candidate: Candidate): number {
 
   return (
     0.34 * distance +
+    0.1 * startOffset +
     0.3 * overlap +
     0.14 * intersections +
     0.12 * compactness +
@@ -225,11 +231,8 @@ export function createRouteMatcher(origin: GeoPoint): (a: Candidate, b: Candidat
   }
 
   return (a, b) => {
-    const shorter = Math.min(a.distanceMeters, b.distanceMeters)
-    if (shorter <= 0 || Math.abs(a.distanceMeters - b.distanceMeters) / shorter > 0.06) {
-      return false
-    }
-
+    // A short detour can change the total length while leaving most roads
+    // identical. Check coverage in both directions to distinguish a shared leg.
     const first = sampleCells(a.shape)
     const second = sampleCells(b.shape)
     return (

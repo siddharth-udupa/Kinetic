@@ -57,9 +57,11 @@ FROM source AS web-build
 # comes from the environment in the final stage.
 ARG DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kinetic
 # NEXT_PUBLIC_* is inlined into the client bundle, so it has to be a build arg.
+ARG NEXT_PUBLIC_PMTILES_URL=/south-india.pmtiles
 ARG NEXT_PUBLIC_TILE_SERVER_URL=http://localhost:4000
 
 ENV DATABASE_URL=$DATABASE_URL \
+    NEXT_PUBLIC_PMTILES_URL=$NEXT_PUBLIC_PMTILES_URL \
     NEXT_PUBLIC_TILE_SERVER_URL=$NEXT_PUBLIC_TILE_SERVER_URL
 
 RUN pnpm --filter web build
@@ -68,7 +70,8 @@ RUN pnpm --filter web build
 FROM runtime AS web
 
 ENV PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    KEEP_ALIVE_TIMEOUT=15000
 
 COPY --from=web-build /repo/apps/web/.next/standalone ./
 COPY --from=web-build /repo/apps/web/.next/static ./apps/web/.next/static
@@ -87,11 +90,6 @@ RUN pnpm --filter tile-provider deploy --prod --legacy /out
 
 FROM runtime AS tiles
 
-# tsx is a devDependency (the runtime command is `tsx src/index.ts`), so the
-# prod deploy omits it. Install it globally rather than adding it to the app's
-# production dependency list just for the container.
-RUN npm install --global tsx@4.23.15
-
 COPY --from=tiles-build /out ./
 
 RUN mkdir -p /app/data
@@ -102,7 +100,7 @@ ENV PORT=4000 \
 
 EXPOSE 4000
 
-CMD ["tsx", "src/index.ts"]
+CMD ["node", "--import", "tsx", "src/index.ts"]
 
 # ─── Mobile: Expo/Metro dev server ────────────────────────────────────────────
 # The native app is built by EAS, not by this image. This target exists so the

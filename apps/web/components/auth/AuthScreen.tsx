@@ -1,15 +1,19 @@
 "use client"
 
 import type { InputHTMLAttributes, ReactNode } from "react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { GOOGLE_MARK } from "@repo/shared"
 import { signIn, signUp } from "@/lib/auth-client"
 import { getAuthDestination } from "@/lib/auth-destination"
 import { ICONS, type IconName } from "@/components/onboarding/icons"
-import { Banner, PrimaryButton, Segmented } from "@/components/onboarding/primitives"
+import { Banner, PrimaryButton } from "@/components/onboarding/primitives"
+import styles from "./AuthScreen.module.css"
+import SegmentedControl from "@/components/SegmentedControl"
 import TrackBend from "@/components/TrackBend"
 
-type Mode = "signin" | "signup"
+const MODES = ["signin", "signup"] as const
+type Mode = (typeof MODES)[number]
 
 const MIN_PASSWORD_LENGTH = 8
 
@@ -50,22 +54,7 @@ const EyeOffIcon = ICONS["eye-off-outline"]
 function GoogleMark() {
   return (
     <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden>
-      <path
-        fill="#4285F4"
-        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-      />
+      {GOOGLE_MARK.map(({ fill, d }) => <path key={fill} fill={fill} d={d} />)}
     </svg>
   )
 }
@@ -79,7 +68,7 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
 }
 
 /** Labelled field with a leading glyph and an optional trailing control. */
-function Field({ id, label, icon, trailing, className, ...inputProps }: FieldProps) {
+function Field({ id, label, icon, trailing, ...inputProps }: FieldProps) {
   const Icon = ICONS[icon]
 
   return (
@@ -88,7 +77,7 @@ function Field({ id, label, icon, trailing, className, ...inputProps }: FieldPro
         {label}
       </label>
 
-      <div className="group relative flex items-center rounded-xl border border-line bg-surface transition-colors focus-within:border-accent">
+      <div className="group relative flex items-center overflow-hidden rounded-xl border border-line bg-surface transition-[border-color,box-shadow] duration-200 focus-within:border-accent focus-within:ring-3 focus-within:ring-focus-ring motion-reduce:transition-none">
         <Icon
           size={18}
           strokeWidth={2}
@@ -99,7 +88,7 @@ function Field({ id, label, icon, trailing, className, ...inputProps }: FieldPro
         <input
           id={id}
           aria-label={label}
-          className={`h-14 min-w-0 flex-1 bg-transparent px-3 text-[16px] font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-muted ${className ?? ""}`}
+          className={`${styles.field} h-14 min-w-0 flex-1 bg-transparent px-3 text-[16px] font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-muted`}
           {...inputProps}
         />
 
@@ -122,7 +111,7 @@ export default function AuthScreen() {
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** Which request is in flight, so the two buttons disable independently. */
+  // Keep both actions locked through navigation, including the OAuth redirect.
   const [pending, setPending] = useState<"form" | "google" | null>(null)
 
   // The action sits in the footer, outside the form, so it cannot be a
@@ -137,13 +126,19 @@ export default function AuthScreen() {
   const nameOk = name.trim().length > 0
   const isComplete = emailOk && passwordOk && (!isSignup || nameOk)
 
+  // Back from the provider can restore a frozen page without remounting it.
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) setPending(null)
+    }
+    window.addEventListener("pageshow", onPageShow)
+    return () => window.removeEventListener("pageshow", onPageShow)
+  }, [])
+
   function changeMode(next: Mode) {
-    if (next === mode) return
+    if (pending || next === mode) return
     setMode(next)
-    // An error belongs to the attempt that produced it; carrying one across the
-    // tab switch says the email the user just cleared was rejected.
     setError(null)
-    setPending(null)
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -159,6 +154,7 @@ export default function AuthScreen() {
         : await signIn.email({ email: email.trim(), password })
 
       if (result.error) {
+        setPending(null)
         setError(result.error.message ?? (isSignup ? "Could not create your account." : "Could not sign you in."))
         return
       }
@@ -166,7 +162,6 @@ export default function AuthScreen() {
       router.replace(onboardingUrl)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.")
-    } finally {
       setPending(null)
     }
   }
@@ -184,12 +179,12 @@ export default function AuthScreen() {
       })
       // No error means the browser is already navigating to Google, so the button
       // stays busy instead of flashing back to idle.
-      if (oauthError) setError(oauthError.message ?? "Google sign-in failed.")
+      if (!oauthError) return
+      setError(oauthError.message ?? "Google sign-in failed.")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-in failed.")
-    } finally {
-      setPending((current) => (current === "google" ? null : current))
     }
+    setPending(null)
   }
 
   const LockIcon = ICONS["lock-closed-outline"]
@@ -206,23 +201,37 @@ export default function AuthScreen() {
           noValidate
           className="w-full"
         >
-          <div>
-            <h1 className="text-4xl font-bold tracking-[-0.055em] text-ink sm:text-5xl">
-              {copy.title}
-            </h1>
-            <p className="mt-3 max-w-sm text-[15px] leading-6 text-pretty text-ink-secondary">
-              {copy.subtitle}
-            </p>
+          <div className="grid">
+            {MODES.map((option) => (
+              <div
+                key={option}
+                aria-hidden={mode !== option}
+                className={`col-start-1 row-start-1 motion-safe:transition-opacity motion-safe:duration-150 ${mode === option
+                  ? "opacity-100 motion-safe:delay-100"
+                  : "pointer-events-none opacity-0"
+                }`}
+              >
+                <h1 className="text-4xl font-bold tracking-[-0.055em] text-ink sm:text-5xl">
+                  {COPY[option].title}
+                </h1>
+                <p className="mt-3 max-w-sm text-[15px] leading-6 text-pretty text-ink-secondary">
+                  {COPY[option].subtitle}
+                </p>
+              </div>
+            ))}
           </div>
 
-          <div className="mt-7 w-full">
-            <Segmented<Mode>
-              options={[
-                { label: "Sign in", value: "signin" },
-                { label: "Sign up", value: "signup" },
-              ]}
+          <div className="mt-7">
+            <SegmentedControl<Mode>
+              label="Account access"
+              name="auth-mode"
+              disabled={pending !== null}
               value={mode}
               onChange={changeMode}
+              options={[
+                { value: "signin", label: "Sign in" },
+                { value: "signup", label: "Sign up" },
+              ]}
             />
           </div>
 
@@ -232,32 +241,37 @@ export default function AuthScreen() {
             disabled={pending !== null}
             aria-busy={pending === "google" || undefined}
             aria-label={copy.google}
-            className="mt-3 flex h-14 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-ink transition active:opacity-70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="mt-3 flex h-14 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-ink motion-safe:transition-colors motion-safe:duration-200 enabled:hover:border-line-strong enabled:hover:bg-surface-hover active:opacity-70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <GoogleMark />
-            <span>{copy.google}</span>
+            <span key={mode} className={styles.fade}>{copy.google}</span>
           </button>
 
-          <div className="my-6 flex w-full items-center gap-3">
+          <div className="mt-6 mb-5 flex w-full items-center gap-3">
             <div className="h-px flex-1 bg-line" />
-            <span className="text-[13px] text-ink-muted">{copy.divider}</span>
+            <span key={mode} className={`${styles.fade} text-[13px] text-ink-muted`}>{copy.divider}</span>
             <div className="h-px flex-1 bg-line" />
           </div>
 
-          <div className="flex w-full flex-col gap-3.5">
-            {isSignup ? (
-              <Field
-                id="name"
-                label="Name"
-                icon="person-outline"
-                autoComplete="name"
-                autoCapitalize="words"
-                placeholder="Your name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            ) : null}
+          <div className={styles.reveal} inert={!isSignup}>
+            <div className="-mx-1 min-h-0 overflow-hidden px-1">
+              <div className="pt-1 pb-3.5">
+                <Field
+                  id="name"
+                  disabled={!isSignup}
+                  label="Name"
+                  icon="person-outline"
+                  autoComplete="name"
+                  autoCapitalize="words"
+                  placeholder="Your name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
 
+          <div className="flex w-full flex-col gap-3.5">
             <Field
               id="email"
               label="Email"
@@ -266,7 +280,6 @@ export default function AuthScreen() {
               inputMode="email"
               autoComplete="email"
               placeholder="you@example.com"
-              className="placeholder:lowercase"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -299,13 +312,11 @@ export default function AuthScreen() {
 
             {/* The reason the button is still disabled. */}
             <div className="flex items-center justify-between px-1">
-              {isSignup ? (
-                <span className="text-[13px] text-ink-muted">
+              <div className={styles.reveal} inert={!isSignup}>
+                <span className="min-h-0 overflow-hidden text-[13px] text-ink-muted">
                   Minimum {MIN_PASSWORD_LENGTH} characters
                 </span>
-              ) : (
-                <span />
-              )}
+              </div>
               {password.length > 0 && !passwordOk ? (
                 <span className="text-[13px] text-danger">
                   {MIN_PASSWORD_LENGTH - password.length} more
@@ -326,12 +337,12 @@ export default function AuthScreen() {
           <PrimaryButton
             label={copy.cta}
             icon="arrow-forward"
-            disabled={!isComplete}
+            disabled={!isComplete || pending !== null}
             loading={pending === "form"}
             onPress={() => formRef.current?.requestSubmit()}
           />
 
-          <div className="mt-3 flex items-start justify-center gap-1.5 pb-2">
+          <div key={mode} className={`${styles.fade} mt-3 flex items-start justify-center gap-1.5 pb-2`}>
             <LockIcon size={13} strokeWidth={2} className="mt-px shrink-0 text-ink-muted" aria-hidden />
             <p className="text-[12px] leading-4 text-center text-ink-muted">{copy.trust}</p>
           </div>

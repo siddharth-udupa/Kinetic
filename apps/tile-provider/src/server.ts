@@ -1,11 +1,13 @@
-import type { MbtilesDb } from "@repo/tiles"
+import type { MbtilesDb, MbtilesMetadata } from "@repo/tiles"
 import { ZodError } from "@repo/validation"
-import cpeak, { cors, type Cpeak } from "cpeak"
+import cpeak, { cors, type Cpeak, type Handler } from "cpeak"
+import { archiveRoute } from "./routes/archive.js"
 import { systemRoutes } from "./routes/system.js"
 import { tileRoutes } from "./routes/tiles.js"
 
-type ServerOptions = {
+export type Tileset = {
   db: MbtilesDb
+  metadata: MbtilesMetadata
   /** Fingerprint of the open tileset, so ETags change when the file is replaced. */
   version: string
 }
@@ -34,10 +36,19 @@ function messageOf(error: unknown): string {
  * modules are plain functions that register themselves on the app. Each annotates
  * its handler `Handler` because Cpeak types one as a union.
  */
-export function buildServer({ db, version }: ServerOptions): Cpeak {
+type ServerOptions = { tileset: Tileset; archivePath: string } | { tileset?: Tileset; u3: Handler }
+
+export function buildServer(options: ServerOptions): Cpeak {
   const app = cpeak()
 
-  app.beforeEach(cors())
+  // Reuse sockets across bursts of map requests, but bound stalled reads
+  // and writes. These GET endpoints have no uploads.
+  app.server.keepAliveTimeout = 10_000
+  app.server.headersTimeout = 10_000
+  app.server.requestTimeout = 15_000
+  app.server.setTimeout(30_000)
+
+  app.beforeEach(cors({ exposedHeaders: ["ETag", "Content-Range", "Accept-Ranges"] }))
 
   app.handleErr((error, _request, response) => {
     // Cpeak drops the socket once bytes are out, so there is no response left.
@@ -58,8 +69,17 @@ export function buildServer({ db, version }: ServerOptions): Cpeak {
     return response.status(500).json({ error: "Internal server error" })
   })
 
-  tileRoutes(app, { db, version })
-  systemRoutes(app, { db })
+  if ("u3" in options) app.route("get", "/south-india.pmtiles", options.u3)
+  else archiveRoute(app, options.archivePath)
+
+  if (options.tileset) {
+    const { db, metadata, version } = options.tileset
+    tileRoutes(app, { db, version })
+    systemRoutes(app, metadata, version)
+  } else {
+    const health: Handler = (_request, response) => response.json({ status: "ok", source: "u3" })
+    app.route("get", "/health", health)
+  }
 
   return app
 }

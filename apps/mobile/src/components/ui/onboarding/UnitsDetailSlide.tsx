@@ -1,125 +1,67 @@
-import { Text, View } from "react-native"
-import { Ionicons } from "@expo/vector-icons"
-import {
-  Chip,
-  PrimaryButton,
-  SettingRow,
-  SlideHeading,
-  SlideShell,
-  TextAction,
-} from "./primitives"
-import {
-  ELEVATION,
-  PACE,
-  SPEED,
-  SYSTEM_DEFAULTS,
-  SYSTEM_LABELS,
-  WEIGHT,
-  systemChips,
-  type OnboardingPrefs,
-  type UnitSystem,
-} from "@repo/units"
+import { Pressable, useWindowDimensions, View } from "react-native"
+import { Dumbbell, Flag, Gauge, RotateCcw, Timer, TrendingUp } from "lucide-react-native"
+import { ELEVATION, PACE, SPEED, SYSTEM_DEFAULTS, WEIGHT, initialUnitChoice, type OnboardingPrefs } from "@repo/units"
 import { useTheme } from "@/hooks/useTheme"
+import { type Fields, Label, Segments, SlideHeading, SlideShell } from "./Slide"
 
-type Props = {
-  prefs: OnboardingPrefs
-  onChange: <K extends keyof OnboardingPrefs>(key: K, value: OnboardingPrefs[K]) => void
-  onNext: () => void
+export const distanceLabels = { metric: "Kilometres", imperial: "Miles" }
+const rows = [
+  { key: "distanceUnit", label: "Distance", icon: "flag-outline", options: [
+    { label: distanceLabels.metric, value: "metric" },
+    { label: distanceLabels.imperial, value: "imperial" },
+  ] },
+  ELEVATION, PACE, SPEED, WEIGHT,
+] as const
+
+const icons = {
+  "flag-outline": Flag,
+  "trending-up-outline": TrendingUp,
+  "timer-outline": Timer,
+  "speedometer-outline": Gauge,
+  "barbell-outline": Dumbbell,
 }
 
-/** Optional refinement pass. Everything is already filled in from the previous
- *  screen, so this is a slide you can walk straight past. */
-export default function UnitsDetailSlide({ prefs, onChange, onNext }: Props) {
+export default function UnitsDetailSlide({ prefs, onChange, ...navigation }: Fields) {
   const { colors } = useTheme()
-  const system: UnitSystem = prefs.distanceUnit === "imperial" ? "imperial" : "metric"
-  const isDefault =
-    prefs.elevationUnit === SYSTEM_DEFAULTS[system].elevationUnit &&
-    prefs.paceUnit === SYSTEM_DEFAULTS[system].paceUnit &&
-    prefs.speedUnit === SYSTEM_DEFAULTS[system].speedUnit &&
-    prefs.weightUnit === SYSTEM_DEFAULTS[system].weightUnit
+  const { width, fontScale } = useWindowDimensions()
+  const stacked = width / fontScale < 340
+  const isDefault = initialUnitChoice(prefs) !== "custom"
+  const resetColor = isDefault ? colors.inkMuted : colors.accentText
 
-  function resetToSystem() {
-    onChange("elevationUnit", SYSTEM_DEFAULTS[system].elevationUnit)
-    onChange("paceUnit", SYSTEM_DEFAULTS[system].paceUnit)
-    onChange("speedUnit", SYSTEM_DEFAULTS[system].speedUnit)
-    onChange("weightUnit", SYSTEM_DEFAULTS[system].weightUnit)
+  function reset() {
+    const defaults = SYSTEM_DEFAULTS[prefs.distanceUnit]
+    onChange("elevationUnit", defaults.elevationUnit)
+    onChange("paceUnit", defaults.paceUnit)
+    onChange("speedUnit", defaults.speedUnit)
+    onChange("weightUnit", defaults.weightUnit)
   }
 
   return (
-    <SlideShell
-      footer={
-        <PrimaryButton
-          label={isDefault ? "Looks right" : "Save and continue"}
-          icon="arrow-forward"
-          onPress={onNext}
-        />
-      }
-    >
-      <SlideHeading
-        icon="swap-horizontal-outline"
-        eyebrow="Step 2 of 2"
-        title="Fine-tune your units"
-        subtitle="Already set from your choice. Change anything that doesn't suit you — or leave it all as it is."
-      />
-
-      {/* What the previous decision produced. */}
-      <View
-        className="rounded-2xl border px-4 py-3.5 mb-6"
-        style={{ borderColor: colors.line, backgroundColor: colors.surface }}
-      >
-        <View className="flex-row items-center gap-2 mb-2.5">
-          <Ionicons name="sparkles-outline" size={14} color={colors.accent} />
-          <Text className="text-[13px] font-semibold" style={{ color: colors.ink }}>
-            Based on {SYSTEM_LABELS[system]}
-          </Text>
-        </View>
-        <View className="flex-row flex-wrap gap-1.5">
-          {systemChips(prefs).map((chip) => (
-            <Chip key={chip} label={chip} />
-          ))}
-        </View>
-
-        {isDefault ? null : (
-          <View className="mt-1 -mb-1.5">
-            <TextAction
-              label="Reset to system defaults"
-              icon="refresh-outline"
-              onPress={resetToSystem}
-            />
-          </View>
-        )}
+    <SlideShell {...navigation}>
+      <SlideHeading title="Custom units">
+        <Pressable accessibilityRole="button" accessibilityLabel={`Reset to ${prefs.distanceUnit} units`}
+          disabled={isDefault} onPress={reset} className="min-h-[44px] flex-row items-center gap-1.5 px-1">
+          <RotateCcw size={15} color={resetColor} />
+          <Label weight="semibold" className="text-[14px]" style={{ color: resetColor }}>Reset</Label>
+        </Pressable>
+      </SlideHeading>
+      <View className="gap-2">
+        {rows.map(({ key, label, icon, options }) => {
+          const Icon = icons[icon]
+          return (
+            <View key={key} className={stacked ? "gap-2" : "flex-row items-center gap-2"}>
+              <View className="flex-row items-center gap-2" style={{ width: stacked ? "100%" : "30%" }}>
+                {width / fontScale >= 380 && <Icon size={15} color={colors.inkMuted} />}
+                <Label weight="semibold" className="shrink text-[14px] text-ink">{label}</Label>
+              </View>
+              <View style={stacked ? undefined : { flex: 1 }}>
+                <Segments<OnboardingPrefs[typeof key]> label={label} options={options}
+                  value={prefs[key]} onChange={(value) => onChange(key, value)} />
+              </View>
+            </View>
+          )
+        })}
       </View>
-
-      {/* `K` is pinned at each call site: inferred, it widens to the union of every
-          pref and the row would accept any unit for any field. */}
-      <SettingRow<"elevationUnit">
-        label={ELEVATION.label}
-        icon={ELEVATION.icon}
-        options={ELEVATION.options}
-        value={prefs.elevationUnit}
-        onChange={(v) => onChange("elevationUnit", v)}
-      />
-      <SettingRow<"paceUnit">
-        label={PACE.label}
-        icon={PACE.icon}
-        options={PACE.options}
-        value={prefs.paceUnit}
-        onChange={(v) => onChange("paceUnit", v)}
-      />
-      <SettingRow<"speedUnit">
-        label={SPEED.label}
-        icon={SPEED.icon}
-        options={SPEED.options}
-        value={prefs.speedUnit}
-        onChange={(v) => onChange("speedUnit", v)}
-      />
-      <SettingRow<"weightUnit">
-        label={WEIGHT.label}
-        icon={WEIGHT.icon}
-        options={WEIGHT.options}
-        value={prefs.weightUnit}
-        onChange={(v) => onChange("weightUnit", v)}
-      />
     </SlideShell>
   )
 }

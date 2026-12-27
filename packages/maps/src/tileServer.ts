@@ -22,3 +22,9 @@ export const TILE_SERVER_URL = readTileServerUrl().replace(/\/+$/, "")
 
 /** MBTiles ships no fonts, so text layers need a glyph server. */
 export const TILE_GLYPHS_URL = "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf"
+
+/** MapLibre Native needs an absolute URL even when the archive is on the tile server. */
+export function resolveArchiveUrl(value: string | undefined, origin = TILE_SERVER_URL) {
+  const path = value?.trim()
+  return path ? new URL(path, origin).href : undefined
+}

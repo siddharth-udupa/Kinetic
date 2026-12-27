@@ -56,6 +56,12 @@ const LIGHT_COLORS = {
   accentSoft: "rgba(252, 76, 2, 0.07)",
   onAccent: "#FFFFFF",
 
+  // Google mark
+  googleCrossbar: "#4285F4",
+  googleBase: "#34A853",
+  googleLeft: "#FBBC05",
+  googleTop: "#EA4335",
+
   // Status
   danger: "#DC2626",
   dangerSolid: "#EF4444",
@@ -155,6 +161,12 @@ const DARK_COLORS: ColorTokens = {
   accentText: "#FF9A6E",
   accentSoft: "rgba(252, 76, 2, 0.16)",
   onAccent: "#FFFFFF",
+
+  // Google mark
+  googleCrossbar: "#4285F4",
+  googleBase: "#34A853",
+  googleLeft: "#FBBC05",
+  googleTop: "#EA4335",
 
   // Status. The `*Solid` fills stay deeper than the lightened status tones: they
   // paint buttons rather than words, so they keep a true red and a green that

@@ -1,303 +1,186 @@
-import { useMemo } from "react"
-import { Text, TextInput, View } from "react-native"
-import Animated, {
-  useAnimatedProps,
-  useDerivedValue,
-} from "react-native-reanimated"
-import type { SharedValue } from "react-native-reanimated"
-import {
-  CartesianChart,
-  Area,
-  Line,
-  useChartPressState,
-} from "victory-native"
-import { Circle, Line as SkiaLine, Group } from "@shopify/react-native-skia"
-
-import type {
-  DistanceUnit,
-  ElevationUnit,
-  SpeedUnit,
-} from "@repo/units"
+import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium"
 import type { ColorTokens } from "@repo/shared"
+import type { DistanceUnit, ElevationUnit } from "@repo/units"
+import { Circle, Line as SkiaLine, LinearGradient, useFont, vec } from "@shopify/react-native-skia"
+import { useMemo } from "react"
+import { Platform, TextInput, View, type ViewProps, useWindowDimensions } from "react-native"
+import { Gesture } from "react-native-gesture-handler"
+import Animated, { type DerivedValue, useAnimatedProps, useDerivedValue, useSharedValue } from "react-native-reanimated"
+import { Area, type CartesianActionsHandle, CartesianChart, Line, type PointsArray, useChartPressState } from "victory-native"
+import { FeedText } from "@/components/FeedText"
+import { Loading, Skeleton } from "@/components/ui/loading/Skeleton"
 import { useTheme } from "@/hooks/useTheme"
-import { buildChartData } from "./chartMath"
+import { type ChartPoint, formatGrade, profileDistance } from "./chartMath"
 
-export { buildChartData } from "./chartMath"
-export type { ChartPoint } from "./chartMath"
-
-// Reads the text on the UI thread via useAnimatedProps: no re-renders, no JS-thread setState.
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput)
 
-// Victory and Skia take literal colours, not classes, so these come off the shared
-// palette per render rather than being hardcoded here.
-const CHART_HINT = "Touch and drag on the chart"
-
-function chartPalette(colors: ColorTokens) {
-  return {
-    line: colors.chartLine,
-    fill: colors.chartFill,
-    fillOpacity: 1,
-    grid: colors.chartGrid,
-    frame: colors.chartAxis,
-    label: colors.chartLabel,
-    crosshair: colors.chartCrosshair,
-    // Skia draws on `activityPanel` — this chart only lives in the activity sheet.
-    surface: colors.activityPanel,
-    hint: CHART_HINT,
-  }
-}
-
 export type ActivityChartsClientProps = {
-  distanceData: number[]
-  altitudeData: number[]
-  speedData: number[]
+  data: ChartPoint[]
   distanceUnit: DistanceUnit
   elevationUnit: ElevationUnit
-  speedUnit: SpeedUnit
 }
 
-export default function ActivityChart({
-  distanceData,
-  altitudeData,
-  speedData,
-  distanceUnit,
-  elevationUnit,
-  speedUnit,
-}: ActivityChartsClientProps) {
-  // ── Hooks first, unconditionally — early returns come after. ──
+export default function ActivityChart({ data, distanceUnit, elevationUnit }: ActivityChartsClientProps) {
   const { colors } = useTheme()
-  const CHART = useMemo(() => chartPalette(colors), [colors])
-
-  const data = useMemo(
-    () =>
-      buildChartData(
-        distanceData,
-        altitudeData,
-        speedData,
-        distanceUnit,
-        elevationUnit,
-        speedUnit
-      ),
-    [distanceData, altitudeData, speedData, distanceUnit, elevationUnit, speedUnit]
-  )
-
+  const { width } = useWindowDimensions()
+  const font = useFont(Geist_500Medium, 11)
   const { state } = useChartPressState({ x: 0, y: { altitude: 0 } })
+  const actions = useSharedValue<CartesianActionsHandle<typeof state> | null>(null)
+  const first = data[0].meters
+  const last = data[data.length - 1].meters
+  const unit = elevationUnit === "feet" ? "ft" : "m"
+  const { peak, labels, ticks } = useMemo(() => {
+    const peak = data.reduce((high, point, i) => point.altitude > data[high].altitude ? i : high, 0)
+    const low = Math.min(...data.map(point => point.altitude))
+    const high = data[peak].altitude
+    const middle = Math.round((high + low) / 2)
+    // A flat track still needs a nonzero range and distinct axis labels.
+    const step = Math.max(1, Math.ceil((high - low) * 0.6))
+    const labels = data.map(point => ({
+      distance: profileDistance(point.meters, last, distanceUnit),
+      elevation: `${point.altitude} ${unit}`,
+      grade: formatGrade(point.grade),
+    }))
+    return { peak, labels, ticks: [middle - step, middle, middle + step] }
+  }, [data, distanceUnit, last, unit])
 
-  const distSuffix = distanceUnit === "imperial" ? "mi" : "km"
-  const elevSuffix = elevationUnit === "feet" ? "ft" : "m"
-
-  // Nearest-point lookup on the UI thread. `data` holds plain numbers only, so
-  // capturing it in the worklet is safe.
-  const distText = useDerivedValue(() => {
-    "worklet"
-    if (!state.isActive.value || data.length === 0) return "-"
-    const target = state.x.value.value
-    if (typeof target !== "number" || !Number.isFinite(target)) return "-"
-    let best = 0
-    let bestDelta = Math.abs((data[0]?.distance ?? 0) - target)
-    for (let i = 1; i < data.length; i++) {
-      const delta = Math.abs((data[i]?.distance ?? 0) - target)
-      if (delta < bestDelta) {
-        bestDelta = delta
-        best = i
-      }
-    }
-    return `${(data[best]?.distance ?? 0).toFixed(2)} ${distSuffix}`
+  // Start at the high point, then retain the selected fix after finger-up.
+  // Victory already found the nearest point. All three values share its index.
+  const selected = useDerivedValue(() => state.matchedIndex.value < 0 ? peak : state.matchedIndex.value)
+  const tap = Gesture.Tap().maxDistance(8).onEnd((event, success) => {
+    if (success) actions.value?.handleTouch(state, event.x, event.y)
   })
-
-  const elevText = useDerivedValue(() => {
-    "worklet"
-    if (!state.isActive.value || data.length === 0) return "-"
-    const target = state.x.value.value
-    if (typeof target !== "number" || !Number.isFinite(target)) return "-"
-    let best = 0
-    let bestDelta = Math.abs((data[0]?.distance ?? 0) - target)
-    for (let i = 1; i < data.length; i++) {
-      const delta = Math.abs((data[i]?.distance ?? 0) - target)
-      if (delta < bestDelta) {
-        bestDelta = delta
-        best = i
-      }
-    }
-    return `${Math.round(data[best]?.altitude ?? 0)} ${elevSuffix}`
+  const readout = useAnimatedProps<ViewProps>(() => {
+    const point = labels[selected.value]
+    const text = `${point.distance}, elevation ${point.elevation}, grade ${point.grade}`
+    return Platform.OS === "web"
+      ? { "aria-valuetext": text, "aria-valuenow": selected.value }
+      : { accessibilityValue: { text } }
   })
-
-  const gradeText = useDerivedValue(() => {
-    "worklet"
-    if (!state.isActive.value || data.length === 0) return "-"
-    const target = state.x.value.value
-    if (typeof target !== "number" || !Number.isFinite(target)) return "-"
-    let best = 0
-    let bestDelta = Math.abs((data[0]?.distance ?? 0) - target)
-    for (let i = 1; i < data.length; i++) {
-      const delta = Math.abs((data[i]?.distance ?? 0) - target)
-      if (delta < bestDelta) {
-        bestDelta = delta
-        best = i
+  function moveSelection(delta: number) {
+    state.matchedIndex.value = Math.min(data.length - 1, Math.max(0, selected.value + delta))
+  }
+  const keyboard = Platform.OS === "web" ? {
+    tabIndex: 0 as const,
+    "aria-valuemin": 0,
+    "aria-valuemax": data.length - 1,
+    onKeyDown(event: { key: string, preventDefault(): void }) {
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault()
+        moveSelection(event.key === "ArrowRight" ? 1 : -1)
       }
-    }
-    const g = data[best]?.grade ?? 0
-    if (typeof g !== "number" || !Number.isFinite(g)) return "—"
-    const sign = g > 0.05 ? "+" : g < -0.05 ? "−" : ""
-    return `${sign}${Math.abs(g).toFixed(1)}%`
-  })
-
-  const distProps = useAnimatedProps(() => ({ text: distText.value }))
-  const elevProps = useAnimatedProps(() => ({ text: elevText.value }))
-  const gradeProps = useAnimatedProps(() => ({ text: gradeText.value }))
-
-  // Safe to bail now — every hook above has already run.
-  if (data.length === 0) return null
+    },
+  } : {}
+  const divisions = last - first < 2 ? 1 : width >= 520 ? 4 : 2
+  const distances = Array.from({ length: divisions + 1 }, (_, i) => first + (last - first) * i / divisions)
+  const fontSize = width < 360 ? 15 : 18
 
   return (
-    <View className="my-4 w-full">
-      {/* Values update on the UI thread, zero React re-renders */}
-      <View className="flex-row items-stretch rounded-xl border border-activity-line bg-activity-card px-3 py-2">
-        <Stat label="DIST" animatedProps={distProps} flex />
-        <Divider />
-        <Stat label="ELEV" animatedProps={elevProps} flex />
-        <Divider />
-        <Stat label="GRADE" animatedProps={gradeProps} accent />
+    <Animated.View style={{ flexGrow: 1 }} accessible accessibilityRole="adjustable"
+      accessibilityLabel="Elevation by distance"
+      animatedProps={readout}
+      {...keyboard}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={({ nativeEvent }) => moveSelection(nativeEvent.actionName === "increment" ? 1 : -1)}>
+      <View className="mb-3 mt-3 flex-row">
+        <Reading label="Distance" values={labels} field="distance" selected={selected} initial={peak} size={fontSize} />
+        <Reading label="Elevation" values={labels} field="elevation" selected={selected} initial={peak} size={fontSize} />
+        <Reading label="Grade" values={labels} field="grade" selected={selected} initial={peak} size={fontSize} />
       </View>
-      <Text className="px-1 pb-1 pt-1.5 text-[11px] italic text-activity-ink-muted">
-        {CHART.hint}
-      </Text>
-
-      {/* Explicit height: className alone never reaches the Skia canvas, and the
-          chart would render nothing. */}
-      <View className="w-full" style={{ height: 220 }}>
-        <CartesianChart
+      <View style={{ flexGrow: 1, minHeight: 144, maxHeight: 320 }}>
+        {/* Victory sizes both axes from the font. Wait for the final bounds
+            before placing the marker so it lands on the trace at first paint. */}
+        {font ? <CartesianChart
           data={data}
-          xKey="distance"
+          xKey="meters"
           yKeys={["altitude"]}
           chartPressState={state}
-          padding={{ left: 8, right: 12, top: 12, bottom: 8 }}
-          domainPadding={{ left: 4, right: 4, top: 18, bottom: 8 }}
-          axisOptions={{
-            tickCount: { x: 4, y: 4 },
-            labelColor: CHART.label,
-            lineColor: {
-              grid: { x: CHART.grid, y: CHART.grid },
-              frame: CHART.frame,
-            },
-            lineWidth: { grid: { x: 1, y: 1 }, frame: 1 },
-            labelOffset: { x: 6, y: 6 },
-            formatXLabel: (v) => {
-              const num = typeof v === "number" ? v : Number(v)
-              if (!Number.isFinite(num)) return ""
-              return num >= 100 ? `${Math.round(num)}` : `${num.toFixed(1)}`
-            },
-            formatYLabel: (v) => {
-              const num = typeof v === "number" ? v : Number(v)
-              if (!Number.isFinite(num)) return ""
-              return `${Math.round(num)}`
-            },
+          actionsRef={actions}
+          customGestures={Gesture.Race(tap)}
+          chartPressConfig={{ pan: { activeOffsetX: [-5, 5], failOffsetY: [-7, 7] } }}
+          gestureHandlerConfig={{ touchAction: "pan-y" }}
+          padding={{ left: 1, right: 9, top: 10, bottom: 2 }}
+          domainPadding={{ top: 6, bottom: 6 }}
+          xAxis={{
+            font, tickValues: distances, tickCount: distances.length,
+            labelOffset: 7, labelColor: colors.activityInkSecondary, lineWidth: 0,
+            formatXLabel: value => profileDistance(value, last, distanceUnit),
           }}
+          yAxis={[{
+            font, tickValues: ticks, tickCount: ticks.length,
+            labelOffset: 8, labelColor: colors.activityInkSecondary, lineColor: colors.chartGrid,
+            formatYLabel: value => `${value} ${unit}`,
+          }]}
+          renderOutside={({ points, chartBounds }) => (
+            <Marker points={points.altitude} selected={selected} bottom={chartBounds.bottom} colors={colors} />
+          )}
         >
           {({ points, chartBounds }) => (
             <>
-              <Area
-                points={points.altitude}
-                y0={chartBounds.bottom}
-                color={CHART.fill}
-                opacity={CHART.fillOpacity}
-                curveType="monotoneX"
-                connectMissingData={false}
-                animate={{ type: "timing", duration: 300 }}
-              />
-              <Line
-                points={points.altitude}
-                color={CHART.line}
-                strokeWidth={2}
-                curveType="monotoneX"
-                connectMissingData={false}
-                animate={{ type: "timing", duration: 300 }}
-              />
-              {/* Always mounted: visibility is animated opacity, so a SharedValue never
-                  becomes a React boolean. */}
-              <ToolTip
-                x={state.x.position}
-                y={state.y.altitude.position}
-                bottom={chartBounds.bottom}
-                isActive={state.isActive}
-                chart={CHART}
-              />
+              <Area points={points.altitude} y0={chartBounds.bottom} curveType="monotoneX">
+                <LinearGradient start={vec(0, chartBounds.top)} end={vec(0, chartBounds.bottom)}
+                  colors={[colors.chartFill, colors.accentSoft]} />
+              </Area>
+              <Line points={points.altitude} color={colors.chartLine} strokeWidth={2.5}
+                strokeJoin="round" curveType="monotoneX" />
             </>
           )}
-        </CartesianChart>
+        </CartesianChart> : (
+          <Loading fill label="Loading elevation profile">
+            <Skeleton className="flex-1 rounded-xl" />
+          </Loading>
+        )}
       </View>
-    </View>
+    </Animated.View>
   )
 }
 
-function Stat({
-  label,
-  animatedProps,
-  flex,
-  accent,
-}: {
+type Sample = { distance: string, elevation: string, grade: string }
+
+function Reading({ label, values, field, selected, initial, size }: {
   label: string
-  animatedProps: object
-  flex?: boolean
-  accent?: boolean
+  values: Sample[]
+  field: keyof Sample
+  selected: DerivedValue<number>
+  initial: number
+  size: number
 }) {
+  const { colors } = useTheme()
+  const props = useAnimatedProps(() => {
+    const text = values[selected.value][field]
+    return { text, defaultValue: text }
+  })
   return (
-    <View className={flex ? "flex-1 items-center" : "items-center px-1"}>
-      <Text className="text-[10px] font-semibold tracking-widest text-activity-ink-muted">
-        {label}
-      </Text>
-      <AnimatedTextInput
-        animatedProps={animatedProps}
-        editable={false}
-        underlineColorAndroid="transparent"
-        selectTextOnFocus={false}
-        defaultValue="-"
-        className={`mt-0.5 p-0 text-[13px] font-bold tabular-nums ${accent
-          ? "text-accent-text"
-          : "text-activity-ink"
-          }`}
-      />
+    <View className={field === "distance" ? "flex-[1.2]" : "flex-1"}>
+      <FeedText weight="500" numberOfLines={1} adjustsFontSizeToFit
+        className="text-xs leading-5 text-activity-ink-secondary">{label}</FeedText>
+      <AnimatedTextInput animatedProps={props} defaultValue={values[initial][field]}
+        editable={false} pointerEvents="none" underlineColorAndroid="transparent"
+        maxFontSizeMultiplier={1.15}
+        style={{
+          color: field === "elevation" ? colors.accentText : colors.activityInk,
+          padding: 0, fontSize: size, fontWeight: "700", fontVariant: ["tabular-nums"],
+        }} />
     </View>
   )
 }
 
-function Divider() {
-  return <View className="mx-2 w-px self-stretch bg-activity-line" />
-}
-
-// Takes Victory's SharedValue positions directly; show/hide runs on the UI thread.
-type ToolTipProps = {
-  x: SharedValue<number>
-  y: SharedValue<number>
+function Marker({ points, selected, bottom, colors }: {
+  points: PointsArray
+  selected: DerivedValue<number>
   bottom: number
-  isActive: SharedValue<boolean>
-  chart: ReturnType<typeof chartPalette>
-}
-
-function ToolTip({ x, y, bottom, isActive, chart }: ToolTipProps) {
-  const opacity = useDerivedValue(() => {
-    "worklet"
-    return isActive.value ? 1 : 0
-  })
-
-  // Skia Line needs animated SkPoint objects, not raw SharedValue numbers.
-  const p1 = useDerivedValue(() => {
-    "worklet"
-    const px = Number.isFinite(x.value) ? x.value : 0
-    return { x: px, y: 0 }
-  })
-  const p2 = useDerivedValue(() => {
-    "worklet"
-    const px = Number.isFinite(x.value) ? x.value : 0
-    const base = Number.isFinite(bottom) ? bottom : 0
-    return { x: px, y: base }
-  })
+  colors: ColorTokens
+}) {
+  const x = useDerivedValue(() => points[selected.value].x)
+  const y = useDerivedValue(() => points[selected.value].y ?? bottom)
+  const start = useDerivedValue(() => ({ x: x.value, y: y.value }))
+  const end = useDerivedValue(() => ({ x: x.value, y: bottom }))
 
   return (
-    <Group opacity={opacity}>
-      <SkiaLine p1={p1} p2={p2} color={chart.crosshair} strokeWidth={1} opacity={0.6} />
-      <Circle cx={x} cy={y} r={7} color={chart.surface} opacity={0.95} />
-      <Circle cx={x} cy={y} r={4.5} color={chart.line} />
-    </Group>
+    <>
+      <SkiaLine p1={start} p2={end} color={colors.chartLine} strokeWidth={1.5} />
+      <Circle cx={x} cy={y} r={8} color={colors.activityPanel} />
+      <Circle cx={x} cy={y} r={5.5} color={colors.chartLine} />
+    </>
   )
 }

@@ -1,198 +1,145 @@
-import { useState } from "react"
-import { Keyboard, Text, TextInput, View } from "react-native"
-import { Ionicons } from "@expo/vector-icons"
-import {
-  Banner,
-  PrimaryButton,
-  SlideHeading,
-  SlideShell,
-} from "./primitives"
+import { useEffect, useState } from "react"
+import { Image, Pressable, TextInput, View } from "react-native"
+import { UserRound } from "lucide-react-native"
+import { authClient } from "@/lib/auth-client"
+import { API_URL } from "@/lib/env"
 import { useTheme } from "@/hooks/useTheme"
+import { Label, SlideHeading, SlideShell } from "./Slide"
 
 type Props = {
+  name: string
+  image?: string | null
   username: string
   onChange: (value: string) => void
   onSave: (username: string) => Promise<string | null>
+  onBack: () => void
   onNext: () => void
   isSaving: boolean
 }
 
-const MIN_LENGTH = 3
-const MAX_LENGTH = 20
+type Availability = "checking" | "available" | "taken" | "failed"
 
-function getValidationMessage(value: string): string | null {
-  if (value.length === 0) return null
-  if (value.length < MIN_LENGTH) {
-    return `At least ${MIN_LENGTH} characters.`
-  }
-  if (value.length > MAX_LENGTH) {
-    return `Maximum ${MAX_LENGTH} characters.`
-  }
-  if (!/^[a-z0-9_]+$/.test(value)) {
-    return "Letters, numbers and underscores only."
-  }
+function validationError(value: string) {
+  if (!value) return null
+  if (!/^[a-z0-9_]+$/.test(value)) return "Use letters, numbers and underscores only."
+  if (value.length < 3) return "Use at least 3 characters."
   return null
 }
 
 export default function UsernameSlide({
-  username,
-  onChange,
-  onSave,
-  onNext,
-  isSaving,
+  name, image, username, onChange, onSave, onBack, onNext, isSaving,
 }: Props) {
   const { colors } = useTheme()
-  const [apiError, setApiError] = useState<string | null>(null)
+  const [failedImage, setFailedImage] = useState<string>()
+  const [focused, setFocused] = useState(false)
+  const [status, setStatus] = useState<Availability>("checking")
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const error = validationError(username)
+  const valid = !!username && !error
+  const canContinue = valid && status === "available" && !saveError
 
-  const normalized = username.toLowerCase().replace(/\s/g, "")
-  const validationMsg = getValidationMessage(normalized)
-  const isValid = normalized.length >= MIN_LENGTH && !validationMsg
+  // Wait for a pause in typing. A late response must never approve a newer draft.
+  useEffect(() => {
+    if (!valid || status !== "checking") return
+    const controller = new AbortController()
+    const { signal } = controller
+    const timer = setTimeout(async () => {
+      try {
+        const { data, error } = await authClient.$fetch<{ available: boolean }>(
+          `${API_URL}/api/user?checkUsername=${encodeURIComponent(username)}`, { signal, cache: "no-store" },
+        )
+        if (error || typeof data?.available !== "boolean") throw new Error()
+        if (!signal.aborted) setStatus(data.available ? "available" : "taken")
+      } catch {
+        if (!signal.aborted) setStatus("failed")
+      }
+    }, 350)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [username, valid, status])
 
   async function handleContinue() {
-    if (!isValid) return
-    Keyboard.dismiss()
-    setApiError(null)
-    const err = await onSave(normalized)
-    if (err) {
-      setApiError(err)
-    } else {
-      onNext()
-    }
+    if (!canContinue || isSaving) return
+    const message = await onSave(username)
+    if (message) setSaveError(message)
+    else onNext()
   }
 
-  function handleChange(next: string) {
-    setApiError(null)
-    onChange(next.toLowerCase().replace(/\s/g, ""))
-  }
-
-  const message = apiError ?? validationMsg
-  const hasText = normalized.length > 0
+  const availabilityError = status === "taken"
+    ? "That username is taken."
+    : status === "failed" ? "Couldn’t check availability." : null
+  const issue = saveError ?? error ?? availabilityError
 
   return (
-    <SlideShell
-      footer={
-        <PrimaryButton
-          label="Continue"
-          disabled={!isValid}
-          loading={isSaving}
-          icon="arrow-forward"
-          onPress={handleContinue}
-        />
-      }
-    >
-      <SlideHeading
-        icon="person-outline"
-        title="Pick a username"
-        subtitle="This is how other runners will find you. You can change it any time."
-      />
-
-      {/*
-        Live preview of the finished profile. Built to not look like the field
-        below: flat surface, no border, leading avatar. A bordered box with a
-        leading glyph read as a second input, and users tried to tap it.
-      */}
-      <View
-        className="rounded-2xl px-4 py-3.5 mb-6"
-        style={{ backgroundColor: colors.surfaceMuted }}
-      >
-        <Text
-          className="text-[11px] font-semibold uppercase tracking-widest mb-2.5"
-          style={{ color: colors.inkMuted }}
-        >
-          How you'll appear
-        </Text>
-
-        <View className="flex-row items-center gap-3">
-          <View
-            className="h-10 w-10 rounded-full items-center justify-center"
-            style={{ backgroundColor: isValid ? colors.accent : colors.line }}
-          >
-            <Text
-              className="text-[16px] font-bold"
-              style={{ color: isValid ? colors.onAccent : colors.inkMuted }}
-            >
-              {(normalized[0] ?? "?").toUpperCase()}
-            </Text>
-          </View>
-
-          <View className="flex-1">
-            <Text
-              className="text-[16px] font-semibold"
-              numberOfLines={1}
-              style={{ color: hasText ? colors.ink : colors.inkSecondary }}
-            >
-              {hasText ? `@${normalized}` : "@your_username"}
-            </Text>
-            <Text className="text-[12px] mt-0.5" style={{ color: colors.inkSecondary }}>
-              {isValid ? "Ready to save" : "Your public profile name"}
-            </Text>
-          </View>
+    <SlideShell onBack={onBack} onNext={handleContinue} loading={isSaving} disabled={!canContinue}>
+      <SlideHeading title="Choose a username" />
+      <View className="rounded-2xl p-1 -m-1" style={{ backgroundColor: focused ? colors.focusRing : undefined }}>
+        <View className="flex-row items-center gap-2 rounded-xl border-2 bg-surface px-4"
+          style={{ borderColor: issue ? colors.danger : focused ? colors.accent : colors.lineStrong }}>
+          <Label className="text-[20px] text-ink-secondary">@</Label>
+          <TextInput
+            accessibilityLabel="Public handle"
+            accessibilityHint="3–20 characters. Letters, numbers and underscores."
+            className="min-h-[56px] flex-1 text-[18px] text-ink"
+            style={{ fontFamily: username ? "Geist_500Medium" : "Geist_400Regular" }}
+            placeholderTextColor={colors.inkMuted}
+            selectionColor={colors.accent}
+            placeholder="your_handle"
+            value={username}
+            editable={!isSaving}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onChangeText={(value) => {
+              const next = value.toLowerCase().replace(/\s/g, "")
+              if (next === username) return
+              setStatus("checking")
+              setSaveError(null)
+              onChange(next)
+            }}
+            autoFocus
+            autoCapitalize="none"
+            autoComplete="off"
+            autoCorrect={false}
+            spellCheck={false}
+            maxLength={20}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={handleContinue}
+          />
         </View>
       </View>
-
-      <View
-        className="flex-row items-center rounded-xl border px-4 h-14"
-        style={{
-          borderColor: message
-            ? colors.danger
-            : isValid
-              ? colors.accent
-              : colors.line,
-          backgroundColor: colors.surface,
-        }}
-      >
-        <Text className="text-[16px] font-medium mr-1" style={{ color: colors.inkMuted }}>
-          @
-        </Text>
-        <TextInput
-          className="flex-1 text-[16px] font-medium"
-          placeholder="your_username"
-          placeholderTextColor={colors.inkMuted}
-          value={normalized}
-          onChangeText={handleChange}
-          onSubmitEditing={handleContinue}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="username"
-          maxLength={MAX_LENGTH}
-          returnKeyType="next"
-          style={{ color: colors.ink }}
-        />
-        {isValid ? (
-          <Ionicons name="checkmark-circle" size={20} color={colors.accent} />
-        ) : null}
-      </View>
-
-      {/* Helper line — count, or the reason the button is still disabled. */}
-      <View className="flex-row items-center justify-between mt-2.5 px-1">
-        {message ? (
-          <Text className="text-[13px] flex-1" style={{ color: colors.danger }}>
-            {message}
-          </Text>
-        ) : (
-          <Text className="text-[13px] flex-1" style={{ color: colors.inkMuted }}>
-            {MIN_LENGTH}–{MAX_LENGTH} characters
-          </Text>
+      <Label className="mt-3 text-[14px] leading-[20px] text-ink-secondary">
+        3–20 characters. Letters, numbers and underscores.
+      </Label>
+      <View className="mt-2 min-h-[20px] flex-row flex-wrap gap-2">
+        <Label accessibilityLiveRegion="polite" weight="medium" className="text-[14px] leading-[20px]"
+          style={{ color: issue ? colors.dangerText : canContinue ? colors.successText : colors.inkSecondary }}>
+          {issue ?? (valid ? (canContinue ? "Username available" : "Checking availability…") : "")}
+        </Label>
+        {(status === "failed" || saveError) && (
+          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => {
+            setSaveError(null)
+            setStatus("checking")
+          }}>
+            <Label weight="medium" className="text-[14px] text-ink underline">Check again</Label>
+          </Pressable>
         )}
-        <Text className="text-[13px]" style={{ color: colors.inkMuted }}>
-          {normalized.length}/{MAX_LENGTH}
-        </Text>
       </View>
-
-      {apiError ? (
-        <View className="mt-5">
-          <Banner tone="danger" icon="alert-circle-outline">
-            {apiError} — try another name.
-          </Banner>
+      <View className="mt-6 border-t border-line pt-5">
+        <Label weight="medium" className="mb-3 text-[14px] text-ink-secondary">Profile preview</Label>
+        <View className="flex-row items-center gap-3">
+          <View className="size-[48px] overflow-hidden items-center justify-center rounded-full border border-line bg-surface-muted">
+            {image && failedImage !== image
+              ? <Image source={{ uri: image }} className="size-full" onError={() => setFailedImage(image)} />
+              : <UserRound size={26} color={colors.inkMuted} />}
+          </View>
+          <View className="flex-1">
+            {!!name && <Label numberOfLines={1} weight="semibold" className="text-[16px] text-ink">{name}</Label>}
+            <Label className="text-[16px] text-ink-secondary">@{username || "your_handle"}</Label>
+          </View>
         </View>
-      ) : null}
-
-      {/* Reassurance in place of the skip control, which is hidden here. */}
-      <View className="flex-row items-center gap-2 mt-7">
-        <Ionicons name="lock-closed-outline" size={13} color={colors.inkMuted} />
-        <Text className="text-[12px] flex-1" style={{ color: colors.inkMuted }}>
-          A username is required, so this step can't be skipped.
-        </Text>
       </View>
     </SlideShell>
   )

@@ -26,7 +26,7 @@ export async function findNearby(
     if (positions[i]) continue
     const edges = roads[points.length + i]
       .map(point => ({ point, distance: distanceBetween(point, pin) }))
-      .filter(edge => edge.distance <= MAX_NEARBY_METRES)
+      .filter(edge => edge.distance > 0 && edge.distance <= MAX_NEARBY_METRES)
       .sort((a, b) => a.distance - b.distance)
     if (!edges.length) {
       const access = profile === "bike" ? "cycling" : "pedestrian"

@@ -1,76 +1,31 @@
-"use client"
+import { SlideShell } from "./primitives"
 
-import { ICONS, type IconName } from "./icons"
-import { IconBadge, PrimaryButton, SlideShell } from "./primitives"
-
-type Props = {
-  name: string
-  onNext: () => void
-}
-
-const HIGHLIGHTS: { icon: IconName; title: string; body: string }[] = [
-  {
-    icon: "map-outline",
-    title: "Every run, recorded",
-    body: "Route, splits and elevation captured as you go.",
-  },
-  {
-    icon: "people-outline",
-    title: "Your people, closer",
-    body: "Follow the athletes you run with and cheer them on.",
-  },
-  {
-    icon: "stats-chart-outline",
-    title: "Progress you can see",
-    body: "Weekly volume, pace trends and personal bests.",
-  },
-]
-
-export default function WelcomeSlide({ name, onNext }: Props) {
-  const Clock = ICONS["time-outline"]
-
+export default function WelcomeSlide({ name, onNext }: { name: string; onNext: () => void }) {
   return (
-    <SlideShell
-      center
-      footer={
-        <PrimaryButton label="Let's get started" icon="arrow-forward" onPress={onNext} />
-      }
-    >
-      <div className="mb-8">
-        <IconBadge icon="flash-outline" size={56} />
-      </div>
-
-      <h2 className="text-[32px] leading-10 font-bold text-balance text-ink">
-        Welcome{name ? `, ${name}` : ""}
-      </h2>
-      <p className="mt-3 text-[15px] leading-6 text-pretty text-ink-secondary">
-        Three quick questions and you&apos;re set up. Everything here can be changed later, so
-        there are no wrong answers.
-      </p>
-
-      <div className="mt-8">
-        {HIGHLIGHTS.map((item) => {
-          const Icon = ICONS[item.icon]
-
-          return (
-            <div key={item.title} className="mb-5 flex items-start">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-ink-secondary">
-                <Icon size={15} strokeWidth={2} aria-hidden />
-              </span>
-              <div className="flex-1 pl-3.5">
-                <p className="text-[15px] font-semibold text-ink">{item.title}</p>
-                <p className="mt-0.5 text-[14px] leading-5 text-pretty text-ink-secondary">
-                  {item.body}
-                </p>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      <div className="mt-1 flex w-fit items-center gap-2 rounded-full bg-surface-muted px-3.5 py-2">
-        <Clock size={14} strokeWidth={2} className="text-ink-muted" aria-hidden />
-        <span className="text-[13px] font-medium text-ink-secondary">About 30 seconds</span>
+    <SlideShell nextLabel="Get started" onNext={onNext}>
+      <div className="text-center">
+        <svg
+          aria-hidden
+          viewBox="0 0 184 84"
+          className="mx-auto mb-6 w-44 text-accent"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="4"
+        >
+          <path
+            d="M14 65h19c17 0 18-40 36-40 15 0 9 30 24 30s17-36 37-36h39"
+            strokeWidth="16"
+            className="text-accent-soft"
+          />
+          <path d="M14 65h19c17 0 18-40 36-40 15 0 9 30 24 30s17-36 37-36h39" />
+          <circle cx="14" cy="65" r="7" className="fill-page" />
+          <circle cx="169" cy="19" r="12" stroke="none" className="fill-accent-soft" />
+          <circle cx="169" cy="19" r="6" className="fill-accent" />
+        </svg>
+        <h1 className="text-3xl font-bold tracking-tight text-balance wrap-anywhere text-ink sm:text-4xl">
+          Welcome{name ? `, ${name}` : ""}
+        </h1>
+        <p className="mt-3 text-base text-ink-secondary">Let’s set up your profile.</p>
       </div>
     </SlideShell>
   )

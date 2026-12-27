@@ -14,6 +14,7 @@ export function requestIdMiddleware(
 
   response.locals.requestId = requestId
   response.setHeader("x-request-id", requestId)
+  response.setHeader("cache-control", "no-store")
   next()
 }
 

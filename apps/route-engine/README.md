@@ -9,18 +9,17 @@ directly.
 
 ## Run
 
-From the repo root, `pnpm dev` starts all four workspace apps, including this
-engine. Valhalla is a separate service; its graph is opt-in and must be running
-on `:8002`:
+From the repo root, `pnpm dev` starts Valhalla on `:8002`, waits for it to
+be healthy and starts all four apps. Build the graph once with
+`./services/valhalla/build.sh`. To start only Valhalla, run
 
 ```bash
-docker compose --profile routing up -d valhalla
+pnpm valhalla:up
 ```
 
-If Valhalla is not running, the engine still boots and `/health` reports it,
-but every loop request returns `502`. There is deliberately no public fallback:
-the candidate batch would be rate-limited, and a shared instance should not
-receive this traffic.
+When launched on its own, the engine still boots if Valhalla is down.
+`/health` reports the outage and routing requests return `502`. There is no
+public fallback.
 
 To run the engine on its own:
 
@@ -29,7 +28,7 @@ pnpm engine
 ```
 
 `pnpm engine` is `pnpm --filter route-engine dev`, so it watches `src/` and
-restarts on change. Production-ish start without the watcher:
+restarts on change. For a single Node process without a watcher, run
 
 ```bash
 pnpm --filter route-engine start
@@ -37,7 +36,7 @@ pnpm --filter route-engine start
 
 | Env var | Default | Purpose |
 | --- | --- | --- |
-| `PORT` | `8003` | Port to listen on |
+| `PORT` | `8003` | Integer from 0 to 65535. Zero lets the OS choose the port. |
 | `HOST` | `127.0.0.1` | Loopback by default; the engine is not public |
 | `VALHALLA_URL` | `http://localhost:8002` | Valhalla base URL |
 
@@ -72,7 +71,24 @@ curl -s localhost:8003/health | jq
 Every response carries an `x-request-id`. An incoming `x-request-id` is reused
 when it is 128 characters or fewer of `[A-Za-z0-9._:-]`, otherwise a UUID is
 generated. The same id is sent to Valhalla and appears in the engine's
-`[valhalla]` log line.
+`[valhalla]` log line. Responses use `Cache-Control: no-store`. The authenticated
+web API forwards cancellation through the engine to in-flight Valhalla calls.
+Each engine process admits two simultaneous loop searches and eight custom
+paths. Additional requests get `429` with `Retry-After: 2`.
+
+Express skips ETag generation for these non-cacheable responses. For `/path`
+and `/loop`, replies of at least 1 KiB can use Brotli, gzip or deflate according
+to `Accept-Encoding`. Smaller replies stay plain. The web API's fetch client
+decompresses the body before applying its size limit.
+
+Connections stay reusable for 15 seconds between requests. Node allows 10
+seconds for headers and 30 seconds for the incoming request, checked every
+5 seconds. The separate routing deadlines start after body parsing.
+
+The HTTP server rejects JSON bodies larger than 256 KiB with `413`. The web
+API limits planner input to 16 KiB. The engine caps each Valhalla response at
+2,000,000 bytes and validates the trip, units, leg count and decoded geometry.
+Invalid upstream data yields `502` when no usable result is available.
 
 ### `POST /path`
 
@@ -87,8 +103,8 @@ The engine searches up to 75 m for non-motorway alternatives and checks the
 whole proposed route. The editor asks before applying the moves. A regular
 request returns a path or an error and never applies a correction.
 
-With the local South India graph running, include the NH66, NICE Road and
-short-leg regression tests by running `TEST_VALHALLA=1 pnpm test` at the root.
+With the local South India graph running, `TEST_VALHALLA=1 pnpm test` at the
+root also checks NH66, NICE Road, short legs and both loop profiles over HTTP.
 
 ### `POST /loop`
 
@@ -118,8 +134,8 @@ Example response with the polyline shortened for display.
       "elevationGainMeters": 34,
       "accuracy": 0.1192,
       "loopiness": 0.5111,
-      "repeatedRoadPercent": 0.7,
-      "repeatedRoadMeters": 60,
+      "repeatedRoadPercent": 0.5,
+      "repeatedRoadMeters": 40,
       "selfIntersections": 0,
       "sharpTurns": 1,
       "uTurns": 0,
@@ -143,9 +159,11 @@ the endpoint returns `422` with code `no_candidate`.
 
 The engine starts with 16 triangles, diamonds, pentagons and hexagons, sampling
 both directions around the origin. Valhalla snaps their control points to the
-road graph and routes each circuit using the requested profile. The engine
-checks each result for closure, ferries, distance error, overlap, crossings,
-compactness and turns.
+road graph and routes each circuit using the requested profile. The initial
+20 m radius limits the number of competing road matches on dense streets.
+A separate search cutoff allows a match further away when the pin is off-road.
+The engine checks each result for closure, ferries, distance error, overlap,
+crossings, compactness and turns.
 
 **Backtracking.** The engine samples the routed geometry every 10 m. A sample
 within 14 m of an earlier pass with a parallel or opposite heading contributes
@@ -156,24 +174,38 @@ at a bend can belong to the same stretch. A measured stretch over 50 m or
 total overlap above 4% rules out a candidate at every route length.
 
 **Repair.** If fewer than six loops pass, the engine tries up to eight repairs
-per batch. When the route revisits a junction, it can skip the excursion while
+per batch. It skips identical repair requests across batches in the same search.
+When the route revisits a junction, it can skip the excursion while
 choosing new control points at one quarter, one half and three quarters of the
 remaining circuit. Valhalla routes these points again for the same profile.
 Distance, duration, climb and the polyline all come from that new trip, which
-must pass the same checks. The engine can also sample a second batch from the
-requested start and scale otherwise clean candidates to improve distance.
+must pass the same checks. Before sampling another batch from the requested
+start, the engine scales promising circuits to improve distance. Up to four
+distinct circuits get a distance correction across the whole search.
 
-**Selection.** Loops must be within 20% of the target, have zero detected
-self-intersections and reach a compactness of 0.18. Turn limits allow ordinary
-bends and penalize frequent reversals. The engine ranks survivors by distance,
-overlap, crossings, compactness and turns, and keeps distinct routes. It tries
-nearby starts only after exhausting the search at the requested start. A start
-offset above 150 m triggers a warning.
+**Nearby starts.** Only when the requested start yields no clean route, the
+engine looks for an approach road shared by the outbound and return legs. It
+tries a new trip from the junction where the two diverge, snapping within 2 m
+of that junction. For circuits over 20 km it uses seven evenly spaced vias to
+preserve more of the original circuit. If necessary it then samples other
+nearby starts. Both endpoints must be within 1 km of the original pin. A start
+offset above 150 m triggers a warning for that route.
+
+**Selection.** The trip summary and measured geometry must both be within 20%
+of the target. A loop must close within 2 m before map rounding, have zero
+detected self-intersections and reach a compactness of 0.18. Turn limits allow
+ordinary bends and penalize frequent reversals. Ranking considers distance,
+start offset, overlap, crossings, compactness and turns. When each route covers
+at least 65% of the other's sampled road cells, only the better route survives,
+even if a detour makes one longer.
 
 A request has a budget of 25 s and 64 Valhalla calls with up to eight calls in
-flight. A failed snap can receive one retry with a wider radius. If Valhalla
-becomes unavailable during the search, the engine returns any accepted loops
-with a warning, or `502` when it has none.
+flight. Only a missing road match (Valhalla code 171) gets one retry with a
+wider radius. Disconnected roads skip the retry. A mix of isolated timeouts
+or 5xx errors and normal replies allows the search to continue. A full wave
+of at least two such failures stops it. An interrupted search returns any
+accepted loops with a warning. If no usable loop remains after an upstream failure, the engine
+returns `502` so the caller can distinguish the failure from a genuine `422`.
 
 ## The triangle check
 
@@ -209,7 +241,7 @@ a cheap shape score for candidate loops and needs no extra routing calls.
 | `src/index.ts` | Boots the HTTP server |
 | `src/env.ts` | Environment parsing |
 | `src/server/` | Express app, request ids, routes and error handling |
-| `src/valhalla/` | Typed `/route` and `/status` client |
+| `src/valhalla/` | Validated `/route`, `/locate` and `/status` client |
 | `src/geo/` | `destination`, `decodePolyline6`, shape metrics and loop analysis |
 | `src/loop/` | Loop seeds, batch routing, quality checks, repair, distance correction and alternative starts |
 | `src/scripts/triangle.ts` | End-to-end check against a live Valhalla |
@@ -223,6 +255,6 @@ a cheap shape score for candidate loops and needs no extra routing calls.
   coordinates, so a via cannot be validated from the response. `distanceToShape`
   measures the requested via against the decoded route geometry instead, which
   also catches a via that snapped far from where it was asked to be.
-- **Valhalla returns HTTP errors as JSON.** The client turns them into a typed
-  `ValhallaError` with the request id and original body, so callers never parse
-  Valhalla's error shape themselves.
+- **Valhalla returns HTTP errors as JSON.** The client classifies known
+  routing rejections on `ValhallaError`. The engine keeps upstream error
+  text out of client responses and logs.

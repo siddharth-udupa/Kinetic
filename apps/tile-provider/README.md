@@ -11,6 +11,25 @@ restart.
 SQLite access lives in `@repo/tiles` (`packages/tiles`) so the web/mobile apps
 can read tiles directly later without going through HTTP.
 
+## PMTiles archive
+
+Set `PMTILES_SOURCE` in this service’s `.env` and restart it to switch both clients.
+In `u3` mode the server signs bounded range requests to Altare. Local files are
+optional. Without MBTiles only the archive and health endpoints are available.
+
+In `local` mode the server serves `GET /south-india.pmtiles` with byte ranges when
+`south-india.pmtiles` is next to the configured MBTiles file. The server still
+requires MBTiles at startup. To generate a new archive with the
+[go-pmtiles CLI](https://github.com/protomaps/go-pmtiles), run from the repository root.
+
+```bash
+cd apps/tile-provider/data
+pmtiles convert south-india.mbtiles south-india.pmtiles
+pmtiles verify south-india.pmtiles
+```
+
+See [web and mobile map configuration](../../docs/README.md#map-archive) for deployment.
+
 ## Run
 
 Put a compatible, gzip-compressed vector tileset at
@@ -21,6 +40,10 @@ the build steps below. Run the server from the repository root.
 ```bash
 pnpm tiles
 ```
+
+Use `pnpm --filter tile-provider start` to run a single Node process without
+the development watcher. `pnpm --filter tile-provider test` exercises the
+HTTP layer with a fixture and needs no local tileset.
 
 | Env var         | Default               | Purpose                                     |
 | --------------- | --------------------- | ------------------------------------------- |
@@ -87,9 +110,18 @@ fresh cached tiles can still be used until their six-hour freshness expires.
 MBTiles stores rows in TMS, so the lookup flips Y for XYZ requests.
 An invalid coordinate gets a 400 with the validation issues.
 
-A `pbf` tile is served as the stored gzipped bytes with `content-encoding:
-gzip`, which is what makes MapLibre unpack it before parsing, and every response
-allows any origin so browser clients can read the tiles.
+A `pbf` tile is served as the stored gzipped bytes with `Content-Encoding: gzip`.
+MapLibre can unpack it before parsing. Browser requests allow any origin.
+
+The server prepares `/health` and `/metadata` from the startup snapshot.
+Health is uncompressed and uncached. Metadata of at least 1 KiB is compressed
+once at startup for clients accepting gzip or Brotli. Clients can revalidate
+metadata with its weak ETag on every use, including after a tileset swap.
+Tile bodies bypass JSON compression entirely.
+
+The server keeps idle connections reusable for 10 seconds between bursts of
+map requests. It sets header and request receipt timeouts of 10 and 15 seconds
+and closes stalled sockets after 30 seconds of inactivity.
 
 ## Layout
 
@@ -112,6 +144,3 @@ Two details are worth knowing before editing the routes:
   exposed publicly.
 - One tileset at a time. Serving several (e.g. base + overlay) needs a lookup
   across files.
-- No compression negotiation — the stored `pbf` bytes are already gzipped, and
-  they are sent as-is, so Cpeak's compression is left off. Compressing them a
-  second time would only cost CPU.

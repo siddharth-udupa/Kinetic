@@ -12,7 +12,7 @@ import type { NavDestination } from "./nav-primitives"
 export type NavChild = NavDestination & { icon: LucideIcon }
 
 export type NavGroup = {
-  id: string
+  id: "feed" | "training"
   label: string
   icon: LucideIcon
   /** Path prefixes that mark this group as the current section. */
@@ -28,7 +28,7 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "feed",
     label: "Feed",
     icon: Activity,
-    matches: ["/dashboard", "/activities"],
+    matches: ["/activities"],
     children: [
       {
         label: "My activities",
@@ -74,29 +74,23 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /** Single-destination items, rendered as plain links rather than dropdowns. */
 export const NAV_LINKS: NavDestination[] = [
+  { label: "Dashboard", href: "/dashboard" },
   { label: "Maps", href: "/maps" },
-  { label: "Challenges", href: "/dashboard" },
 ]
 
 /** The one saturated action in the header. */
 export const CREATE_ACTIONS: NavChild[] = [
   {
     label: "Upload activity",
-    detail: "Import a .gpx or .fit file",
+    detail: "Import a GPX file",
     href: "/upload?mode=file",
     icon: FileUp,
   },
   {
     label: "Add manual entry",
-    detail: "Log a run you did elsewhere",
+    detail: "Log a workout without a file",
     href: "/upload?mode=manual",
     icon: PenSquare,
-  },
-  {
-    label: "Draw a route",
-    detail: "Sketch a line on the map",
-    href: "/maps",
-    icon: MapPin,
   },
 ]
 

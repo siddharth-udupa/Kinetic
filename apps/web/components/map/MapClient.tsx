@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useMemo } from 'react'
+import { Protocol } from "pmtiles"
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
@@ -9,6 +10,7 @@ import { MapZoomControls } from './MapZoomControls'
 import { decodePolyline } from '@repo/gpx'
 import { COLORS } from '@repo/shared'
 import {
+  resolveArchiveUrl,
   applyMapLibrePaint,
   getMapLibreStyle,
   getTileProviderScheme,
@@ -22,6 +24,13 @@ import { useTheme } from '@/hooks/useTheme'
 import { useMapProvider } from '@/hooks/useMapProvider'
 import type { UserLocation } from '@/hooks/useUserLocation'
 import type { MapProps, MapRoute } from "./Map"
+
+const archiveUrl = resolveArchiveUrl(process.env.NEXT_PUBLIC_PMTILES_URL)
+if (archiveUrl) maplibregl.addProtocol("pmtiles", new Protocol().tile)
+
+function getWebStyle(id: TileProviderId): maplibregl.StyleSpecification {
+  return getMapLibreStyle(id, undefined, { archiveUrl }) as maplibregl.StyleSpecification
+}
 
 type RouteProperties = {
   id: string
@@ -425,7 +434,7 @@ export default function MapClient({
   })
 
   const mountMap = useEffectEvent((container: HTMLDivElement, staticMap: boolean) => {
-    const initialStyle = getMapLibreStyle(currentProviderId) as maplibregl.StyleSpecification
+    const initialStyle = getWebStyle(currentProviderId)
     const { minZoom, maxZoom } = getTileProviderZoomLimits(currentProviderId)
 
     const map = new maplibregl.Map({
@@ -581,7 +590,7 @@ export default function MapClient({
       return
     }
 
-    const newStyle = getMapLibreStyle(currentProviderId) as maplibregl.StyleSpecification
+    const newStyle = getWebStyle(currentProviderId)
     styleReadyRef.current = null
     map.setStyle(newStyle)
   }, [currentProviderId, mapInstance])

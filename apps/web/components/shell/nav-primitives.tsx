@@ -113,7 +113,7 @@ export function NavRow({
 }) {
   const colorClass = tone === "danger" ? "text-danger" : "text-ink-secondary"
 
-  const className = `flex w-full items-center gap-3 px-4 py-3 text-start transition active:opacity-70 hover:bg-surface-muted ${FOCUS}`
+  const className = `flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-start motion-safe:transition-[background-color,padding] duration-200 ease-out motion-safe:hover:pl-5 motion-safe:hover:pr-3 active:opacity-70 hover:bg-surface-muted focus-visible:bg-surface-muted ${FOCUS}`
 
   const content = (
     <>

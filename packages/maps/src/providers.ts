@@ -62,7 +62,7 @@ export const tileProviders = {
   southIndia: {
     ...LOCAL_BASEMAP,
     id: "southIndia",
-    name: "South India (Local mbtiles)",
+    name: "South India",
     scheme: "light",
     layers: southIndiaLayers,
   },
@@ -70,7 +70,7 @@ export const tileProviders = {
   southIndiaDark: {
     ...LOCAL_BASEMAP,
     id: "southIndiaDark",
-    name: "South India Dark (Local mbtiles)",
+    name: "South India Dark",
     scheme: "dark",
     layers: southIndiaDarkLayers,
   },

@@ -1,70 +1,42 @@
-import { View, Text } from "react-native"
-import { Ionicons } from "@expo/vector-icons"
-import ActivityChartWrapper from "@/components/charts/ActivityChartWrapper"
-import { useTheme } from "@/hooks/useTheme"
-import type { DistanceUnit, ElevationUnit, SpeedUnit } from "@repo/units"
-
-/* Activity tier throughout: this renders inside the sheet, which stacks
-   activityPage → activityPanel → activityCard over a map. */
+import type { DistanceUnit, ElevationUnit } from "@repo/units"
+import { useMemo } from "react"
+import { View } from "react-native"
+import { FeedText } from "@/components/FeedText"
+import { ActivityChart, buildChartData } from "@/components/charts"
 
 export type ActivityAnalysisTabProps = {
-  distanceData?: number[]
-  altitudeData?: number[]
-  speedData?: number[]
+  distanceData: number[]
+  altitudeData: number[]
   distanceUnit?: DistanceUnit
   elevationUnit?: ElevationUnit
-  speedUnit?: SpeedUnit
 }
 
 export default function ActivityAnalysisTab({
   distanceData,
   altitudeData,
-  speedData,
   distanceUnit = "metric",
   elevationUnit = "meters",
-  speedUnit = "km/h",
 }: ActivityAnalysisTabProps) {
-  const { colors } = useTheme()
-  const hasData =
-    distanceData &&
-    altitudeData &&
-    speedData &&
-    distanceData.length > 0 &&
-    altitudeData.length > 0
-
-  if (!hasData) {
-    return (
-      <View className="bg-activity-card border border-activity-line rounded-2xl p-6 items-center justify-center my-4">
-        <Ionicons name="stats-chart-outline" size={36} color={colors.accent} />
-        <Text className="text-activity-ink font-bold text-sm mt-2">
-          No Analysis Data
-        </Text>
-        <Text className="text-activity-ink-muted text-xs mt-1 text-center">
-          Elevation or telemetry stream data is not available for this activity.
-        </Text>
-      </View>
-    )
-  }
+  const points = useMemo(() => buildChartData(distanceData, altitudeData, elevationUnit),
+    [distanceData, altitudeData, elevationUnit])
 
   return (
-    <View className="bg-activity-panel border border-activity-line rounded-2xl p-4 my-2">
-      <View className="flex-row items-center justify-between mb-2">
-        <View className="flex-row items-center gap-2">
-          <Ionicons name="stats-chart" size={18} color={colors.accent} />
-          <Text className="text-activity-ink font-bold text-sm">
-            Elevation Profile
-          </Text>
-        </View>
+    <View className="grow pt-4">
+      <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
+        <FeedText accessibilityRole="header" weight="700" className="text-lg tracking-[-0.35px] text-activity-ink">
+          Elevation profile
+        </FeedText>
+        {points.length > 0 && (
+          <FeedText className="text-xs text-activity-ink-secondary">Tap or drag to inspect</FeedText>
+        )}
       </View>
-
-      <ActivityChartWrapper
-        distanceData={distanceData}
-        altitudeData={altitudeData}
-        speedData={speedData}
-        distanceUnit={distanceUnit}
-        elevationUnit={elevationUnit}
-        speedUnit={speedUnit}
-      />
+      {points.length ? (
+        <ActivityChart data={points} distanceUnit={distanceUnit} elevationUnit={elevationUnit} />
+      ) : (
+        <FeedText className="mt-2 text-sm leading-5 text-activity-ink-secondary">
+          There isn’t enough movement to plot elevation by distance.
+        </FeedText>
+      )}
     </View>
   )
 }

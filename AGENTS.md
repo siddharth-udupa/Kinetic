@@ -13,7 +13,7 @@ Strava clone — a pnpm monorepo (`apps/*`, `packages/*`).
 
 Shared logic lives in `packages/*` — `db`, `gpx`, `units`, `validation`, `types`, `maps`, `tiles`. **Packages ship raw TypeScript.** There is no build step in a package; Next and Metro compile the `.ts` directly.
 
-Read before making structural changes: `ARCHITECTURE.md` (living system map; the invariants live in §20), `ROADMAP.md` (the plan), `README.md` (dev commands).
+Read before making structural changes: `docs/ARCHITECTURE.md` (living system map; the invariants live in §20), `docs/ROADMAP.md` (the plan), `docs/README.md` (dev commands).
 
 ## Commands
 
@@ -26,7 +26,8 @@ pnpm --filter mobile exec tsc --noEmit    # typecheck mobile
 pnpm test                                  # route engine, shared edits and web navigation
 
 pnpm dev        # all four apps + valhalla
-pnpm web        # next dev --webpack (turbopack off)
+pnpm web        # next dev --turbopack
+pnpm --filter web dev:webpack  # fallback
 pnpm app        # mobile
 pnpm tiles      # tile-provider
 pnpm engine     # route-engine
@@ -38,7 +39,7 @@ pnpm compose:up / compose:down
 
 ## Invariants — do not break these
 
-Condensed from `ARCHITECTURE.md` §20 (that file is the source of truth; the code wins if they disagree).
+Condensed from `docs/ARCHITECTURE.md` §20 (that file is the source of truth; the code wins if they disagree).
 
 1. Storage units are **integer metres** and **integer seconds**. Convert for display, never for storage.
 2. Write-time `userId` comes from the session, never from the body/query.
@@ -212,18 +213,18 @@ apart again.
 - Biome runs `lint` only, not `format`. Existing files are 2-space with no
   trailing semicolons and no `biome format` pass, so match the surrounding code
   rather than running the formatter over a file you are editing.
-- `ARCHITECTURE.md` documents the intended structure; `NAV-REDESIGN.md` and
-  `ROADMAP.md` track work in progress. `COLOR-RENAME.md` is a scoped task waiting
-  to be picked up. They can lag the code — prefer what is in the tree.
+- `docs/ARCHITECTURE.md` documents the intended structure, `docs/ROADMAP.md` tracks
+  work in progress, and `docs/COLOR-RENAME.md` records the completed token rename.
+  Prefer what is in the tree when the docs lag the code.
 
 ## Workflow
 
-- `ROADMAP.md` is the plan — work the unchecked items in order; one major
+- `docs/ROADMAP.md` is the plan — work the unchecked items in order; one major
   feature at a time (Define → Backend → Web → App → Test → Polish → Commit).
 - Do not add features beyond the roadmap without checking with the user.
 - Don't redesign architecture without reason; refactor only when pain, duplication,
   security or performance demands it.
-- When code and `ARCHITECTURE.md` disagree, **the code is truth** — update the doc.
+- When code and `docs/ARCHITECTURE.md` disagree, **the code is truth** — update the doc.
 
 ## Review
 

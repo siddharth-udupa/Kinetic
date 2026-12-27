@@ -1,20 +1,16 @@
 import {
   getMbtilesMetadata,
   openMbtiles,
-  type MbtilesDb,
-  type MbtilesMetadata,
 } from "@repo/tiles"
 import { existsSync, statSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { env } from "./env.js"
-import { buildServer } from "./server.js"
+import { u3Archive } from "./routes/u3.js"
+import { buildServer, type Tileset } from "./server.js"
 
 /** Opens the tileset before the server starts, so a bad path fails boot with an
  * explanation instead of serving 404s. */
-async function openTileset(file: string): Promise<{
-  db: MbtilesDb
-  metadata: MbtilesMetadata
-  version: string
-}> {
+async function openTileset(file: string): Promise<Tileset> {
   if (!existsSync(file)) {
     console.error(
       `No tileset at ${file}\n` +
@@ -56,14 +52,21 @@ async function openTileset(file: string): Promise<{
   }
 }
 
-const { db, metadata, version } = await openTileset(env.dbPath)
+const source = process.env.PMTILES_SOURCE || "local"
+if (source !== "local" && source !== "u3") throw new Error("PMTILES_SOURCE must be local or u3")
 
-const app = buildServer({ db, version })
+// Keep XYZ and metadata available when the optional MBTiles file is mounted.
+const app = source === "u3"
+  ? buildServer({
+      u3: u3Archive(process.env),
+      tileset: existsSync(env.dbPath) ? await openTileset(env.dbPath) : undefined,
+    })
+  : buildServer({
+      tileset: await openTileset(env.dbPath),
+      archivePath: join(dirname(env.dbPath), "south-india.pmtiles"),
+    })
 
-console.log(
-  `Serving ${metadata.name ?? "tileset"} (${metadata.format ?? "unknown format"}) ` +
-    `zoom ${metadata.minzoom}-${metadata.maxzoom} from ${env.dbPath}`
-)
+console.log(`Serving South India PMTiles from ${source}`)
 
 app.server.on("error", (error) => {
   console.error(`Tile server could not start: ${error.message}`)

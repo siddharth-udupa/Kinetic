@@ -1,43 +1,60 @@
-import { useState, useRef } from "react"
-import { View, useWindowDimensions } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router"
-import { Gesture, GestureDetector } from "react-native-gesture-handler"
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-} from "react-native-reanimated"
-import MapView from "@/components/map/Map"
-import ActionModal from "@/components/ui/ActionModal"
-import TileProviderPicker from "@/components/map/TileProviderPicker"
-import { metersToDistance, metersToElevation, formatDurationShort, formatPace } from "@repo/units"
+import type BottomSheet from "@gorhom/bottom-sheet"
+import {
+  BottomSheetScrollView,
+  type BottomSheetScrollViewMethods,
+  useBottomSheetSpringConfigs,
+} from "@gorhom/bottom-sheet"
 import type { ActivityDetailsType } from "@repo/types"
-import { authClient, useSession } from "@/lib/auth-client"
-import { API_URL } from "@/lib/env"
-import { removeActivityFromCache } from "@/hooks/useActivities"
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router"
+import { useRef, useState } from "react"
+import { StyleSheet, View, useWindowDimensions } from "react-native"
+import Animated, {
+  Extrapolation,
+  Easing,
+  interpolate,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { scheduleOnRN } from "react-native-worklets"
+import { FeedFonts } from "@/components/FeedText"
+import { feedSport } from "@/components/feedSport"
+import MapView, { hasNativeMap } from "@/components/map/Map"
+import { MapStyleModal } from "@/components/map/TileProviderPicker"
+import ActionModal from "@/components/ui/ActionModal"
 import DetailLoader from "@/components/ui/DetailLoader"
-import { useMapProvider } from "@/hooks/useMapProvider"
 import {
   ActivityHeaderOverlay,
-  ActivityAthleteHeader,
+  ActivitySummary,
   ActivityTabNavigation,
   ActivityOverviewTab,
   ActivityTabViews,
   type TabType,
 } from "@/components/ui/activity"
+import { NAV_HEIGHT } from "@/components/ui/activity/HeaderOverlay"
+import { HeaderIconButton } from "@/components/ui/shell/Navigation"
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
+import { removeActivityFromCache } from "@/hooks/useActivities"
+import { useMapProvider } from "@/hooks/useMapProvider"
+import { useTheme } from "@/hooks/useTheme"
+import { activityMetrics } from "@/lib/activityMetrics"
+import { authClient, useSession } from "@/lib/auth-client"
+import { API_URL } from "@/lib/env"
 
-const EXPANDED_Y = 0.08
-const HALF_Y = 0.5
-const COLLAPSED_Y = 0.78
+const SNAP_POINTS = ["22%", "50%", "100%"]
+const DETAILS_ONLY = ["100%"]
+const HANDLE_HEIGHT = 24
 
-function formatSpeed(metersPerSecond: number | null | undefined, unit: string) {
-  if (metersPerSecond == null) return "—"
-
-  if (unit === "m/s") return metersPerSecond.toFixed(2)
-  if (unit === "mph") return (metersPerSecond * 2.23694).toFixed(1)
-  return (metersPerSecond * 3.6).toFixed(1)
+function ActivityHandle() {
+  return (
+    <View style={{ height: HANDLE_HEIGHT }} className="items-center justify-center">
+      <View className="h-1 w-10 rounded-full bg-activity-handle" />
+    </View>
+  )
 }
 
 async function loadActivity(id: string, signal: AbortSignal) {
@@ -54,9 +71,11 @@ export default function ActivityDetailScreen() {
   if (!session) return <Redirect href="/(auth)/auth" />
 
   return (
-    <DetailLoader key={id} kind="activity" id={id} load={loadActivity}>
-      {data => <ActivityDetail id={id} userId={session.user.id} data={data} />}
-    </DetailLoader>
+    <FeedFonts>
+      <DetailLoader key={id} kind="activity" id={id} load={loadActivity}>
+        {data => <ActivityDetail id={id} userId={session.user.id} data={data} />}
+      </DetailLoader>
+    </FeedFonts>
   )
 }
 
@@ -67,66 +86,77 @@ function ActivityDetail({ id, userId, data }: { id: string, userId: string, data
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const deleting = useRef(false)
+  const { colors } = useTheme()
+  const reduced = useReducedMotion()
   const { height: windowHeight } = useWindowDimensions()
-  const [measuredHeight, setMeasuredHeight] = useState(0)
-  const sheetHeight = measuredHeight || windowHeight
+  const [height, setHeight] = useState(windowHeight)
   const [activeTab, setActiveTab] = useState<TabType>("overview")
-  const { providerId: currentProviderId, selectProvider } = useMapProvider()
-
-  const sheetOffset = useSharedValue(HALF_Y)
-  const dragStartOffset = useSharedValue(HALF_Y)
-
-  const handlePanGesture = Gesture.Pan()
-    .activeOffsetY([-8, 8])
-    .failOffsetX([-16, 16])
-    .onStart(() => {
-      dragStartOffset.value = sheetOffset.value
-    })
-    .onUpdate((event) => {
-      let nextY = dragStartOffset.value + event.translationY / sheetHeight
-      if (nextY < EXPANDED_Y) {
-        nextY = EXPANDED_Y + (nextY - EXPANDED_Y) * 0.2
-      } else if (nextY > COLLAPSED_Y) {
-        nextY = COLLAPSED_Y + (nextY - COLLAPSED_Y) * 0.2
-      }
-      sheetOffset.value = nextY
-    })
-    .onEnd((event) => {
-      const velocityY = event.velocityY
-      const currentY = sheetOffset.value
-
-      let targetY = HALF_Y
-
-      if (velocityY < -400) {
-        targetY = currentY > HALF_Y ? HALF_Y : EXPANDED_Y
-      } else if (velocityY > 400) {
-        targetY = currentY < HALF_Y ? HALF_Y : COLLAPSED_Y
-      } else {
-        const distToExpanded = Math.abs(currentY - EXPANDED_Y)
-        const distToHalf = Math.abs(currentY - HALF_Y)
-        const distToCollapsed = Math.abs(currentY - COLLAPSED_Y)
-
-        if (distToExpanded <= distToHalf && distToExpanded <= distToCollapsed) {
-          targetY = EXPANDED_Y
-        } else if (distToCollapsed <= distToHalf && distToCollapsed <= distToExpanded) {
-          targetY = COLLAPSED_Y
-        } else {
-          targetY = HALF_Y
-        }
-      }
-
-      sheetOffset.value = withSpring(targetY, {
-        damping: 25,
-        stiffness: 220,
-        mass: 0.8,
-      })
-    })
-
-  const animatedSheetStyle = useAnimatedStyle(() => {
-    return {
-      top: sheetOffset.value * sheetHeight,
-    }
+  const { providerId, selectProvider } = useMapProvider()
+  const hasMap = !!data.encodedPolyline
+  const metrics = activityMetrics(data)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [index, setIndex] = useState(hasMap ? 1 : 2)
+  const full = index === 2
+  const sheet = useRef<BottomSheet>(null)
+  const scroll = useRef<BottomSheetScrollViewMethods>(null)
+  const sheetTop = useSharedValue(hasMap ? height / 2 : 0)
+  const sheetIndex = useSharedValue(hasMap ? 1 : 0)
+  const spring = useBottomSheetSpringConfigs({
+    damping: 30, stiffness: 280, mass: 0.85, overshootClamping: true,
   })
+
+  // A drag can reach a stop exactly, without a settling animation or onChange.
+  // Only update the button labels and accessibility tree at the stops.
+  useAnimatedReaction(
+    () => hasMap ? sheetIndex.value : 2,
+    (stop, previous) => {
+      if (stop >= 0 && Number.isInteger(stop) && stop !== previous) scheduleOnRN(setIndex, stop)
+    },
+  )
+
+  // The handle gives way to the bar over the last few pixels of travel.
+  // Reserve space outside the scroll view so sticky tabs also clear the bar.
+  const barHeight = insets.top + NAV_HEIGHT
+  const progress = useDerivedValue(() =>
+    hasMap ? interpolate(sheetTop.value, [0, barHeight + 24], [1, 0], Extrapolation.CLAMP) : 1
+  )
+  const sheetStyle = useAnimatedStyle(() => ({
+    borderTopLeftRadius: 28 * (1 - progress.value),
+    borderTopRightRadius: 28 * (1 - progress.value),
+  }))
+  const barSpace = useAnimatedStyle(() => ({
+    height: hasMap ? Math.max(0, barHeight - HANDLE_HEIGHT - sheetTop.value) : barHeight,
+  }))
+
+  // Move the map by half the extra space revealed between 50% and 22%.
+  // The camera stays untouched, including any pan or zoom made by the athlete.
+  const shift = reduced ? 0 : height * 0.14
+  const mapStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(sheetIndex.value, [0, 1], [0, -shift], Extrapolation.CLAMP) }],
+  }))
+
+  const reveal = useSharedValue(1)
+  const tabStyle = useAnimatedStyle(() => ({
+    opacity: reveal.value,
+    transform: [{ translateY: 6 * (1 - reveal.value) }],
+  }))
+
+  function resizeSheet(next: number) {
+    if (next < 2) scroll.current?.scrollTo({ y: 0, animated: false })
+    sheet.current?.snapToIndex(next)
+  }
+
+  function selectTab(tab: TabType) {
+    if (activeTab !== tab) {
+      setActiveTab(tab)
+      if (!reduced) {
+        reveal.value = 0
+        reveal.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) })
+      }
+      scroll.current?.scrollTo({ y: 0, animated: !reduced })
+    }
+    if (hasMap) sheet.current?.expand()
+  }
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -157,127 +187,100 @@ function ActivityDetail({ id, userId, data }: { id: string, userId: string, data
     }
   }
 
-  const distanceUnit = data.user?.preferences?.distanceUnit ?? "metric"
-  const elevationUnit = data.user?.preferences?.elevationUnit ?? "meters"
-  const paceUnit = data.user?.preferences?.paceUnit ?? "min/km"
-  const speedUnit = data.user?.preferences?.speedUnit ?? "km/h"
-  const distance = metersToDistance(data.distance, distanceUnit)
-  const elevGain = metersToElevation(data.elevationGain, elevationUnit)
-  const elevLoss = metersToElevation(data.elevationLoss, elevationUnit)
-  const duration = formatDurationShort(data.duration)
-  const pace = formatPace(data.duration, data.distance, paceUnit)
-  const averageSpeed = data.duration > 0 ? data.distance / data.duration : null
+  const contentInsets = { paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }
 
   return (
-    <View className="flex-1 bg-page" onLayout={(event) => setMeasuredHeight(event.nativeEvent.layout.height)}>
+    <View className="flex-1 overflow-hidden bg-activity-page"
+      onLayout={event => setHeight(event.nativeEvent.layout.height)}>
       <ThemeStatusBar translucent backgroundColor="transparent" />
 
-      <View className="flex-1">
-        <MapView
-          encodedPolyline={data.encodedPolyline || undefined}
-          isStatic={false}
-          providerId={currentProviderId}
-          style={{ width: "100%", height: "100%" }}
-          boundsPadding={{
-            top: Math.max(insets.top, 16) + 60,
-            bottom: HALF_Y * sheetHeight + 24,
-            left: 28,
-            right: 28,
-          }}
-        />
-
-        <ActivityHeaderOverlay
-          topInset={insets.top}
-          onBack={handleBack}
-          onDeleteActivity={() => {
-            setDeleteError(null)
-            setShowDeleteConfirmation(true)
-          }}
-          isDeleting={isDeleting}
-        />
-
-        <TileProviderPicker
-          currentProviderId={currentProviderId}
-          onSelectProvider={selectProvider}
-          triggerStyle={{ top: Math.max(insets.top, 16) + 52, right: 16 }}
-        />
-      </View>
-
-      <Animated.View
-        style={[
-          {
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-          },
-          animatedSheetStyle,
-        ]}
-        className="bg-activity-page border-t border-activity-line rounded-t-3xl shadow-card z-30 overflow-hidden"
-      >
-        <GestureDetector gesture={handlePanGesture}>
-          <View
-            className="w-full items-center bg-activity-page py-3.5 active:opacity-70 web:cursor-grab"
-            hitSlop={{ top: 12, bottom: 12, left: 24, right: 24 }}
-          >
-            <View className="w-12 h-1.5 rounded-full bg-activity-handle" />
+      {data.encodedPolyline ? (
+        <View style={StyleSheet.absoluteFill} aria-hidden={full} pointerEvents={full ? "none" : "auto"}>
+          <Animated.View style={[StyleSheet.absoluteFill, mapStyle]}>
+            <MapView
+              encodedPolyline={data.encodedPolyline}
+              showEndpoints
+              providerId={providerId}
+              androidView="texture"
+              boundsPadding={{
+                top: shift + barHeight + 12,
+                bottom: height / 2 - shift + 28,
+                left: insets.left + 36,
+                right: insets.right + (hasNativeMap ? 68 : 36),
+              }}
+            />
+          </Animated.View>
+          <View className="absolute items-center gap-2" style={{ top: barHeight + 2, right: insets.right + 12 }}>
+            {hasNativeMap && (
+              <View className="rounded-full bg-surface shadow-md">
+                <HeaderIconButton icon="layers-outline" label="Map style" onPress={() => setPickerOpen(true)} />
+              </View>
+            )}
+            <View className="rounded-full bg-surface shadow-md">
+              <HeaderIconButton icon={index === 0 ? "contract-outline" : "expand-outline"}
+                label={index === 0 ? "Restore split view" : "Expand map"}
+                onPress={() => resizeSheet(index === 0 ? 1 : 0)} />
+            </View>
           </View>
-        </GestureDetector>
+        </View>
+      ) : null}
 
-        <Animated.ScrollView
+      <MapStyleModal visible={pickerOpen} currentProviderId={providerId}
+        onSelectProvider={selectProvider} onClose={() => setPickerOpen(false)} />
+
+      <ActionModal visible presentation="docked" sheetRef={sheet} index={hasMap ? 1 : 0}
+        snapPoints={hasMap ? SNAP_POINTS : DETAILS_ONLY}
+        handleComponent={hasMap ? ActivityHandle : null}
+        animatedIndex={sheetIndex}
+        animatedPosition={sheetTop}
+        animationConfigs={spring}
+        style={[{
+          backgroundColor: colors.activityPanel,
+          shadowColor: colors.ink,
+          shadowOpacity: 0.13,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: -3 },
+          elevation: 8,
+        }, sheetStyle]}
+      >
+        <Animated.View pointerEvents="none" style={barSpace} />
+        <BottomSheetScrollView
+          ref={scroll}
           showsVerticalScrollIndicator={false}
           bounces={false}
-          overScrollMode="never"
-          stickyHeaderHiddenOnScroll={false}
+          contentInsetAdjustmentBehavior="never"
           stickyHeaderIndices={[1]}
-          className="flex-1 bg-activity-page"
-          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}
         >
-          <View className="px-5 pb-2">
-            <ActivityAthleteHeader
-              userName={data.user.name}
-              createdAt={data.createdAt}
-              activityType={data.type}
-              title={data.title}
-              description={data.description}
-              avatarUrl={data.user.image ?? undefined}
-              location={data.location}
-              startTime={data.startTime}
-              endTime={data.endTime}
-            />
+          <View style={contentInsets}>
+            <ActivitySummary data={data} metrics={metrics} expanded={full} collapsed={index === 0}
+              peekHeight={height * 0.22 - insets.bottom} showFullTitle={activeTab === "overview"}
+              onToggle={hasMap ? () => resizeSheet(full ? 1 : 2) : undefined} />
           </View>
-
-          <View className="z-10 bg-activity-page">
-            <ActivityTabNavigation activeTab={activeTab} onSelectTab={setActiveTab} />
+          <View className="z-10 bg-activity-panel"
+            style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
+            <ActivityTabNavigation activeTab={activeTab} onSelectTab={selectTab} />
           </View>
-
-          <View className="px-5">
+          <Animated.View style={[{ ...contentInsets, flexGrow: 1 }, tabStyle]}>
             {activeTab === "overview" ? (
-              <ActivityOverviewTab
-                distance={distance}
-                duration={duration}
-                pace={pace}
-                elevGain={elevGain}
-                elevLoss={elevLoss}
-                averageSpeed={formatSpeed(averageSpeed, speedUnit)}
-                maxSpeed={formatSpeed(data.maxSpeedMps, speedUnit)}
-                distanceUnit={distanceUnit}
-                elevationUnit={elevationUnit}
-                speedUnit={speedUnit}
-                location={data.location}
-                startTime={data.startTime}
-                endTime={data.endTime}
-              />
+              <ActivityOverviewTab data={data} metrics={metrics} />
             ) : (
-              <ActivityTabViews
-                activeTab={activeTab}
-                streams={data.streams}
-                preferences={data.user?.preferences}
-              />
+              <ActivityTabViews key={activeTab} activeTab={activeTab} streams={data.streams} preferences={data.user.preferences} />
             )}
-          </View>
-        </Animated.ScrollView>
-      </Animated.View>
+          </Animated.View>
+        </BottomSheetScrollView>
+      </ActionModal>
+
+      <ActivityHeaderOverlay
+        progress={progress}
+        title={`${feedSport(data.type).label} details`}
+        onBack={handleBack}
+        onDeleteActivity={() => {
+          setDeleteError(null)
+          setShowDeleteConfirmation(true)
+        }}
+        isDeleting={isDeleting}
+      />
       <ActionModal
         visible={showDeleteConfirmation}
         title="Delete activity?"

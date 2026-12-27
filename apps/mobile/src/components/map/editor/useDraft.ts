@@ -67,25 +67,35 @@ export function useDraft(saved?: SavedRoute) {
     applyDraft(next)
   }
 
-  async function move(i: number, target: Waypoint) {
+  async function move(i: number, destination: Waypoint | { dx: number; dy: number }) {
     const last = points.length - 1
     const anchor = pins[closed || i !== 0 ? 0 : last]
     const token = ++operation.current
     let near = false
-    if (map.current && (i === 0 || (!closed && i === last))) {
-      try {
+    const view = map.current
+    let target: Waypoint
+    try {
+      if ("dx" in destination) {
+        if (!view) return
+        const [x, y] = await view.project([pins[i].lng, pins[i].lat])
+        const [lng, lat] = await view.unproject([x + destination.dx, y + destination.dy])
+        target = { lat, lng }
+      } else {
+        target = destination
+      }
+      if (view && (i === 0 || (!closed && i === last))) {
         const [[x, y], [a, b]] = await Promise.all([
-          map.current.project([target.lng, target.lat]),
-          map.current.project([anchor.lng, anchor.lat]),
+          view.project([target.lng, target.lat]),
+          view.project([anchor.lng, anchor.lat]),
         ])
         near = Math.hypot(x - a, y - b) <= snapRadius
-      } catch {
-        if (operation.current === token) {
-          resetMarkers(n => n + 1)
-          tell("Could not move this point. Try again.")
-        }
-        return
       }
+    } catch {
+      if (operation.current === token) {
+        resetMarkers(n => n + 1)
+        tell("Could not move this point. Try again.")
+      }
+      return
     }
     if (operation.current !== token) return
     const next = movePoint(draft, i, target, near, () => globalThis.expo.uuidv4())

@@ -25,9 +25,9 @@ evidence of correctness.
 - For changed packages, identify the `packages/<name>` directories
   touched by the changes, including removals. Follow exports to actual
   consumers in `apps/web` and `apps/mobile`.
-- Read applicable `AGENTS.md`, `ARCHITECTURE.md` §20 (invariants),
+- Read applicable `AGENTS.md`, `docs/ARCHITECTURE.md` §20 (invariants),
   §23 (file index) and relevant subsystem sections.
-- Compare delivered scope with `ROADMAP.md`. Use the code to resolve
+- Compare delivered scope with `docs/ROADMAP.md`. Use the code to resolve
   documentation drift.
 - Distinguish proposals from requirements, existing defects from
   regressions, and intentional tradeoffs from accidental complexity.

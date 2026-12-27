@@ -1,5 +1,3 @@
-export const MIN_DISTANCE_METERS = 1_000
-export const MAX_DISTANCE_METERS = 80_000
 export const MIN_ROUTE_LENGTH_RATIO = 0.5
 /** A route this far past the target cannot be rescued by ranking. */
 export const MAX_ROUTE_LENGTH_RATIO = 2
@@ -36,7 +34,7 @@ export const DEFAULT_ATTEMPT_TIMEOUT_MS = 10_000
 /** Under this much remaining time there is no useful route left to start. */
 export const MIN_ATTEMPT_TIMEOUT_MS = 250
 
-/** One distance-refinement pass for the most promising shapes. */
+/** Maximum distinct circuits to scale over the whole search. */
 export const MAX_CORRECTIONS = 4
 export const CORRECTION_RADIUS_MIN = 0.6
 export const CORRECTION_RADIUS_MAX = 1.6
@@ -83,19 +81,15 @@ export const SHAPE_WOBBLE = 0.05
 export const MIN_VIA_RADIUS_METERS = 80
 
 /**
- * `through` vias are snapped to the nearest road. A generous radius keeps a
- * control point from failing when it lands inside a building, while the cutoff
- * still refuses a point that is genuinely nowhere near a road.
+ * Keep the set of nearby edges small in dense streets. The separate search
+ * cutoff lets Valhalla find a road when the point lands in an empty area.
  */
-export const THROUGH_RADIUS_MIN_METERS = 150
-export const THROUGH_RADIUS_MAX_METERS = 500
-export const THROUGH_RADIUS_RATIO = 0.15
-export const SEARCH_CUTOFF_RATIO = 3
-export const SEARCH_CUTOFF_MIN_METERS = 800
-export const SEARCH_CUTOFF_MAX_METERS = 2_500
+export const THROUGH_RADIUS_METERS = 20
+export const THROUGH_SEARCH_CUTOFF_METERS = 800
 /** A via further than this from the returned shape was snapped somewhere else. */
 export const MAX_VIA_DISTANCE_METERS = 500
-export const MAX_CLOSURE_METERS = 50
+/** Keep the endpoints at the same junction, even on a divided road. */
+export const MAX_CLOSURE_METERS = 2
 
 /**
  * A second attempt with a much wider snap rescues a control point that fell
@@ -107,12 +101,11 @@ export const THROUGH_RETRY_SEARCH_CUTOFF_METERS = 5_000
 export const MAX_RETRY_VIA_DISTANCE_METERS = 1_200
 
 /**
- * The start itself may snap to a road this far from the reported location.
- * Valhalla's default 35 km cutoff is deliberately kept, so a remote start is
- * not rejected just because it is outside a town.
+ * Prefer roads right at the pin. Never search beyond the furthest start
+ * the planner will offer, even if a remote road would close a circuit.
  */
-export const ORIGIN_RADIUS_METERS = 1_000
-export const ORIGIN_SEARCH_CUTOFF_METERS = 35_000
+export const ORIGIN_RADIUS_METERS = 20
+export const ORIGIN_SEARCH_CUTOFF_METERS = ALTERNATIVE_START_DISTANCE_MAX_METERS
 
 /** Geometry analysis for repeated roads, self-crossings and sharp turns. */
 export const OVERLAP_SAMPLE_STEP_METERS = 10
@@ -145,10 +138,3 @@ export const DUPLICATE_CELL_METERS = 25
 /** Shape term saturates at a rounded loop rather than an out-and-back. */
 export const COMPACTNESS_SCORE_TARGET = 0.45
 export const ELEVATION_NOISE_THRESHOLD = 2
-
-export function clampDistance(distanceMeters: number): number {
-  return Math.max(
-    MIN_DISTANCE_METERS,
-    Math.min(MAX_DISTANCE_METERS, distanceMeters)
-  )
-}

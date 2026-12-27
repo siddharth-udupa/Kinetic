@@ -4,15 +4,29 @@ import { Check, Flame } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { loadWeeklyStreak } from "./streak"
+import StreakSkeleton from "./StreakSkeleton"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 type Streak = Awaited<ReturnType<typeof loadWeeklyStreak>>
 
 export default function WeeklyStreak() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    // The dashboard hides the entire sidebar card below Tailwind's lg breakpoint.
+    const desktop = window.matchMedia("(min-width: 64rem)")
+    const sync = () => setVisible(desktop.matches)
+    sync()
+    desktop.addEventListener("change", sync)
+    return () => desktop.removeEventListener("change", sync)
+  }, [])
+
+  return visible ? <StreakContent /> : <StreakSkeleton />
+}
+
+function StreakContent() {
   const [streak, setStreak] = useState<Streak | null>()
   useEffect(() => {
     let active = true
-    let timer: ReturnType<typeof setTimeout>
     async function refresh() {
       try {
         const result = await loadWeeklyStreak(Intl.DateTimeFormat().resolvedOptions().timeZone)
@@ -25,14 +39,15 @@ export default function WeeklyStreak() {
         if (active) setStreak(null)
       }
     }
-    refresh()
+    // Let Strict Mode clean up its first effect before dispatching a server action.
+    let timer = setTimeout(refresh, 0)
     return () => {
       active = false
       clearTimeout(timer)
     }
   }, [])
 
-  if (streak === undefined) return <p className="h-36 text-ink-muted">Loading this week…</p>
+  if (streak === undefined) return <StreakSkeleton />
   if (!streak) return <p className="text-ink-secondary">Couldn't load your streak.</p>
 
   const { now, weeks, workouts } = streak

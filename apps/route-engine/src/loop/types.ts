@@ -11,7 +11,8 @@ export type CandidateVia = {
 export type CandidateSeed = {
   id: string
   origin: GeoPoint
-  radiusMeters: number
+  /** A junction already seen in routed geometry can be matched tightly. */
+  atJunction?: boolean
   vias: CandidateVia[]
   /** 1 for the first pass, scaled by a distance correction afterwards. */
   correction: number
@@ -29,6 +30,10 @@ export type RouteQuality = {
 export type Candidate = RouteQuality & {
   seed: CandidateSeed
   shape: GeoPoint[]
+  startOffsetMeters: number
+  /** Length of the decoded geometry, checked independently of the summary. */
+  measuredDistanceMeters: number
+  shapeAccuracy: number
   distanceMeters: number
   durationSeconds: number
   elevationGainMeters: number
@@ -43,4 +48,5 @@ export type Candidate = RouteQuality & {
 export type Budget = {
   calls: number
   deadline: number
+  signal?: AbortSignal
 }

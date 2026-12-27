@@ -1,9 +1,9 @@
 import type { RouteProfile } from "@repo/validation"
 import {
-  decodePolyline6,
   distanceBetween,
   distanceToShape,
   loopiness as shapeLoopiness,
+  projectShape,
   shapeLength,
   shoelaceArea,
   type GeoPoint,
@@ -11,18 +11,17 @@ import {
 import { route, ValhallaError } from "../valhalla/index.js"
 import { canCall, remainingBudgetMs } from "./budget.js"
 import {
+  ALTERNATIVE_START_DISTANCE_MAX_METERS,
   DEFAULT_ATTEMPT_TIMEOUT_MS,
   MAX_CLOSURE_METERS,
+  MAX_RETRY_VIA_DISTANCE_METERS,
   MAX_ROUTE_LENGTH_RATIO,
-  MIN_ATTEMPT_TIMEOUT_MS,
+  MAX_VIA_DISTANCE_METERS,
   MIN_ROUTE_LENGTH_RATIO,
 } from "./config.js"
 import { distanceAccuracy, elevationGain } from "./metrics.js"
 import { analyseRoute, scoreCandidate } from "./quality.js"
-import {
-  allowedViaDistanceFor,
-  buildCandidateRequest,
-} from "./request.js"
+import { buildCandidateRequest } from "./request.js"
 import type { Budget, Candidate, CandidateSeed } from "./types.js"
 
 export type CandidateContext = {
@@ -38,30 +37,24 @@ type RouteAttempt = {
   allowedViaDistance: number
 }
 
-/**
- * Valhalla answers `400` when it cannot snap one of the requested points. That
- * is worth one retry with a much wider radius, because the usual cause is a
- * control point inside a building or a park, not a graph with no route.
- */
-function isSnapFailure(error: unknown): boolean {
-  return error instanceof ValhallaError && error.statusCode === 400
-}
-
 async function requestRoute(
   context: CandidateContext,
   seed: CandidateSeed,
-  timeoutMs: number,
   relaxed: boolean
 ): Promise<RouteAttempt> {
   const { profile, requestId, budget } = context
 
   budget.calls += 1
   const request = buildCandidateRequest(seed, profile, requestId, relaxed)
-  const { trip } = await route(request, { requestId, timeoutMs })
+  const { trip } = await route(request, {
+    requestId,
+    signal: budget.signal,
+    timeoutMs: Math.min(DEFAULT_ATTEMPT_TIMEOUT_MS, remainingBudgetMs(budget)),
+  })
 
   return {
     trip,
-    allowedViaDistance: allowedViaDistanceFor(seed, relaxed),
+    allowedViaDistance: relaxed ? MAX_RETRY_VIA_DISTANCE_METERS : MAX_VIA_DISTANCE_METERS,
   }
 }
 
@@ -80,35 +73,33 @@ export async function routeCandidate(
 
   if (!canCall(budget)) return null
 
-  let timeoutMs = Math.min(
-    DEFAULT_ATTEMPT_TIMEOUT_MS,
-    remainingBudgetMs(budget)
-  )
-  if (timeoutMs < MIN_ATTEMPT_TIMEOUT_MS) return null
-
   let attempt: RouteAttempt
   try {
-    attempt = await requestRoute(context, seed, timeoutMs, false)
+    attempt = await requestRoute(context, seed, false)
   } catch (error) {
-    if (!isSnapFailure(error) || !canCall(budget)) throw error
-
-    timeoutMs = Math.min(DEFAULT_ATTEMPT_TIMEOUT_MS, remainingBudgetMs(budget))
-    if (timeoutMs < MIN_ATTEMPT_TIMEOUT_MS) throw error
-    attempt = await requestRoute(context, seed, timeoutMs, true)
+    // Only "no suitable edges" can be rescued by a wider snap (171).
+    if (!(error instanceof ValhallaError) || error.rejection !== "no_access" || !canCall(budget)) throw error
+    attempt = await requestRoute(context, seed, true)
   }
+  if (budget.signal?.aborted) return null
 
   const { trip, allowedViaDistance } = attempt
   const [leg] = trip.legs
-  if (trip.legs.length !== 1 || typeof leg?.shape !== "string") return null
-  const shape = decodePolyline6(leg.shape)
-  if (shape.length < 2) return null
-  const measuredLength = shapeLength(shape)
+  const shape = leg.points
+  if (trip.summary.has_ferry || shape.length < 2) return null
+  // A nearby seed can itself snap farther away. Bound both ends against
+  // the athlete's pin, including after changing or repairing the seed.
+  const finish = shape[shape.length - 1]
+  const startOffsetMeters = distanceBetween(context.origin, shape[0])
+  if (
+    startOffsetMeters > ALTERNATIVE_START_DISTANCE_MAX_METERS ||
+    distanceBetween(context.origin, finish) > ALTERNATIVE_START_DISTANCE_MAX_METERS
+  ) return null
+  const closure = distanceBetween(shape[0], finish)
+  if (closure > MAX_CLOSURE_METERS) return null
 
-  const summaryLength = trip.summary.length * 1_000
-  const distanceMeters =
-    summaryLength > 0 && Number.isFinite(summaryLength)
-      ? summaryLength
-      : measuredLength
+  const measuredLength = shapeLength(shape)
+  const distanceMeters = Math.round(trip.summary.length * 1_000)
 
   if (
     measuredLength < targetDistanceMeters * MIN_ROUTE_LENGTH_RATIO ||
@@ -124,29 +115,23 @@ export async function routeCandidate(
     return null
   }
 
-  if (trip.summary.has_ferry) return null
-
-  const viaDistances = seed.vias.map((via) =>
-    distanceToShape(via.point, shape)
-  )
-  if (viaDistances.some((distance) => distance > allowedViaDistance)) {
+  if (seed.vias.some((via) => distanceToShape(via.point, shape) > allowedViaDistance)) {
     return null
   }
 
-  if (
-    distanceBetween(shape[0], shape[shape.length - 1]) >
-    MAX_CLOSURE_METERS
-  ) {
-    return null
-  }
-
-  const loopiness = shapeLoopiness(shoelaceArea(shape), measuredLength)
+  const projected = projectShape(shape)
+  // The area includes the segment closing the polygon. Include the same
+  // segment in its perimeter, while keeping the routed distance unchanged.
+  const loopiness = shapeLoopiness(shoelaceArea(projected), measuredLength + closure)
   const accuracy = distanceAccuracy(distanceMeters, targetDistanceMeters)
-  const quality = analyseRoute(shape)
+  const quality = analyseRoute(projected)
 
   const candidate: Candidate = {
     seed,
     shape,
+    startOffsetMeters,
+    measuredDistanceMeters: measuredLength,
+    shapeAccuracy: distanceAccuracy(measuredLength, targetDistanceMeters),
     distanceMeters,
     durationSeconds: trip.summary.time,
     elevationGainMeters: elevationGain(leg.elevation),

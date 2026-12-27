@@ -1,176 +1,155 @@
 "use client"
 
-import { useState, type FormEvent, type Ref } from "react"
-import { ICONS } from "./icons"
-import { Banner, PrimaryButton, SlideHeading, SlideShell } from "./primitives"
+import { useEffect, useState, type Ref } from "react"
+import { Avatar } from "@/components/shell/nav-primitives"
+import { SlideHeading, SlideShell } from "./primitives"
 
 type Props = {
+  name: string
+  image?: string | null
   formRef: Ref<HTMLFormElement>
   username: string
   onChange: (value: string) => void
   onSave: (username: string) => Promise<string | null>
+  onBack: () => void
   onNext: () => void
   isSaving: boolean
 }
 
-const MIN_LENGTH = 3
-const MAX_LENGTH = 20
+type Availability = "checking" | "available" | "taken" | "failed"
 
-function getValidationMessage(value: string): string | null {
-  if (value.length === 0) return null
-  if (value.length < MIN_LENGTH) {
-    return `At least ${MIN_LENGTH} characters.`
-  }
-  if (value.length > MAX_LENGTH) {
-    return `Maximum ${MAX_LENGTH} characters.`
-  }
-  if (!/^[a-z0-9_]+$/.test(value)) {
-    return "Letters, numbers and underscores only."
-  }
+function validationError(value: string) {
+  if (!value) return null
+  if (!/^[a-z0-9_]+$/.test(value)) return "Use letters, numbers and underscores only."
+  if (value.length < 3) return "Use at least 3 characters."
   return null
 }
 
-export default function UsernameSlide({ formRef, username, onChange, onSave, onNext, isSaving }: Props) {
-  const [apiError, setApiError] = useState<string | null>(null)
-  const CheckCircle = ICONS["checkmark-circle"]
-  const Lock = ICONS["lock-closed-outline"]
+export default function UsernameSlide({
+  name, image, formRef, username, onChange, onSave, onBack, onNext, isSaving,
+}: Props) {
+  const [status, setStatus] = useState<Availability>("checking")
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const error = validationError(username)
+  const valid = !!username && !error
+  const canContinue = valid && status === "available" && !saveError
 
-  const normalized = username.toLowerCase().replace(/\s/g, "")
-  const validationMsg = getValidationMessage(normalized)
-  const isValid = normalized.length >= MIN_LENGTH && !validationMsg
+  // Wait for a pause in typing. A late response must never approve a newer draft.
+  useEffect(() => {
+    if (!valid || status !== "checking") return
+    const controller = new AbortController()
+    const { signal } = controller
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/user?checkUsername=${encodeURIComponent(username)}`, {
+          signal, cache: "no-store",
+        })
+        if (!response.ok) throw new Error()
+        const result = await response.json()
+        if (typeof result?.available !== "boolean") throw new Error()
+        if (!signal.aborted) setStatus(result.available ? "available" : "taken")
+      } catch {
+        if (!signal.aborted) setStatus("failed")
+      }
+    }, 350)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [username, valid, status])
 
   async function handleContinue() {
-    if (!isValid || isSaving) return
-    setApiError(null)
-    const err = await onSave(normalized)
-    if (err) {
-      setApiError(err)
-    } else {
-      onNext()
-    }
+    if (!canContinue || isSaving) return
+    const message = await onSave(username)
+    if (message) setSaveError(message)
+    else onNext()
   }
 
-  function handleChange(next: string) {
-    setApiError(null)
-    onChange(next.toLowerCase().replace(/\s/g, ""))
-  }
-
-  const message = apiError ?? validationMsg
-  const hasText = normalized.length > 0
+  const availabilityError = status === "taken"
+    ? "That username is taken."
+    : status === "failed" ? "Couldn’t check availability." : null
+  const issue = saveError ?? error ?? availabilityError
 
   return (
-    <SlideShell
-      footer={
-        <PrimaryButton
-          label="Continue"
-          disabled={!isValid}
-          loading={isSaving}
-          icon="arrow-forward"
-          onPress={handleContinue}
-        />
-      }
-    >
-      <SlideHeading
-        icon="person-outline"
-        title="Pick a username"
-        subtitle="This is how other runners will find you. You can change it any time."
-      />
-
-      {/* Preview of the finished profile. Built not to look like the field below
-          it, so it is not read as a second input and tapped. */}
-      <div className="mb-6 rounded-2xl bg-surface-muted px-4 py-3.5">
-        <p className="mb-2.5 text-[11px] font-semibold tracking-widest text-ink-muted uppercase">
-          How you&apos;ll appear
-        </p>
-
-        <div className="flex items-center gap-3">
-          <span
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-              isValid ? "bg-accent text-on-accent" : "bg-line text-ink-muted"
-            }`}
-          >
-            <span className="text-[16px] font-bold">
-              {(normalized[0] ?? "?").toUpperCase()}
-            </span>
-          </span>
-
-          <div className="min-w-0 flex-1">
-            <p
-              className={`truncate text-[16px] font-semibold ${
-                hasText ? "text-ink" : "text-ink-secondary"
-              }`}
-            >
-              {hasText ? `@${normalized}` : "@your_username"}
-            </p>
-            <p className="mt-0.5 text-[12px] text-ink-secondary">
-              {isValid ? "Ready to save" : "Your public profile name"}
-            </p>
-          </div>
-        </div>
-      </div>
-
+    <SlideShell onBack={onBack} onNext={handleContinue} loading={isSaving} disabled={!canContinue}>
+      <SlideHeading title="Choose a username" />
       <form
         ref={formRef}
-        onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        autoComplete="off"
+        onSubmit={(event) => {
           event.preventDefault()
           void handleContinue()
         }}
       >
         <label
-          htmlFor="onboarding-username"
-          className={`flex h-14 items-center rounded-xl border bg-surface px-4 transition focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${
-            message ? "border-danger" : isValid ? "border-accent" : "border-line"
+          className={`flex cursor-text items-center gap-2 rounded-xl border-2 bg-surface px-4 focus-within:ring-4 focus-within:ring-focus-ring motion-safe:transition-[border-color,box-shadow] ${
+            issue ? "border-danger" : "border-line-strong focus-within:border-accent"
           }`}
         >
-          <span className="mr-1 text-[16px] font-medium text-ink-muted">@</span>
+          <span aria-hidden className="text-xl text-ink-secondary">@</span>
           <input
-            id="onboarding-username"
-            name="username"
-            className="min-w-0 flex-1 bg-transparent text-[16px] font-medium text-ink outline-none placeholder-ink-muted"
-            placeholder="your_username"
-            value={normalized}
+            type="text"
+            name="publicHandle"
+            aria-label="Public handle"
+            aria-describedby="handle-help handle-status"
+            aria-invalid={!!error || status === "taken"}
+            className="h-14 min-w-0 flex-1 cursor-text bg-transparent text-lg font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-muted"
+            placeholder="your_handle"
+            value={username}
             readOnly={isSaving}
-            onChange={(event) => handleChange(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value.toLowerCase().replace(/\s/g, "")
+              if (next === username) return
+              setStatus("checking")
+              setSaveError(null)
+              onChange(next)
+            }}
+            // biome-ignore lint/a11y/noAutofocus: entering this step explicitly starts editing the public handle
+            autoFocus
             autoCapitalize="none"
+            autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
-            autoComplete="username"
-            maxLength={MAX_LENGTH}
+            maxLength={20}
           />
-          {isValid ? (
-            <CheckCircle size={20} strokeWidth={2} className="text-accent" aria-hidden />
-          ) : null}
         </label>
+        <p id="handle-help" className="mt-3 text-sm text-ink-secondary">
+          3–20 characters. Letters, numbers and underscores.
+        </p>
+        <div id="handle-status" role="status" className="mt-2 min-h-5 text-sm font-medium">
+          {issue ? (
+            <span className="text-danger-text">{issue}</span>
+          ) : valid ? (
+            status === "available" ? (
+              <span className="text-success-text">Username available</span>
+            ) : (
+              <span className="text-ink-secondary">Checking availability…</span>
+            )
+          ) : null}
+          {status === "failed" || saveError ? (
+            <button
+              type="button"
+              className="ml-2 cursor-pointer text-ink underline underline-offset-4"
+              onClick={() => {
+                setSaveError(null)
+                setStatus("checking")
+              }}
+            >
+              Check again
+            </button>
+          ) : null}
+        </div>
       </form>
 
-      {/* Helper line — count, or the reason the button is still disabled. */}
-      <div className="mt-2.5 flex items-center justify-between px-1">
-        {message ? (
-          <p className="flex-1 text-[13px] text-danger">{message}</p>
-        ) : (
-          <p className="flex-1 text-[13px] text-ink-muted">
-            {MIN_LENGTH}–{MAX_LENGTH} characters
-          </p>
-        )}
-        <p className="text-[13px] text-ink-muted">
-          {normalized.length}/{MAX_LENGTH}
-        </p>
-      </div>
-
-      {apiError ? (
-        <div className="mt-5">
-          <Banner tone="danger" icon="alert-circle-outline">
-            {apiError} — try another name.
-          </Banner>
+      <div className="mt-6 border-t border-line pt-5">
+        <p className="mb-3 text-sm font-medium text-ink-secondary">Profile preview</p>
+        <div className="flex items-center gap-3">
+          <Avatar name={name} src={image} size={48} />
+          <div className="min-w-0">
+            {name && <p className="truncate font-semibold text-ink">{name}</p>}
+            <p className="wrap-anywhere text-ink-secondary">@{username || "your_handle"}</p>
+          </div>
         </div>
-      ) : null}
-
-      {/* Reassurance in place of the skip control, which is hidden here. */}
-      <div className="mt-7 flex items-center gap-2">
-        <Lock size={13} strokeWidth={2} className="shrink-0 text-ink-muted" aria-hidden />
-        <p className="flex-1 text-[12px] text-ink-muted">
-          A username is required, so this step can&apos;t be skipped.
-        </p>
       </div>
     </SlideShell>
   )

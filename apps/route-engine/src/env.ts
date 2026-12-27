@@ -2,19 +2,16 @@ import { config } from "dotenv"
 
 config({ path: ".env", quiet: true })
 
-function num(value: string | undefined, fallback: number) {
-  if (value === undefined) return fallback
+function port(value: string | undefined) {
+  if (!value?.trim()) return 8003
   const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : fallback
-}
-
-function url(value: string | undefined, fallback: string) {
-  return (value ?? fallback).replace(/\/+$/, "")
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535) throw new Error("Invalid route engine PORT")
+  return parsed
 }
 
 export const env = {
-  host: process.env.HOST ?? "127.0.0.1",
-  port: num(process.env.PORT, 8003),
+  host: process.env.HOST?.trim() || "127.0.0.1",
+  port: port(process.env.PORT),
   /** No trailing slash, so callers can append `/route` directly. */
-  valhallaUrl: url(process.env.VALHALLA_URL, "http://localhost:8002"),
+  valhallaUrl: (process.env.VALHALLA_URL?.trim() || "http://localhost:8002").replace(/\/+$/, ""),
 }

@@ -1,9 +1,7 @@
 import { z } from "@repo/validation"
 import { useRouter } from "expo-router"
 import { type ReactNode, useEffect, useState } from "react"
-import { ActivityIndicator, Pressable, Text } from "react-native"
-import { SafeAreaView } from "react-native-safe-area-context"
-import { useTheme } from "@/hooks/useTheme"
+import { DetailSkeleton } from "./loading/MapSkeletons"
 import RecoveryScreen from "./RecoveryScreen"
 
 type DetailProps<T> = {
@@ -25,7 +23,6 @@ function failureDescription(status: number) {
 
 // The caller keys this by ID so another link never displays the previous item.
 export default function DetailLoader<T>({ kind, id, load, children }: DetailProps<T>) {
-  const { colors } = useTheme()
   const router = useRouter()
   const [result, setResult] = useState<Result<T>>()
   const valid = detailId.safeParse(id).success
@@ -79,12 +76,6 @@ export default function DetailLoader<T>({ kind, id, load, children }: DetailProp
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.page }}>
-      <ActivityIndicator size="large" color={colors.accent} />
-      <Pressable accessibilityRole="button" className="mt-3 min-h-12 justify-center px-6 active:opacity-75"
-        onPress={() => router.canGoBack() ? router.back() : exit.onPress()}>
-        <Text className="font-semibold text-accent-text">Go back</Text>
-      </Pressable>
-    </SafeAreaView>
+    <DetailSkeleton kind={kind} onBack={() => router.canGoBack() ? router.back() : exit.onPress()} />
   )
 }

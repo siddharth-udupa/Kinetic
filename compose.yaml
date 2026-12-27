@@ -1,11 +1,11 @@
 name: kinetic
 
-# Runs the three local servers:
-#   web     — Next.js app + API + Better Auth (:3000)
+# Exposes three local services:
+#   web     — Nginx (:3000) in front of web-next (Next.js, API and Better Auth)
 #   tiles   — Cpeak vector-tile server (:4000), serving apps/tile-provider/data
 #   mobile  — Expo/Metro bundler + web preview (:8081)
 #
-# The web/mobile runtimes read apps/web/.env and apps/mobile/.env if they exist
+# The web-next/mobile runtimes read apps/web/.env and apps/mobile/.env if they exist
 # (both are optional and gitignored). Edit those files to change runtime values.
 # Shell variables override the build args, e.g.:
 #   NEXT_PUBLIC_TILE_SERVER_URL=http://192.168.1.20:4000 docker compose build web
@@ -16,6 +16,9 @@ services:
       context: .
       target: tiles
     image: kinetic-tiles
+    env_file:
+      - path: apps/tile-provider/.env
+        required: false
     ports:
       - "4000:4000"
     volumes:
@@ -36,6 +39,24 @@ services:
 
   web:
     build:
+      context: ./apps/web/http
+      additional_contexts:
+        next-runtime: service:web-next
+    image: kinetic-web-http
+    ports:
+      - "3000:3000"
+    depends_on:
+      web-next:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  web-next:
+    build:
       context: .
       target: web
       args:
@@ -43,10 +64,9 @@ services:
         # comes from apps/web/.env (or the shell) below.
         DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@127.0.0.1:5432/kinetic}
         # Inlined into the browser bundle, so it must be set at build time.
+        NEXT_PUBLIC_PMTILES_URL: ${NEXT_PUBLIC_PMTILES_URL-/south-india.pmtiles}
         NEXT_PUBLIC_TILE_SERVER_URL: ${NEXT_PUBLIC_TILE_SERVER_URL:-http://localhost:4000}
     image: kinetic-web
-    ports:
-      - "3000:3000"
     env_file:
       - path: apps/web/.env
         required: false
@@ -65,12 +85,6 @@ services:
     depends_on:
       tiles:
         condition: service_started
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
 
   mobile:
     build:

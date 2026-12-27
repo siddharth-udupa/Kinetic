@@ -6,6 +6,7 @@ import {
 } from "@repo/db"
 import { type NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
+import { checkPageAccount } from "@/lib/page-account"
 import { z, ZodError } from "@repo/validation"
 import { headers } from "next/headers"
 import {
@@ -132,6 +133,8 @@ export async function POST(req: NextRequest) {
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
+    const mismatch = checkPageAccount(req, session.user.id)
+    if (mismatch) return mismatch
 
     const rawBody = await readActivityBody(req)
     if (rawBody === null) {

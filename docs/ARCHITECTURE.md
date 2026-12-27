@@ -57,7 +57,7 @@ updated: 2026-09-29
 
 ## 1. The one-paragraph version
 
-This is a **pnpm monorepo** containing a **Strava clone** with three deployables: a **Next.js 16 web app** (`apps/web` — which is *also* the entire backend: API routes + auth handler), an **Expo/React Native app** (`apps/mobile`), and a **standalone vector-tile HTTP server** (`apps/tile-provider`). Seven shared **workspace packages** (`packages/*`) hold all the real logic — database access, GPX/geometry math, unit conversion, Zod validation, shared types, and the MapLibre style/provider registry. A user records or uploads an activity, the client posts it to **`POST /api/activities`**, a **source-specific normalizer** converts it into one canonical shape, and it is written to **Postgres in a single transaction** alongside a row of `jsonb` chart streams. Everything displayed — maps, elevation profiles, pace — is derived from a **Google-encoded polyline** and those four numeric arrays. The server owns all derived metrics; the mobile app is a thin sensor client.
+This **pnpm monorepo** contains four apps. The **Next.js 16 web app** (`apps/web`) hosts the public API and authentication. The **Expo/React Native app** (`apps/mobile`) shares that API. The vector-tile server (`apps/tile-provider`) serves maps, and the private **route engine** (`apps/route-engine`) uses a local Valhalla graph for planning. Shared workspace packages (`packages/*`) supply database access, GPS math, units, validation, types, theming and map utilities. A user records or uploads an activity, the client posts it to **`POST /api/activities`**, a **source-specific normalizer** converts it into one canonical shape, and it is written to **Postgres in a single transaction** alongside a row of `jsonb` chart streams. Everything displayed — maps, elevation profiles, pace — is derived from a **Google-encoded polyline** and those four numeric arrays. The server owns all derived metrics; the mobile app is a thin sensor client.
 
 > [!tip] The three sentences that explain 90% of the codebase
 > 1. **All three activity sources converge on `NormalizedActivityData`** before touching the database. (`apps/web/lib/normalization/`)
@@ -76,6 +76,7 @@ Strava-clone/
 │   │   ├── components/       Navbar, ActivityFeed/Card, map/, charts/, onboarding/
 │   │   ├── lib/              auth.ts, auth-client.ts, normalization/
 │   │   ├── proxy.ts          Next 16 middleware (route gating)
+│   │   ├── http/             Nginx config and Docker build for public assets
 │   │   └── next.config.ts    output: standalone, transpilePackages
 │   │
 │   ├── mobile/               Expo SDK 57 — iOS/Android client
@@ -85,13 +86,16 @@ Strava-clone/
 │   │   ├── src/lib/          locationTask, activeSessionStorage, activityStorage, auth-client
 │   │   └── android/          Prebuild output (committed); no ios/ directory
 │   │
+│   ├── route-engine/         Private Express service for custom routes and loops
+│   │   └── src/              server, valhalla, geo, loop and graph checks
 │   └── tile-provider/        Cpeak HTTP server over one .mbtiles file
 │       ├── src/              index (boot), server, env, routes/{tiles,system}
 │       └── data/             Tilemaker config/process.lua + local tileset files
 │
-├── packages/                 7 shared libraries — raw TypeScript, no build step
+├── packages/                 8 shared libraries — raw TypeScript, no build step
 │   ├── db/                   Drizzle schema, pg pool, query functions, migrations
 │   ├── gpx/                  GPX parse, haversine, polyline codec, Douglas-Peucker, stats, streams
+│   ├── shared/               Theme tokens and brand constants
 │   ├── units/                distance/elevation/speed/pace/duration/date conversions
 │   ├── validation/           Zod schemas (activity types derived from the DB enum)
 │   ├── types/                shared DTO types derived from Drizzle
@@ -101,8 +105,11 @@ Strava-clone/
 ├── Dockerfile                3-stage: deps → build → standalone runner
 ├── biome.json                formatter (tabs, double quotes) + linter  ← the real linter
 ├── pnpm-workspace.yaml       apps/*, packages/*, allowBuilds for native modules
-├── ROADMAP.md                what to build next
-└── PersonalNotes.md          scratch todo
+└── docs/
+    ├── README.md             local development and Docker
+    ├── ARCHITECTURE.md       system map and invariants
+    ├── ROADMAP.md            what to build next
+    └── COLOR-RENAME.md       colour token rename
 ```
 
 ---
@@ -121,12 +128,12 @@ Strava-clone/
 | Concern | Reality |
 |---|---|
 | Editing a package | Change is hot — no rebuild, no restart |
-| `transpilePackages` | `apps/web/next.config.ts` lists `@repo/db`, `@repo/gpx`, `@repo/types`, `@repo/validation`, `@repo/units`. **`@repo/maps` is missing** and only works because `pnpm web` runs `next dev --webpack`. |
+| `transpilePackages` | `apps/web/next.config.ts` lists `@repo/db`, `@repo/gpx`, `@repo/maps`, `@repo/shared`, `@repo/types`, `@repo/validation`, `@repo/units`. |
 | Path aliases | `apps/web/tsconfig.json` aliases only `@repo/db` and `@repo/validation`. Everything else resolves through pnpm's `node_modules` symlinks. |
 | `tsconfig` inheritance | `tsconfig.base.json` (strict) → `tsconfig.package.json` (Bundler) for packages, → `tsconfig.node.json` (NodeNext) for the Node services, → `tsconfig.react.json` (Bundler, ES2017) for web. Packages use Bundler because they ship raw TS into Next and Metro, where extensionless relative imports are the norm. |
 | Linting | Root and web package lint commands both run `biome lint`. |
-| Tests | `pnpm test` runs Node tests with the route engine's `tsx` loader. |
-| Build/Docker | `apps/web` is built (`next build` → `.next/standalone`) for the `web` target. The `tiles` target ships a `pnpm deploy` of the tile-provider and runs it through `tsx`. The `mobile` target runs Metro (`expo start --web`). `compose.yaml` starts all three. |
+| Tests | `pnpm test` runs the tile provider and route engine suites plus shared, web and mobile tests with Node's `tsx` loader. |
+| Build/Docker | The `web` Docker target runs Next standalone. Compose uses this image for `web-next` and builds the public `web` proxy from its static files. The `tiles` target runs a production deployment through `tsx`. The `mobile` target runs Metro (`expo start --web`). |
 
 ### TypeScript config chain
 
@@ -158,6 +165,7 @@ graph LR
     WEB["apps/web<br/>Next 16 + API"]
     MOB["apps/mobile<br/>Expo 57"]
     TP["apps/tile-provider<br/>Cpeak"]
+    ENGINE["apps/route-engine<br/>Express"]
   end
 
   subgraph Packages
@@ -183,6 +191,8 @@ graph LR
   MOB -.type-only.-> TYPES
   TP --> TILES
   TP --> VAL
+  ENGINE --> GPX
+  ENGINE --> VAL
 
   TYPES -.type-only.-> DB
   GPX --> TYPES
@@ -203,7 +213,7 @@ graph LR
 | `@repo/db` | Schema, migrations, pg pool, 8 query functions | Validation, business rules, HTTP |
 | `@repo/gpx` | All geometry & time-series math | DB, HTTP, units display |
 | `@repo/units` | Pure conversion + formatting | IO, DB, React |
-| `@repo/validation` | Zod schemas; re-exports `ZodError` | Normalization, DB |
+| `@repo/validation` | Zod schemas, route edits and bounded JSON parsing | Normalization, DB |
 | `@repo/types` | Type aliases only (zero runtime) | Any logic |
 | `@repo/maps` | Provider registry, style builders, tile-server URL | Network calls, DB |
 | `@repo/tiles` | Read-only MBTiles access + XYZ↔TMS math | Serving HTTP, writing tiles |
@@ -431,7 +441,7 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 
 > [!important] The file is read **in the browser** and sent as a JSON string
 > `const xmlContent = await file.text()` — it is **not** `multipart/form-data`.
-> The GPX schema caps the XML string at 10 million JavaScript code units. The route also caps the
+> The picker and GPX schema limit the file and its UTF-8 XML to 10 MB. The route also caps the
 > full JSON body at 12 MB and counts the bytes as it reads them.
 
 **Wire format:**
@@ -521,7 +531,7 @@ new XMLParser({
 }
 ```
 
-The web form converts local start and end times to ISO instants before submission and omits blank dates.
+The web form requires a start time no later than now. An optional stop time must be strictly later than the start. Both times are converted from local time to ISO instants before submission.
 
 ### `normalizeManualActivity` — conversion only
 
@@ -819,7 +829,7 @@ app-relative path. The fallback is `/dashboard`.
 > | Layer | Mechanism | Coverage | Strength |
 > |---|---|---|---|
 > | 1. `apps/web/proxy.ts` | **cookie presence only** | `/dashboard`, `/maps`, `/upload`, `/settings` | ⚠️ UX affordance |
-> | 2. Server pages | `auth.api.getSession({ headers: await headers() })` → `redirect("/auth")` | `/dashboard`, `/activities/[id]`, `/onboarding` | ✅ real |
+> | 2. Server pages | `auth.api.getSession({ headers: await headers() })` → `redirect("/auth")` | `/dashboard`, `/activities/[id]`, `/onboarding`, `/upload`, `/settings` | ✅ real |
 > | 3. API routes | same call → `401` | Protected activity, preference, user and route endpoints | ✅ real |
 
 `proxy.ts` is the **Next 16 successor to `middleware.ts`** (same file, function renamed to `proxy`):
@@ -846,15 +856,15 @@ Note `/activities/[id]` and `/onboarding` are **not** in the matcher — they do
 ## 14. `apps/web` — routes, data fetching, components
 
 Next.js `16.2.9`, React `19.2.4`, Tailwind **v4** (CSS-first), Recharts `3.10.1`, MapLibre GL `5.24.0`.
-Dev script is `next dev --webpack` — Turbopack is explicitly disabled (see [[#3. Monorepo mechanics — the thing that surprises everyone]]).
+Web development uses Turbopack by default. Run `pnpm --filter web dev:webpack` to troubleshoot bundler-specific issues.
 
 ### Config
 
-```ts
-// next.config.ts — the whole file
-{ output: "standalone", transpilePackages: ["@repo/db","@repo/gpx","@repo/types","@repo/validation","@repo/units"] }
-```
-There are **no** rewrites, headers, redirects, images config, or experimental flags.
+`next.config.ts` selects standalone output, transpiles the shared packages,
+allows Google avatar images and disables the `X-Powered-By` header.
+Both `pnpm --filter web start` and the standalone Docker image use a 15-second
+HTTP keep-alive timeout. Next keeps its streaming compression, ETags and
+per-response cache policy. Compose offloads public assets as described in §19.
 
 ### Route map
 
@@ -867,10 +877,35 @@ There are **no** rewrites, headers, redirects, images config, or experimental fl
 | `/maps` | `app/maps/page.tsx` | Server | Session-scoped map and planner |
 | `/maps/routes` | `app/maps/routes/page.tsx` | Server | Private, paginated route library |
 | `/maps/routes/new`, `/maps/routes/[id]` | `app/maps/routes/[id]/page.tsx` | Server + client editor | Owner-scoped plan and distance preference |
-| `/upload` | `app/upload/page.tsx` | Client | one screen, two tabs in state: `POST /api/activities` from either |
+| `/upload` | `app/upload/page.tsx` | Server + client forms | The server binds the forms to the session. Both manual and GPX modes post to `/api/activities`. |
 | `/activities` | `app/activities/page.tsx` | Server | Owner-only activity log with a featured latest entry and paginated route previews. |
 | `/activities/[id]` | `app/activities/[id]/page.tsx` | **Server RSC** | ⭐ direct DB |
 | `/activities/[id]/analysis\|segments\|best-efforts` | … | Server | Redirect to the consolidated activity detail page. |
+
+### Routing service
+
+Both planners call authenticated web handlers. `app/api/routes/engine.ts`
+forwards each request to the private route engine with a request ID, the
+client's cancellation signal and a deadline covering the response body.
+The web API and Valhalla client share the bounded reader at
+`@repo/validation/read-json`. The engine validates Valhalla responses and
+decodes polyline6 once per leg. Clients receive precision-5 geometry.
+Express skips ETags for its `no-store` responses. On `/loop` and `/path`, the
+engine negotiates gzip, Brotli or deflate for JSON of at least 1 KiB. The web
+API checks the size of the decompressed body.
+
+`POST /api/routes/loop` calls `POST /loop`. A search can spend 25 seconds
+and 64 Valhalla requests, with up to eight in flight. Only a missing road
+match gets a wider snap retry. Each search skips duplicate repairs and scales
+up to four distinct circuits. When no loop passes at the pin, a shared approach
+road can supply a nearby junction for a new Valhalla trip before other starts
+are tried. Both endpoints must stay within 1 km of the pin and within 2 m
+of each other. The summary and decoded distance must both be within 20% of
+the target. Isolated timeouts and 5xx replies can be recovered during search.
+A failed search with upstream errors returns `502`, and a search with only
+unusable routes returns `422`. Each process admits two searches and eight independent
+custom path requests. A full pool returns `429` with `Retry-After`.
+See [route engine](../apps/route-engine/README.md) for selection and live tests.
 
 ### Manual route planning
 
@@ -912,9 +947,17 @@ It never contributes to activity history or streaks.
 ### Data fetching
 
 1. **RSC → Drizzle directly.** `dashboard`, `activities`, `activities/[id]`, `onboarding` call `getActivitiesByUser` / `getActivityDetails` in-process. No HTTP hop. **Also no cache layer** — no `revalidate`, `unstable_cache`, or `cache()`. Every render is a fresh DB round-trip.
-   The dashboard also loads the weekly streak through an authenticated server action after the browser supplies its time zone. The query groups workouts by Monday–Sunday using start time (creation time if missing). Each active week counts once. Only a completed empty week breaks the streak.
-   Mobile uses authenticated `GET /api/activities/streak?timeZone=…` with the same query. The home feed and streak load concurrently. Tab returns and foreground events share one pending or fresh streak read per account, device time zone and local day for up to five minutes. Pull-to-refresh, confirmed writes and local midnight refresh the streak. Sign-out drops both in-memory caches. Feed cards mount native maps only while viewable.
+   When the sidebar card is visible at desktop widths, the dashboard loads the weekly streak through an authenticated server action after the browser supplies its time zone. The query groups workouts by Monday–Sunday using start time (creation time if missing). Each active week counts once. Only a completed empty week breaks the streak.
+   Mobile uses authenticated `GET /api/activities/streak?timeZone=…` with the same query. The streak returns workouts newest first with their sport. Mobile shows the latest sport for each active day and expands the day to list all its workouts. The home feed and streak load concurrently. Tab returns and foreground events share one pending or fresh streak read per account, device time zone and local day for up to five minutes. Pull-to-refresh, confirmed writes and local midnight refresh the streak. Sign-out drops both in-memory caches. Feed cards mount native maps only while viewable.
 2. **Client component → route handler `fetch`.** Uploads, feed pagination, onboarding, settings and route planning.
+
+The upload, settings and onboarding pages key their forms by the session user ID.
+They send that ID in `x-page-account` on activity, username and preference writes.
+A mismatch with the current session returns 403 before the server reads the body.
+Mobile can omit this header. The session always supplies the owner.
+
+Settings saves each preference in order and combines rapid edits into the latest
+pending choice. A failed final write restores the last confirmed value for that field.
 
 ### Page errors
 
@@ -939,6 +982,7 @@ same response for each type.
 | `DELETE /api/activities/[activityId]` | ✅ 401 | — | Deletes the activity by ID and session owner. Returns 404 on no match. |
 | `GET /api/preferences` | ✅ 401 | — | calls `createUserPreferences` → always returns a row |
 | `PATCH /api/preferences` | ✅ 401 | Strict partial Zod schema for display preferences and `onBoarded` | Updates only supplied fields for the session user, with a server-generated timestamp. Returns the updated row or 404. |
+| `GET /api/user` | ✅ 401 | Optional `checkUsername` uses the same rules as PATCH | Returns the session profile by default. A lookup returns only `{ available }` and treats the user's own handle as available. |
 | `PATCH /api/user` | ✅ 401 | hand-rolled regex | `/^[a-z0-9_]{3,20}$/`, `409` if taken, `422` if malformed |
 | `POST /api/routes/loop` | ✅ 401 | Loop request and response Zod schemas | Returns up to six distinct loops from the route engine, best first. |
 | `* /api/auth/[...all]` | — | library | Better Auth owns it |
@@ -950,7 +994,7 @@ components/
 ├── shell/Navbar.tsx        Session-aware header with dropdowns and mobile menu
 ├── ActivityFeed.tsx        infinite scroll via IntersectionObserver on a 1-px sentinel
 ├── ActivityCard.tsx        308 lines, tab-indented. Lazy map + lazy card. Sport-adaptive stats
-├── UploadBtns.tsx          sidebar nav for /upload/*
+├── upload/UploadScreen.tsx  Manual and GPX forms with URL-selected mode
 ├── map/
 │   ├── Map.tsx             SSR boundary — dynamic(() => import, { ssr: false })
 │   ├── MapClient.tsx       MapLibre instance and route/location overlays
@@ -958,7 +1002,9 @@ components/
 ├── charts/
 │   ├── ActivityChartWrapper.tsx   dynamic(..., { ssr: false }) so Recharts never runs on the server
 │   └── ActivityChart.tsx          Altitude vs distance with grade in the tooltip
-└── onboarding/             OnboardingFlow and its six slides
+├── SegmentedControl.tsx    Radio group for authentication and preferences
+├── PreferenceFields.tsx    Units and appearance controls for onboarding and settings
+└── onboarding/             OnboardingFlow and its five or six slides
 ```
 
 **The lazy-loading pattern** is load-bearing: a 20-card feed would otherwise mount 20 WebGL contexts.
@@ -968,25 +1014,23 @@ when it scrolls into view; `ActivityFeed` wraps each card in `<Suspense>` with a
 ### Onboarding (web)
 
 `app/onboarding/page.tsx` requires a session and ensures the account has a preferences row. Accounts
-that have completed onboarding go directly to the validated destination. Other accounts see the
-Welcome, Username, Units System, Unit Details, Appearance and Review slides. The wizard saves the
-username through `PATCH /api/user` before advancing past that step. Finish and Skip both require the
-saved username and set `onBoarded` through `PATCH /api/preferences` before navigating to the destination.
+that have completed onboarding go directly to the validated destination. Other accounts see Welcome,
+Username, Units, Appearance and Review. Choosing Custom adds Unit Details between Units and Appearance.
+`resolveOnboarding` derives the visible steps and saved values from the current choice. Metric and
+Imperial apply all five defaults from `@repo/units`. If the saved units do not exactly match either preset,
+onboarding starts with Custom and preserves the individual choices.
+
+The username field checks availability after a pause in typing. The check is read-only and reserves
+nothing. Next saves the handle through `PATCH /api/user`, which checks ownership again. Only Finish
+on the review screen sets `onBoarded` through `PATCH /api/preferences` and opens the destination.
 
 ### Styling
 
-Tailwind v4 is **CSS-first** — there is no `tailwind.config.js` anywhere. The only configuration is:
-```css
-@theme { --color-stravaorange: #FC5200; }   /* → bg-stravaorange, text-stravaorange, … */
-```
-`app/globals.css` is 11 lines: two `@import`s (tailwind + maplibre CSS), the `@theme` block, and
-`.static-map-container { pointer-events: none }`.
-
-> [!warning] The theme preference is **completely inert**
-> `user_preferences.theme` (`system | dark | light`) is collected in onboarding, stored in Postgres,
-> and **never applied to the DOM** — there is no `@custom-variant dark` and no `dark` class on `<html>`.
-> Tailwind v4's default `dark:` variant is `prefers-color-scheme`, so `ActivityCard`'s ~25 `dark:*`
-> variants follow the **OS**, not the user setting.
+Tailwind v4 reads the shared palette from `@repo/shared/theme.css` through `app/globals.css`.
+The app shell applies the saved theme using `ThemeProvider`. The system setting follows
+`prefers-color-scheme`, while explicit light and dark choices override the palette on the shell.
+Onboarding previews theme changes immediately and restores the saved theme if the user leaves
+before finishing. Step and selection animations respect `prefers-reduced-motion`.
 
 ---
 
@@ -1004,7 +1048,7 @@ Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `5.0.0-rc
 |---|---|---|
 | `/` | `src/app/index.tsx` | ⭐ **the gate** — 3-way redirect |
 | `/(auth)/auth` | `src/app/(auth)/auth.tsx` | Combined sign-in / sign-up + Google OAuth |
-| `/(onboarding)` | `src/app/(onboarding)/index.tsx` | 3-slide carousel |
+| `/(onboarding)` | `src/app/(onboarding)/index.tsx` | Five steps, or six with Custom units. Shares step order and preset resolution with web. |
 | `/(app)/dashboard` | `src/app/(app)/dashboard.tsx` | Feed + hand-rolled tab bar + FABs |
 | `/(app)/routes` | `…/routes/index.tsx` | Private saved routes with lazy map cards |
 | `/(app)/routes/new`, `/(app)/routes/[id]` | `…/routes/[id].tsx` | Create or edit a road route |
@@ -1021,7 +1065,7 @@ There is **no** `recorder/_layout.tsx` — recorder screens inherit the `(app)` 
 
 ```mermaid
 flowchart TD
-  A["/ (src/app/index.tsx)"] --> B{"useSession pending?"} -- yes --> SPIN["spinner"]
+  A["/ (src/app/index.tsx)"] --> B{"useSession pending?"} -- yes --> LOAD["App opening screen"]
   B -- no --> C{"session?"}
   C -- no --> AUTH["/(auth)"]
   C -- yes --> D{"GET /api/preferences .onBoarded?"}
@@ -1033,6 +1077,28 @@ flowchart TD
 Email and Google sign-ins both return to this gate. The theme provider applies the
 hydrated preference before the protected stack is displayed. The onboarding screen can
 preview a theme until the athlete leaves or commits it.
+
+The branded opening screen stays visible during the session check and, at the root,
+while signed-in preferences load. Protected deep links use
+the destination skeleton only after the session is confirmed. The feed, weekly
+streak, routes, activity details, map, analysis and recording views replace their
+own placeholders as each becomes ready. The shared pulse respects reduced motion.
+
+### Mobile dashboard tabs
+
+Home, Maps, Groups and You mount on first visit and retain their layout and
+scroll position. Only the selected panel receives touches and accessibility
+focus. Record pushes its own stack screen. The tab indicator animates a
+translation without moving the layout. Maps alone extends to the top of the
+screen with the dashboard actions floating over the map. The bottom tabs stay
+available while planning.
+
+`useTabMaps` delays cold map creation by 100 ms. Rapid switches keep the
+same MapLibre views attached, including visible Home previews. The Android
+dashboard uses textures so hiding a panel also hides the map. After 20 seconds
+away from a tab, or a memory warning while hidden, its native maps are released.
+The selected loop stays in React state. Leaving the dashboard also starts
+the idle timeout.
 
 ### Mobile error recovery
 
@@ -1050,18 +1116,25 @@ The shared `RecoveryScreen` shows guidance without exposing exception messages.
 
 `src/components/ui/ActionModal.tsx` hosts native modals. Cards handle confirmations
 and short forms, sheets handle lists and pickers, and the fullscreen presentation
-lets the recorder animate its own metrics view.
+lets the recorder animate its own metrics view. The docked presentation uses
+`@gorhom/bottom-sheet` inside the screen so the map remains interactive. Both
+the handle and scrollable content drive the sheet.
 
 ### Native route planning
 
-Maps opens **Create route** or **My routes** alongside the loop planner.
+The Maps sheet keeps **Create route** and map styles beside **Plan a loop**.
+Expanding it exposes activity, start and finish, target distance and optional
+seed. Choosing a point on the map returns to the expanded planner. Generating
+routes collapses it for comparison. **My routes** opens the private library.
+
 `RouteSession` carries the basemap choice and camera in memory for the signed-in
 stack. A saved plan opens with its full route in view. Edits leave the camera
-alone until the user taps Fit. In `components/map/editor`, Add shows each
-tap as a MapLibre marker before routing finishes. Edit uses draggable
-annotations and ignores empty map taps. The waypoint sheet and undo history
-work in both modes. The bottom panel groups editing tools above My routes and Save,
-with extra padding beyond the device safe area.
+alone until the user taps Fit. In `components/map/editor`, pins stay mounted
+when switching between Add and Edit. Android uses live MapLibre markers,
+offsets the dragged marker and converts its drop back to map coordinates.
+iOS uses native draggable view annotations. Edit ignores empty map taps.
+Undo and redo follow the draggable route summary, which shows distance, time,
+waypoints and relative leg lengths. The waypoint sheet works in both modes.
 Select a leg and tap a new location to insert a stop. If several legs share
 the tapped road, a sheet offers each leg once in travel order. Drag either endpoint
 onto the other to join them and pull the joined marker away to split it.
@@ -1076,19 +1149,15 @@ Saving invalidates the list on return. Recording state is independent.
 
 ### The activity detail bottom sheet
 
-An animated top inset changes the sheet's layout down to its fixed bottom edge. The scroll
-view therefore measures the visible part of the sheet as it moves between the three snap
-positions. The positions use the measured parent height.
+Activity details use a docked `ActionModal` with fixed Gorhom snap points. The sheet
+opens at 50% of the screen height, collapses to 22% for the map and expands to 100%
+for details. Activities without a recorded route open directly at 100%.
 
-| Snap point | Top inset |
-|---|---|
-| Expanded | 8% |
-| Half | 50% |
-| Collapsed | 78% |
-
-The handle receives the pan gesture. The athlete header, Overview, and Analysis share the
-scrolling viewport. The map's bottom bounds padding accounts for the resting sheet
-position.
+The handle and `BottomSheetScrollView` share the drag. The summary leads with distance
+and duration, followed by the sport's pace or speed and elevation gain. The tab row
+sticks below the safe-area navigation bar. Its back and menu controls stay mounted as
+their floating backgrounds fade into the bar. The map moves with the space revealed by
+the sheet and keeps the athlete's zoom and pan.
 
 ### Native configuration (`app.json`)
 
@@ -1117,22 +1186,18 @@ verified. The current recorder reads only account-scoped keys.
 
 ### Mobile charts (Skia)
 
-`components/charts/ActivityChart.tsx` uses `victory-native` + `@shopify/react-native-skia`.
-The interaction readout runs **entirely on the UI thread** — `useDerivedValue` worklets do a
-nearest-point linear scan and feed `useAnimatedProps` on an `Animated.TextInput`, so dragging the
-chart causes **zero React re-renders**.
+Analysis loads `victory-native` and Skia on demand. On Expo web, Metro serves Skia's
+matching CanvasKit WebAssembly asset before the chart module loads. Missing samples
+and chart failures leave the other tabs usable.
 
-`chartMath.ts` constants:
-```ts
-MAX_POINTS = 500                    // downsample target
-GRADE_SMOOTHING_WINDOW = 2          // ±2 → 5-point moving average
-GRADE_CLAMP = 50                    // ±50% — beyond is GPS noise
-MIN_DIST_FOR_GRADE_M = 0.5          // ignore sub-metre deltas
-```
-Grade is computed from the **raw metre arrays**, never the converted ones, so the unit choice cannot skew the ratio.
+`components/charts/chartMath.ts` keeps the first and last fixes and local peaks and
+valleys in track order, up to 500 points. The x-axis uses metres until display.
+Grade uses metre deltas, ignores movements below 0.5 m, clamps at ±50% and smooths
+across two neighbouring samples on each side.
 
-`ChartErrorBoundary` states the failure mode explicitly: *"The native chart views are not available in
-this build. Rebuild the app to enable chart rendering."* — i.e. the Skia chart cannot work in Expo Go or web.
+`ActivityChart.tsx` starts at the highest point. Taps and horizontal drags select a
+sample. Victory's matched index drives the marker and all three readouts on the UI
+thread, keeping the last selection visible after release.
 
 ---
 
@@ -1141,9 +1206,11 @@ this build. Rebuild the app to enable chart rendering."* — i.e. the Skia chart
 ### The self-hosting decision
 
 > [!important] The default map on **both** platforms is a self-hosted South-India vector tileset
-> Not OpenStreetMap. `DEFAULT_TILE_PROVIDER = "southIndia"`, served from
-> `apps/tile-provider/data/south-india.mbtiles`. The source extract and generated
-> tileset are local files. See the [tile-provider README](apps/tile-provider/README.md).
+> `DEFAULT_TILE_PROVIDER = "southIndia"`. Both clients can read PMTiles through
+> `south-india.pmtiles`. The tile provider streams bounded ranges
+> from the local archive or signs requests to the private Altare U3 object.
+> A blank client archive URL selects XYZ tiles from MBTiles.
+> Both formats share the same styles. See the [tile-provider README](../apps/tile-provider/README.md).
 
 ### The data flow
 
@@ -1153,6 +1220,7 @@ flowchart LR
     PBF["south-india.osm.pbf<br/>483 MB"] --> LUA["data/process.lua<br/>OSM tags → layer/class/minzoom"]
     CFG["data/config.json<br/>layer zoom ranges"] --> TILE
     LUA --> TILE["south-india.mbtiles<br/>SQLite, gzip MVT"]
+    TILE -->|go-pmtiles| ARCHIVE["south-india.pmtiles"]
   end
   subgraph Serve["Runtime"]
     TILE -->|"readonly: true"| TP["apps/tile-provider<br/>Cpeak on :4000"]
@@ -1160,6 +1228,9 @@ flowchart LR
   subgraph Client
     ST["@repo/maps<br/>southIndiaLayers + style"] --> MAP["MapLibre GL / Native"]
     MAP -->|"GET /tiles/{z}/{x}/{y}.pbf"| TP
+    MAP -->|"PMTiles ranges"| TP
+    TP -->|"local"| ARCHIVE
+    TP -->|"u3 signed GET"| U3["Altare U3 / south-india.pmtiles"]
   end
 ```
 
@@ -1169,7 +1240,7 @@ flowchart LR
 |---|---|---|---|
 | `openstreetmap` | raster | `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png` | max 19 |
 | `esriSatellite` | raster | Esri World Imagery — ⚠️ **`{z}/{y}/{x}`**, row before column | max 19 |
-| **`southIndia`** ⭐ | **vector** | `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf` | **4–14** |
+| **`southIndia`** ⭐ | **vector** | PMTiles or `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf` | **4–14** |
 | `southIndiaDark` | vector | same tiles, dark palette | **4–14** |
 
 `southIndia` carries `bounds: [73.193, 7.812, 81.638, 16.479]` (South India) and
@@ -1221,19 +1292,22 @@ Cpeak `^2.9.2` (zero-dependency Node HTTP micro-framework), run directly from TS
 ```mermaid
 flowchart TD
   BOOT["index.ts: top-level await"] --> EX["existsSync(TILES_DB_PATH)?"]
-  EX -- no --> EXIT1["process.exit(1) with a helpful message"]
+  EX -- "no, local" --> EXIT1["process.exit(1) with a helpful message"]
+  EX -- "no, U3" --> SERVE
   EX -- yes --> OPEN["openMbtiles() — readonly, fileMustExist"]
   OPEN --> CHECK["Read metadata, check pbf format and sample tile gzip header"]
-  CHECK --> SERVE["Log tileset details and listen (default :4000)"]
+  CHECK --> SERVE["Log source and listen (default :4000)"]
 ```
 
 | Endpoint | Response |
 |---|---|
+| `GET /south-india.pmtiles` | HTTP byte ranges from local storage or signed U3 reads (up to 4 MiB per U3 request) |
 | `GET /tiles/:z/:x/:y[.pbf]` | `application/vnd.mapbox-vector-tile` + `content-encoding: gzip`, **ETag = tileset fingerprint (size + mtime) + tile coordinate**, `cache-control: public, max-age=21600` (six hours), **304** on matching `If-None-Match`, `400` with Zod issues, `404` JSON |
-| `GET /health` | `{ status, format, minzoom, maxzoom }` |
-| `GET /metadata` | the full MBTiles metadata table incl. `vectorLayers` |
+| `GET /health` | `{ status, format, minzoom, maxzoom }` from startup, `no-store` |
+| `GET /metadata` | Startup metadata incl. `vectorLayers`, weak ETag revalidation and precompressed gzip/Brotli variants for JSON of at least 1 KiB |
 
-All three are unauthenticated and CORS-open for any origin (a single `app.beforeEach(cors())`).
+Without MBTiles, U3 mode serves only the archive and a minimal health response.
+All endpoints are unauthenticated and CORS-open for any origin (a single `app.beforeEach(cors())`).
 
 **The two structural gotchas:**
 1. **`.pbf` is handled by suffix-stripping inside `parseCoord`, not by a second route.** A Cpeak `:param` matches a whole path segment, so one route answers both forms. *Adding* `/tiles/:z/:x/:y.pbf` would land on the same router node and **throw as a duplicate at boot.**
@@ -1265,7 +1339,9 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | `DATABASE_URL_DIRECT` | `drizzle.config.ts` only | Unpooled connection for migrations (DDL) | ✅ |
 | `BETTER_AUTH_SECRET` | Better Auth implicitly | Signs session tokens | ✅ |
 | `BETTER_AUTH_URL` | Better Auth implicitly | Canonical origin → cookie domain/secure | ✅ |
+| `NEXT_PUBLIC_PMTILES_URL` | `apps/web/components/map/MapClient.tsx` | Archive path or absolute URL for both South India palettes, set at build time | ✅ |
 | `NEXT_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` | Base URL of the tile service | ✅ |
+| `ROUTE_ENGINE_URL` | `app/api/routes/engine.ts` | Private routing service, defaults to `http://localhost:8003` | ✅ |
 | `CLEINT_ID` | `lib/auth.ts` | Google OAuth client id — ⚠️ **misspelled** | ✅ |
 | `CLEINT_SECRET` | `lib/auth.ts` | Google OAuth client secret — ⚠️ **misspelled** | ✅ |
 | `EXPO_PUBLIC_API_URL` | `lib/auth.ts` `trustedOrigins` | Expo app's API base. **Must match the mobile client's `baseURL` or mobile auth fails cross-origin.** | ❌ |
@@ -1276,7 +1352,14 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | Var | Read by |
 |---|---|
 | `EXPO_PUBLIC_API_URL` | `src/lib/env.ts` requires this backend URL at startup. The auth client and mobile API requests use the validated value. |
+| `EXPO_PUBLIC_PMTILES_URL` | Native archive URL or path resolved against `EXPO_PUBLIC_TILE_SERVER_URL`. |
 | `EXPO_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` (the web var also works as a fallback) |
+
+### `apps/route-engine/.env`
+
+`HOST` defaults to loopback, `PORT` to `8003` and `VALHALLA_URL` to
+`http://localhost:8002`. Keep these services private. The engine has no
+public fallback.
 
 ### `apps/tile-provider/.env`
 
@@ -1284,7 +1367,9 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 |---|---|---|
 | `PORT` | `4000` | Integer from 0 to 65535. Blank or invalid values fall back to 4000. |
 | `HOST` | `0.0.0.0` | |
-| `TILES_DB_PATH` | `data/south-india.mbtiles` | The `.mbtiles` file served (read-only) |
+| `TILES_DB_PATH` | `data/south-india.mbtiles` | Read-only, optional in U3 mode |
+| `PMTILES_SOURCE` | `local` | Switch both clients between local files and `u3` |
+| `U3_BUCKET`, `Endpoint`, `Region`, `Access_Key_ID`, `Secret_Access_Key` | — | Private Altare settings for signed range requests |
 
 > [!danger] Secrets hygiene
 > `apps/web/.env` on disk contains a live Postgres password, a live `BETTER_AUTH_SECRET`, and a live
@@ -1300,20 +1385,20 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 
 | Command | Runs |
 |---|---|
-| `pnpm dev` | web + mobile + tile-provider + route-engine **in parallel** |
-| `pnpm web` | `pnpm --filter web dev` → `next dev --webpack` |
+| `pnpm dev` | Wait for local Valhalla, then start web, mobile, tile-provider and route-engine in parallel |
+| `pnpm web` | `pnpm --filter web dev` → `next dev --turbopack` |
 | `pnpm app` | `pnpm --filter mobile dev` → `expo start` |
 | `pnpm app:android` | `pnpm --filter mobile android` → prebuild + `run:android` (dev client) |
 | `pnpm tiles` | `pnpm --filter tile-provider dev` → `tsx watch src/index.ts` |
 | `pnpm engine` | `pnpm --filter route-engine dev` → `tsx watch src/index.ts` |
 | `pnpm lint` | `biome lint` (the only real linter) |
 | `pnpm dbg` / `dbm` / `dbp` | `drizzle-kit generate` / `migrate` / `push` |
-| `pnpm test` | Route engine, shared route edits and web navigation |
+| `pnpm test` | Tile provider, route engine, shared, web and mobile tests |
 
 ### Local dev order
 
 1. `pnpm dbm` (or `dbp`) — apply migrations to Postgres
-2. `pnpm dev` — all four workspace apps; Valhalla is a separate service
+2. Build the local graph once with `./services/valhalla/build.sh`. Run `pnpm dev` to start Valhalla and all four apps.
 3. `pnpm app:android` — the mobile app needs `EXPO_PUBLIC_API_URL` pointing at your **LAN** IP, not `localhost`
 
 ### Linting
@@ -1335,6 +1420,7 @@ flowchart LR
   D --> S["source<br/>COPY . ."]
   S --> WB["web-build<br/>ARG DATABASE_URL<br/>ARG NEXT_PUBLIC_TILE_SERVER_URL<br/>pnpm --filter web build"]
   WB --> W["web<br/>.next/standalone → /app<br/>CMD node apps/web/server.js"]
+  W -->|.next/static| H["apps/web/http/Dockerfile<br/>Brotli + gzip → Nginx"]
   S --> TB["tiles-build<br/>pnpm deploy --prod<br/>tile-provider"]
   TB --> T["tiles<br/>tsx src/index.ts<br/>TILES_DB_PATH=/app/data/south-india.mbtiles"]
   S --> M["mobile<br/>expo start --web --port 8081"]
@@ -1345,11 +1431,11 @@ flowchart LR
   three-manifest list left `@repo/gpx`, `@repo/maps`, `@repo/units`, `@repo/types`, `@repo/tiles`,
   `apps/mobile` and `apps/tile-provider` without `node_modules` symlinks.
 - `DATABASE_URL` is a build `ARG` only because the DB module is imported while Next collects page data;
-  the runtime value comes from the environment. `NEXT_PUBLIC_TILE_SERVER_URL` is a build arg because
+  the runtime value comes from the environment. `NEXT_PUBLIC_PMTILES_URL` and `NEXT_PUBLIC_TILE_SERVER_URL` are build args because
   Next inlines `NEXT_PUBLIC_*` into the browser bundle.
 - The tile target runs `pnpm deploy --prod --legacy` to get a self-contained copy of the tile-provider,
-  its workspace packages and production dependencies. `tsx` stays a devDependency, so the runtime
-  installs it globally.
+  its workspace packages and production dependencies. The tile provider and route engine start with
+  `node --import tsx src/index.ts` so the TypeScript loader runs in the server process.
 - The mobile target runs `pnpm deploy --legacy` for just the mobile workspace, then the Expo/Metro dev
   server. It is not a production mobile build; native binaries still ship through EAS (`f2e55542-…`,
   owner `redstonenights-team`). `metro.config.js` reads `packages/shared/theme.css` through a relative
@@ -1361,9 +1447,17 @@ flowchart LR
 
 | Service | Port | Notes |
 | --- | --- | --- |
-| `web` | 3000 | Next.js app + API + Better Auth. Reads `apps/web/.env` if present. |
+| `web` | 3000 | Nginx serves the Next build's static assets and proxies other requests to `web-next`. |
+| `web-next` | 3000 (internal) | Next.js app, API and Better Auth. Reads `apps/web/.env` if present. |
 | `tiles` | 4000 | Read-only bind mount of `apps/tile-provider/data`; `TILES_DB_PATH=/app/data/south-india.mbtiles`. |
 | `mobile` | 8081 | Expo/Metro bundler and web preview. Reads `apps/mobile/.env` if present. |
+
+Compose supplies `web-next` as a build context for `web`. Both images therefore
+use the same build ID and chunk names. The HTTP image precompresses JS and CSS
+of at least 1 KiB with Brotli and gzip. Nginx serves whole JS, CSS and WOFF2
+files under `/_next/static/` with immutable caching. It passes byte ranges,
+missing assets and all application traffic to Next with request and response
+buffering disabled. Its upstream pool retires idle sockets after 10 seconds.
 
 The `.mbtiles` is deliberately **not** baked into the image. `.dockerignore` excludes `**/*.mbtiles` and
 `**/*.osm.pbf` (they are hundreds of MB), and Compose mounts the data directory into the tile container
@@ -1428,13 +1522,11 @@ inlines them.
 
 | Item | Where |
 |---|---|
-| `@repo/maps` missing from `transpilePackages` | `next.config.ts` — masked by `dev --webpack`. **Removing `--webpack` will break the build.** |
-| Commented-out speed chart references `LineChart`/`Line` which are **not imported** | `charts/ActivityChart.tsx:154` — un-commenting will not compile. |
 | `lat`/`lng` arrays built then discarded | `packages/gpx/src/streams.ts` — dead work on every call. |
 | `MetaDataSchema` exported, zero call sites | `packages/validation` |
 | `preferences.theme` collected, stored, never applied | see [[#14. `apps/web` — routes, data fetching, components]] |
 | The recorder's `3D` toggle only changes a button colour | `is3dMode` is never passed to `MapView` |
-| `segments` / `best_efforts` tabs are hardcoded static cards | mobile `TabViews.tsx` |
+| Segment comparisons and best efforts have no data source yet | Mobile `TabViews.tsx` shows empty states. |
 | Three different `SPORTS` lists (recorder: 3, save: 4, manual: 5) | mobile |
 | Two different "default" preference objects | `useOnboarding.DEFAULT_PREFS` (`system`/`24h`) vs `ActivityFeed.DEFAULT_PREFERENCES` (`light`/`12h`) |
 | `ActivityPoint.speed`/`accuracy` are validated then discarded | mobile normalizer drops them |
@@ -1497,6 +1589,16 @@ inlines them.
 | 5 | `packages/validation/src/zodSchema.ts` | The input contract |
 | 6 | `packages/gpx/src/{parser,verify,haversine,simplify,polyline,stats,streams}.ts` | The math |
 | 7 | `packages/db/src/queries/activities.ts` | `CreateActivity` — the transaction |
+
+### "How are routes generated?"
+
+| Concern | File |
+|---|---|
+| Authenticated engine calls | `apps/web/app/api/routes/{engine,routing}.ts` |
+| Loop search and request budget | `apps/route-engine/src/loop/{search,candidate,budget}.ts` |
+| Route quality and geometry | `apps/route-engine/src/loop/quality.ts`, `apps/route-engine/src/geo/analysis.ts` |
+| Custom paths and pin corrections | `apps/route-engine/src/server/{path,nearby}.ts` |
+| Valhalla transport and validation | `apps/route-engine/src/valhalla/{client,route,locate,status}.ts` |
 
 ### "How does the route library load?"
 

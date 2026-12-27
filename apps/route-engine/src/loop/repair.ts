@@ -1,5 +1,9 @@
 import { bearingBetween, destination, distanceBetween, projectShape, type GeoPoint } from "../geo/index.js"
-import { MAX_DISTANCE_ERROR, MAX_REFINE_DISTANCE_ERROR } from "./config.js"
+import {
+  ALTERNATIVE_START_DISTANCE_MAX_METERS,
+  MAX_DISTANCE_ERROR,
+  MAX_REFINE_DISTANCE_ERROR,
+} from "./config.js"
 import type { Candidate, CandidateSeed } from "./types.js"
 
 /**
@@ -35,12 +39,36 @@ function eraseExcursions(shape: GeoPoint[], target: number): GeoPoint[] {
   return path
 }
 
+/** If the only way out is also the way back, try the junction where the
+ * two directions diverge. Never turn a pure out-and-back into a circuit. */
+function withoutSharedApproach(path: GeoPoint[], origin: GeoPoint): GeoPoint[] {
+  let first = 0
+  let last = path.length - 1
+  while (last - first > 2) {
+    const out = path[first + 1]
+    const back = path[last - 1]
+    if (out.lat !== back.lat || out.lng !== back.lng) break
+    first++
+    last--
+  }
+  if (!first || distanceBetween(origin, path[first]) > ALTERNATIVE_START_DISTANCE_MAX_METERS) {
+    return []
+  }
+  return path.slice(first, last + 1)
+}
+
 /** The trimmed path supplies on-road vias only. Valhalla must route and
  * measure a new legal trip for the requested profile before it can be used. */
-export function repairSeed(candidate: Candidate, target: number): CandidateSeed | null {
+export function repairSeed(
+  candidate: Candidate,
+  target: number,
+  start: "origin" | "junction" = "origin"
+): CandidateSeed | null {
   const { shape, seed } = candidate
-  const path = eraseExcursions(shape, target)
+  const trimmed = eraseExcursions(shape, target)
+  const path = start === "junction" ? withoutSharedApproach(trimmed, seed.origin) : trimmed
   if (path.length < 4) return null
+  const origin = start === "junction" ? path[0] : seed.origin
 
   const { length, cumulative } = projectShape(path)
   if (length < target * (1 - MAX_DISTANCE_ERROR) || length > target * (1 + MAX_REFINE_DISTANCE_ERROR)) {
@@ -49,10 +77,11 @@ export function repairSeed(candidate: Candidate, target: number): CandidateSeed 
 
   const vias: CandidateSeed["vias"] = []
   let edge = 0
-  // Quarter points keep the reroute near the circuit while giving the router
-  // room to choose legal approaches to junctions and one-way streets.
-  for (const fraction of [0.25, 0.5, 0.75]) {
-    const distance = length * fraction
+  // A long circuit can lose kilometres to shortcuts when its start moves.
+  // Anchor the eighths as well as the quarters on those reroutes.
+  const sections = start === "junction" && length > 20_000 ? 8 : 4
+  for (let i = 1; i < sections; i++) {
+    const distance = length * i / sections
     while (cumulative[edge + 1] <= distance) edge++
     const point = destination(
       path[edge],
@@ -61,9 +90,10 @@ export function repairSeed(candidate: Candidate, target: number): CandidateSeed 
     )
     vias.push({
       point,
-      bearing: bearingBetween(seed.origin, point),
-      radiusMeters: distanceBetween(seed.origin, point),
+      bearing: bearingBetween(origin, point),
+      radiusMeters: distanceBetween(origin, point),
     })
   }
-  return { ...seed, id: `${seed.id}~repair`, vias }
+  const suffix = start === "junction" ? "junction" : "repair"
+  return { ...seed, id: `${seed.id}~${suffix}`, origin, atJunction: start === "junction", vias }
 }

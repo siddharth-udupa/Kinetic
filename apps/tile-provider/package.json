@@ -5,17 +5,22 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts"
+    "start": "node --import tsx src/index.ts",
+    "test": "node --import tsx --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@repo/tiles": "workspace:*",
     "@repo/validation": "workspace:*",
+    "aws4fetch": "^1.0.20",
     "cpeak": "^2.9.2",
-    "dotenv": "^17.4.2"
+    "dotenv": "^17.4.2",
+    "negotiator": "^1.0.0",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
+    "@types/negotiator": "^0.6.4",
     "@types/node": "^22.10.0",
-    "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   }
 }

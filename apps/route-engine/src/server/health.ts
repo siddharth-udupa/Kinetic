@@ -22,13 +22,14 @@ export async function health(
       },
     })
   } catch (error) {
+    if (!(error instanceof ValhallaError)) throw error
     response.status(503).json({
       status: "degraded",
       service: "route-engine",
       valhalla: {
         reachable: false,
-        code: error instanceof ValhallaError ? error.code : "unknown",
-        error: error instanceof Error ? error.message : "Unknown error",
+        code: error.code,
+        error: "Routing service unavailable",
       },
     })
   }

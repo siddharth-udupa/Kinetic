@@ -9,12 +9,14 @@ import MapStyleSchemeToggle from "./MapStyleSchemeToggle"
 export type TileProviderPickerProps = {
   currentProviderId: TileProviderId
   onSelectProvider: (providerId: TileProviderId) => void
+  compact?: boolean
   triggerStyle?: StyleProp<ViewStyle>
 }
 
 export default function TileProviderPicker({
   currentProviderId,
   onSelectProvider,
+  compact,
   triggerStyle,
 }: TileProviderPickerProps) {
   const [isPickerOpen, setIsPickerOpen] = useState(false)
@@ -25,14 +27,19 @@ export default function TileProviderPicker({
     <>
       <TouchableOpacity
         onPress={() => setIsPickerOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`Map style, ${activeProvider.name}`}
         style={triggerStyle}
-        className="absolute top-3 right-3 z-10 bg-surface border border-line-strong px-3 py-1.5 rounded-full shadow-md flex-row items-center active:opacity-80"
+        className={compact ? "size-11 items-center justify-center rounded-full bg-surface shadow-md active:opacity-80"
+          : "absolute top-3 right-3 z-10 bg-surface border border-line-strong px-3 py-1.5 rounded-full shadow-md flex-row items-center active:opacity-80"}
       >
-        <Ionicons name="layers" size={16} color={colors.accent} />
-        <Text className="text-ink text-xs font-semibold ml-1.5" numberOfLines={1}>
-          {activeProvider.name.split(" ")[0]}
-        </Text>
-        <Ionicons name="chevron-down" size={12} color={colors.inkMuted} style={{ marginLeft: 4 }} />
+        {compact ? <Ionicons name="layers-outline" size={22} color={colors.ink} /> : <>
+          <Ionicons name="layers" size={16} color={colors.accent} />
+          <Text className="text-ink text-xs font-semibold ml-1.5" numberOfLines={1}>
+            {activeProvider.name.split(" ")[0]}
+          </Text>
+          <Ionicons name="chevron-down" size={12} color={colors.inkMuted} style={{ marginLeft: 4 }} />
+        </>}
       </TouchableOpacity>
 
       <MapStyleModal visible={isPickerOpen} currentProviderId={currentProviderId}

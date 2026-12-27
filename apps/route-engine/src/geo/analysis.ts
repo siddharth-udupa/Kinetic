@@ -1,7 +1,5 @@
+import { METERS_PER_DEGREE, normalizeLongitude } from "./point.js"
 import type { GeoPoint } from "./types.js"
-
-const EARTH_RADIUS_METERS = 6_371_000
-const METERS_PER_DEGREE = (Math.PI / 180) * EARTH_RADIUS_METERS
 
 export type ProjectedPoint = {
   x: number
@@ -26,7 +24,7 @@ function key(x: number, y: number): string {
 }
 
 /**
- * Projects onto a local equirectangular plane at the supplied origin or shape mean.
+ * Projects onto a local equirectangular plane at the supplied origin or mean latitude.
  * At loop scale the error is far below one percent, and every metric below is
  * cheaper and easier to reason about in metres than in degrees.
  */
@@ -36,19 +34,16 @@ export function projectShape(shape: GeoPoint[], origin?: GeoPoint): ProjectedSha
   }
 
   if (!origin) {
-    let lat = 0
-    let lng = 0
-    for (const point of shape) {
-      lat += point.lat
-      lng += point.lng
-    }
-    origin = { lat: lat / shape.length, lng: lng / shape.length }
+    // Averaging longitudes on opposite sides of 180° can put the projection
+    // seam through a short route, turning a road into a 40,000 km segment.
+    const lat = shape.reduce((sum, point) => sum + point.lat, 0) / shape.length
+    origin = { lat, lng: shape[0].lng }
   }
 
   const { lat, lng } = origin
   const metersPerLng = METERS_PER_DEGREE * Math.cos((lat * Math.PI) / 180)
   const points = shape.map((point) => ({
-    x: (((point.lng - lng + 540) % 360) - 180) * metersPerLng,
+    x: normalizeLongitude(point.lng - lng) * metersPerLng,
     y: (point.lat - lat) * METERS_PER_DEGREE,
   }))
 
@@ -208,7 +203,8 @@ export function analyseOverlap(
         for (const earlierIndex of bucket) {
           const earlier = samples[earlierIndex]
           const separation = sample.distance - earlier.distance
-          if (separation < options.minSeparationMeters) continue
+          const alongRoute = closed ? Math.min(separation, projected.length - separation) : separation
+          if (alongRoute < options.minSeparationMeters) continue
 
           const dx = sample.x - earlier.x
           const dy = sample.y - earlier.y
@@ -218,7 +214,6 @@ export function analyseOverlap(
           nearbyRoad = true
           // Also catch a U-turn around a narrow median. Parallel roads on
           // different parts of a circuit can legitimately run side by side.
-          const alongRoute = closed ? Math.min(separation, projected.length - separation) : separation
           const shortTurnaround = turn > Math.PI / 2 && alongRoute <= options.maxTurnaroundDistanceMeters
           if (shortTurnaround || Math.abs(dx * sin - dy * cos) <= options.maxLateralOffsetMeters) {
             sameRoadSamples[earlierIndex] = 1
@@ -463,6 +458,7 @@ const MIN_REPEATED_OVERLAP_METERS = 5
  * road has its own metric and should not be penalized twice.
  */
 function repeatsRoadAt(
+  grid: Map<string, number[]>,
   points: ProjectedPoint[],
   point: ProjectedPoint,
   options: IntersectionOptions,
@@ -472,7 +468,18 @@ function repeatsRoadAt(
   const nearby: { index: number; a: ProjectedPoint; b: ProjectedPoint }[] = []
   const touchSq = options.touchMeters * options.touchMeters
 
-  for (let index = 0; index < points.length - 1; index++) {
+  // Reuse the segment index instead of walking the entire route for each
+  // shared vertex on a repeated road. Consider both sides of cell boundaries.
+  const cells = segmentCells(point, point, options.cellSize, options.touchMeters)
+  const indices = new Set<number>()
+  for (let x = cells.minX; x <= cells.maxX; x++) {
+    for (let y = cells.minY; y <= cells.maxY; y++) {
+      const bucket = grid.get(key(x, y))
+      if (!bucket) continue
+      for (const index of bucket) indices.add(index)
+    }
+  }
+  for (const index of indices) {
     const a = points[index]
     const b = points[index + 1]
     const closest = closestPointOnSegment(point, a, b)
@@ -480,18 +487,13 @@ function repeatsRoadAt(
     nearby.push({ index, a, b })
   }
 
+  nearby.sort((a, b) => a.index - b.index)
   for (let left = 0; left < nearby.length; left++) {
     for (let right = left + 1; right < nearby.length; right++) {
       const first = nearby[left]
       const second = nearby[right]
-      if (second.index - first.index <= 1) continue
-      if (
-        closed &&
-        second.index === points.length - 2 &&
-        first.index === 0
-      ) {
-        continue
-      }
+      const gap = second.index - first.index
+      if (gap <= 1 || (closed && gap === points.length - 2)) continue
 
       const overlap = collinearOverlapMeters(
         first.a,
@@ -531,14 +533,14 @@ export function selfIntersectionPoints(
   const closure = points[0]
   const closureTouchSq = options.touchMeters ** 2
   const closed = distanceSquared(closure, points[segmentCount]) <= closureTouchSq
-  const closureExclusionSq =
-    options.closureExclusionMeters * options.closureExclusionMeters
   const minTouchAngleSin = Math.sin(
     (options.minTouchAngleDegrees * Math.PI) / 180
   )
 
-  function isNearClosure(point: ProjectedPoint): boolean {
-    return closed && distanceSquared(point, closure) <= closureExclusionSq
+  function distanceAt(index: number, point: ProjectedPoint): number {
+    const start = points[index]
+    const closest = closestPointOnSegment(point, start, points[index + 1])
+    return cumulative[index] + Math.sqrt(distanceSquared(start, closest))
   }
 
   for (let index = 0; index < segmentCount; index++) {
@@ -577,12 +579,11 @@ export function selfIntersectionPoints(
             minTouchAngleSin
           )
           if (!point) continue
-          if (isNearClosure(point)) continue
-
-          const separation = Math.abs(
-            cumulative[index] - cumulative[otherIndex]
-          )
-          if (separation < options.minTouchSeparationMeters) continue
+          // Ignore adjacent travel around the start, but retain a junction
+          // revisited much later even when it is physically close to the start.
+          const separation = distanceAt(index, point) - distanceAt(otherIndex, point)
+          const alongRoute = closed ? Math.min(separation, projected.length - separation) : separation
+          if (alongRoute < options.minTouchSeparationMeters) continue
           touches.push(point)
         }
       }
@@ -602,7 +603,7 @@ export function selfIntersectionPoints(
   }
 
   for (const touch of touches) {
-    if (repeatsRoadAt(points, touch, options, minTouchAngleSin, closed)) {
+    if (repeatsRoadAt(grid, points, touch, options, minTouchAngleSin, closed)) {
       continue
     }
     crossings.push(touch)
@@ -618,17 +619,17 @@ export function selfIntersectionPoints(
       options.touchMeters
     )
     for (let index = 0; index < segmentCount; index++) {
-      if (cumulative[index] < closureEdge) continue
-      if (cumulative[index + 1] > projected.length - closureEdge) {
-        break
-      }
+      if (cumulative[index + 1] < closureEdge) continue
+      if (cumulative[index] > projected.length - closureEdge) break
 
       const closest = closestPointOnSegment(
         closure,
         points[index],
         points[index + 1]
       )
-      if (distanceSquared(closest, closure) <= closureTouchSq) {
+      if (distanceSquared(closest, closure) > closureTouchSq) continue
+      const distance = cumulative[index] + Math.sqrt(distanceSquared(points[index], closest))
+      if (distance >= closureEdge && distance <= projected.length - closureEdge) {
         crossings.push(closure)
         break
       }

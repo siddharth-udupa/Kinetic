@@ -1,8 +1,9 @@
-import { LOOP_BUDGET_MS, MAX_VALHALLA_CALLS } from "./config.js"
+import { LOOP_BUDGET_MS, MAX_VALHALLA_CALLS, MIN_ATTEMPT_TIMEOUT_MS } from "./config.js"
 import type { Budget } from "./types.js"
 
-export function createBudget(): Budget {
+export function createBudget(signal?: AbortSignal): Budget {
   return {
+    signal,
     calls: 0,
     deadline: performance.now() + LOOP_BUDGET_MS,
   }
@@ -10,7 +11,8 @@ export function createBudget(): Budget {
 
 export function canCall(budget: Budget): boolean {
   return (
-    budget.calls < MAX_VALHALLA_CALLS && performance.now() < budget.deadline
+    !budget.signal?.aborted && budget.calls < MAX_VALHALLA_CALLS &&
+    remainingBudgetMs(budget) >= MIN_ATTEMPT_TIMEOUT_MS
   )
 }
 

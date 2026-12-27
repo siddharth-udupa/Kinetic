@@ -1,3 +1,4 @@
+import BottomSheet, { BottomSheetScrollView, type BottomSheetProps } from "@gorhom/bottom-sheet"
 import type React from "react"
 import {
   ActivityIndicator,
@@ -84,13 +85,82 @@ type FullscreenProps = {
   onClose: () => void
 }
 
-export type ActionModalProps = CardProps | SheetProps | FullscreenProps
+// Docked sheets keep the map interactive. A fixed set of stops allows a screen
+// to provide its own handle and BottomSheetScrollView with sticky content.
+type FixedSheetProps = {
+  presentation: "docked"
+  visible: boolean
+  sheetRef: React.Ref<BottomSheet>
+  snapPoints: (number | string)[]
+} & Pick<BottomSheetProps, "children" | "index" | "animatedIndex" | "animatedPosition" | "style" | "handleComponent" | "animationConfigs">
+
+type DockedSheetProps = {
+  presentation: "docked"
+  visible: boolean
+  children: React.ReactNode
+  collapsedHeight: number
+  topInset: number
+  expanded: boolean
+  onExpandedChange: (expanded: boolean) => void
+  animatedPosition?: BottomSheetProps["animatedPosition"]
+}
+
+export type ActionModalProps = CardProps | SheetProps | FullscreenProps | FixedSheetProps | DockedSheetProps
+
+const dockedDefaults: Omit<BottomSheetProps, "children"> = {
+  accessible: false,
+  enableContentPanningGesture: true,
+  enableOverDrag: false,
+  animateOnMount: false,
+  activeOffsetY: [-8, 8],
+}
 
 export function ActionModal(props: ActionModalProps) {
   const insets = useSafeAreaInsets()
   const reduced = useReducedMotion()
   const { colors } = useTheme()
   if (!props.visible) return null
+  if (props.presentation === "docked" && "snapPoints" in props) {
+    return (
+      <BottomSheet {...dockedDefaults}
+        ref={props.sheetRef}
+        index={props.index}
+        snapPoints={props.snapPoints}
+        enableDynamicSizing={false}
+        animatedIndex={props.animatedIndex}
+        animatedPosition={props.animatedPosition}
+        animationConfigs={props.animationConfigs}
+        backgroundComponent={null}
+        handleComponent={props.handleComponent}
+        style={props.style}
+      >
+        {props.children}
+      </BottomSheet>
+    )
+  }
+  if (props.presentation === "docked") {
+    return (
+      <BottomSheet {...dockedDefaults}
+        index={props.expanded ? 1 : 0}
+        snapPoints={[props.collapsedHeight]}
+        enableDynamicSizing
+        topInset={props.topInset}
+        animatedPosition={props.animatedPosition}
+        onChange={index => props.onExpandedChange(index > 0)}
+        backgroundStyle={{ backgroundColor: colors.surface, borderRadius: 22 }}
+        handleIndicatorStyle={{ backgroundColor: colors.lineStrong, width: 42 }}
+        style={{ shadowColor: colors.ink, shadowOpacity: 0.12, shadowRadius: 12, elevation: 8 }}
+      >
+        <BottomSheetScrollView
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }}
+        >
+          {props.children}
+        </BottomSheetScrollView>
+      </BottomSheet>
+    )
+  }
   const fullscreen = props.presentation === "fullscreen"
   const sheet = props.presentation === "sheet"
   const dismiss = "closeOnBackdropPress" in props && props.closeOnBackdropPress === false ? undefined : props.onClose

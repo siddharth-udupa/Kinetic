@@ -1,13 +1,7 @@
 "use client"
 
-import { useId, type ReactNode } from "react"
-import { COLORS, getColors } from "@repo/shared"
-import type { OnboardingPrefs, PrefValue } from "@repo/units"
+import type { ReactNode } from "react"
 import { ICONS, type IconName } from "./icons"
-
-export type { IconName }
-
-const ChevronForward = ICONS["chevron-forward"]
 
 /** Focus ring for every control. Mobile draws its own; a browser needs an explicit one. */
 const FOCUS =
@@ -15,82 +9,64 @@ const FOCUS =
 const RADIO_FOCUS =
   "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
 
-// The frame every slide shares: a scrolling body and a pinned footer. Centring
-// uses `my-auto` on the column, because a centred flex child is clipped off the
-// top once it outgrows the box, which happens on the shortest viewports.
+// Keep the controls reachable when a short viewport or zoom needs scrolling.
 export function SlideShell({
   children,
-  footer,
-  center = false,
+  onBack,
+  onNext,
+  nextLabel = "Next",
+  disabled = false,
+  loading = false,
 }: {
   children: ReactNode
-  footer?: ReactNode
-  center?: boolean
+  onBack?: () => void
+  onNext: () => void
+  nextLabel?: string
+  disabled?: boolean
+  loading?: boolean
 }) {
+  const Back = ICONS["arrow-back"]
+  const Next = ICONS["arrow-forward"]
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div
-        className={[
-          "ob-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-2",
-          footer ? "pb-4" : "pb-7",
-        ].join(" ")}
-      >
-        <div className={`mx-auto w-full max-w-xl ${center ? "my-auto" : ""}`}>{children}</div>
+    <>
+      <div className="ob-scroll -mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3">
+        <div inert={loading} className="ob-slide-in my-auto">{children}</div>
       </div>
-
-      {footer ? (
-        <div className="shrink-0 px-6 pt-1 pb-1">
-          <div className="mx-auto w-full max-w-xl">{footer}</div>
-        </div>
-      ) : null}
-    </div>
+      <div className="flex shrink-0 gap-3 pt-3 sm:pt-5">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            disabled={loading}
+            className={`flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-5 font-semibold text-ink hover:bg-surface-muted disabled:cursor-not-allowed motion-safe:transition-colors sm:px-7 ${FOCUS}`}
+          >
+            <Back size={17} aria-hidden />
+            Back
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onNext}
+          disabled={disabled || loading}
+          aria-busy={loading}
+          className={`flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent font-semibold text-on-accent enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted motion-safe:transition-colors ${FOCUS}`}
+        >
+          {nextLabel}
+          {loading ? <Spinner /> : <Next size={17} aria-hidden />}
+        </button>
+      </div>
+    </>
   )
 }
 
-/** Icon plate, heading and subheading. */
-export function SlideHeading({
-  icon,
-  eyebrow,
-  title,
-  subtitle,
-}: {
-  icon?: IconName
-  eyebrow?: string
-  title: string
-  subtitle?: string
-}) {
+export function SlideHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="mb-7">
-      {icon ? (
-        <div className="mb-5">
-          <IconBadge icon={icon} />
-        </div>
-      ) : null}
-
-      {eyebrow ? (
-        <p className="mb-2.5 text-xs font-semibold tracking-widest text-accent-text uppercase">
-          {eyebrow}
-        </p>
-      ) : null}
-
-      <h2 className="text-[28px] leading-9 font-bold text-balance text-ink">{title}</h2>
-
-      {subtitle ? (
-        <p className="mt-3 text-[15px] leading-6 text-pretty text-ink-secondary">{subtitle}</p>
-      ) : null}
-    </div>
-  )
-}
-
-export function IconBadge({ icon, size = 48 }: { icon: IconName; size?: number }) {
-  const Icon = ICONS[icon]
-
-  return (
-    <div
-      className="flex items-center justify-center rounded-2xl bg-accent-soft text-accent"
-      style={{ width: size, height: size }}
-    >
-      <Icon size={Math.round(size * 0.46)} strokeWidth={2} aria-hidden />
+    <div className="mb-5 flex items-center justify-between gap-3 sm:mb-6">
+      <h1 className="text-[26px] leading-tight font-bold tracking-tight text-balance text-ink sm:text-3xl">
+        {title}
+      </h1>
+      {children}
     </div>
   )
 }
@@ -98,7 +74,7 @@ export function IconBadge({ icon, size = 48 }: { icon: IconName; size?: number }
 function Spinner() {
   return (
     <svg
-      className="animate-spin"
+      className="motion-safe:animate-spin"
       width="20"
       height="20"
       viewBox="0 0 24 24"
@@ -151,64 +127,15 @@ export function PrimaryButton({
   )
 }
 
-export function GhostButton({
-  label,
-  onPress,
-  icon,
-}: {
-  label: string
-  onPress: () => void
-  icon?: IconName
-}) {
-  const Icon = icon ? ICONS[icon] : null
-
-  return (
-    <button
-      type="button"
-      onClick={onPress}
-      aria-label={label}
-      className={`flex h-14 flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[15px] font-semibold transition active:opacity-70 ${FOCUS}`}
-    >
-      <span className="text-ink-secondary">{label}</span>
-      {Icon ? <Icon size={17} strokeWidth={2} className="text-ink-muted" aria-hidden /> : null}
-    </button>
-  )
-}
-
-/** Low-emphasis inline action for "…or just accept the default" moments. */
-export function TextAction({
-  label,
-  onPress,
-  icon = "chevron-forward",
-}: {
-  label: string
-  onPress: () => void
-  icon?: IconName
-}) {
-  const Icon = ICONS[icon]
-
-  return (
-    <button
-      type="button"
-      onClick={onPress}
-      aria-label={label}
-      className={`flex cursor-pointer items-center gap-1 py-2 text-start text-accent-text active:opacity-60 ${FOCUS}`}
-    >
-      <span className="text-sm font-semibold">{label}</span>
-      <Icon size={14} strokeWidth={2} aria-hidden />
-    </button>
-  )
-}
-
-/** Selected state is a border, a tint and a filled dot — never a solid fill. */
-export function RadioDot({ selected }: { selected: boolean }) {
+function RadioDot({ selected }: { selected: boolean }) {
   return (
     <span
-      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+      aria-hidden
+      className={`grid size-5 shrink-0 place-items-center rounded-full border-2 motion-safe:transition-colors ${
         selected ? "border-accent" : "border-line-strong"
       }`}
     >
-      {selected ? <span className="h-2.5 w-2.5 rounded-full bg-accent" /> : null}
+      <span className={`size-2.5 rounded-full bg-accent motion-safe:transition-transform motion-safe:duration-200 ${selected ? "scale-100" : "scale-0"}`} />
     </span>
   )
 }
@@ -218,7 +145,6 @@ export function ChoiceCard({
   icon,
   title,
   subtitle,
-  chips,
   selected,
   onPress,
 }: {
@@ -226,7 +152,6 @@ export function ChoiceCard({
   icon: IconName
   title: string
   subtitle: string
-  chips?: string[]
   selected: boolean
   onPress: () => void
 }) {
@@ -234,103 +159,18 @@ export function ChoiceCard({
 
   return (
     <label
-      className={`mb-3 block w-full cursor-pointer rounded-2xl border-2 p-5 text-start transition active:opacity-80 ${RADIO_FOCUS} ${
-        selected
-          ? "border-accent bg-accent-soft"
-          : "border-line bg-surface hover:bg-surface-hover"
+      className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 text-start motion-safe:transition-colors motion-safe:duration-200 sm:gap-4 sm:p-4 ${RADIO_FOCUS} ${
+        selected ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-line-strong"
       }`}
     >
       <input type="radio" name={name} checked={selected} aria-label={title} onChange={onPress} className="sr-only" />
-      <span className="flex items-start justify-between">
-        <span
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-            selected ? "bg-accent text-on-accent" : "bg-surface-muted text-ink-secondary"
-          }`}
-        >
-          <Icon size={20} strokeWidth={2} aria-hidden />
-        </span>
-        <RadioDot selected={selected} />
+      <Icon size={22} className={`shrink-0 motion-safe:transition-colors ${selected ? "text-accent-text" : "text-ink-muted"}`} aria-hidden />
+      <span className="flex-1">
+        <span className="block text-base font-semibold text-ink">{title}</span>
+        <span className="mt-0.5 block text-sm text-ink-secondary">{subtitle}</span>
       </span>
-
-      <span className="mt-4 block text-[17px] font-semibold text-ink">{title}</span>
-      <span className="mt-1 block text-[14px] leading-5 text-ink-secondary">{subtitle}</span>
-
-      {chips ? (
-        <span className="mt-3.5 flex flex-wrap gap-2">
-          {chips.map((chip) => (
-            <Chip key={chip} label={chip} />
-          ))}
-        </span>
-      ) : null}
+      <RadioDot selected={selected} />
     </label>
-  )
-}
-
-/** Segmented control: the chosen option is lifted onto a raised pill. */
-export function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { label: string; value: T }[]
-  value: T
-  onChange: (value: T) => void
-}) {
-  const name = useId()
-
-  return (
-    <div role="radiogroup" className="flex gap-1 rounded-xl bg-surface-muted p-1">
-      {options.map((option) => {
-        const selected = option.value === value
-
-        return (
-          <label
-            key={option.value}
-            className={`flex h-10 flex-1 cursor-pointer items-center justify-center rounded-lg border px-1 transition active:opacity-70 ${RADIO_FOCUS} ${
-              selected
-                ? "border-raised-border bg-raised text-accent-text"
-                : "text-ink-secondary hover:bg-track-hover"
-            }`}
-          >
-            <input
-              type="radio"
-              name={name}
-              checked={selected}
-              onChange={() => onChange(option.value)}
-              className="sr-only"
-            />
-            <span className="truncate text-[13px] font-semibold">{option.label}</span>
-          </label>
-        )
-      })}
-    </div>
-  )
-}
-
-/** A labelled segmented control. */
-export function SettingRow<K extends keyof OnboardingPrefs>({
-  label,
-  icon,
-  options,
-  value,
-  onChange,
-}: {
-  label: string
-  icon: IconName
-  options: { label: string; value: PrefValue<K> }[]
-  value: PrefValue<K>
-  onChange: (value: PrefValue<K>) => void
-}) {
-  const Icon = ICONS[icon]
-
-  return (
-    <div className="mb-4">
-      <div className="mb-2.5 flex items-center gap-2">
-        <Icon size={15} strokeWidth={2} className="text-ink-muted" aria-hidden />
-        <span className="text-[13px] font-semibold text-ink-secondary">{label}</span>
-      </div>
-      <Segmented options={options} value={value} onChange={onChange} />
-    </div>
   )
 }
 
@@ -366,94 +206,5 @@ export function Banner({
         {children}
       </div>
     </div>
-  )
-}
-
-export function Chip({ label }: { label: string }) {
-  return (
-    <span className="rounded-md bg-surface-muted px-2.5 py-1 text-xs font-semibold text-ink-secondary">
-      {label}
-    </span>
-  )
-}
-
-export function ReviewRow({
-  label,
-  value,
-  onPress,
-  isLast = false,
-}: {
-  label: string
-  value: string
-  onPress: () => void
-  isLast?: boolean
-}) {
-  return (
-    <>
-      <button
-        type="button"
-        onClick={onPress}
-        aria-label={`${label}: ${value}. Change`}
-        className={`flex w-full cursor-pointer items-center justify-between py-3.5 text-start transition active:opacity-60 ${FOCUS}`}
-      >
-        <span className="text-[15px] text-ink-secondary">{label}</span>
-        <span className="flex flex-1 items-center justify-end gap-1.5 pl-4">
-          <span className="truncate text-[15px] font-semibold text-ink">{value}</span>
-          <ChevronForward className="text-ink-muted" size={16} strokeWidth={2} aria-hidden />
-        </span>
-      </button>
-
-      {isLast ? null : <div className="h-px bg-line" />}
-    </>
-  )
-}
-
-export function ReviewSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="mb-4">
-      <h3 className="mb-2.5 text-xs font-semibold tracking-widest text-ink-muted uppercase">
-        {title}
-      </h3>
-      <div className="rounded-2xl border border-line bg-surface px-4">{children}</div>
-    </section>
-  )
-}
-
-/** Hoisted: declared inside the renderer, it would remount on every render. */
-function PreviewHalf({ tone }: { tone: "light" | "dark" }) {
-  // The palette for `tone`, not the live one: showing the theme the athlete has
-  // not picked yet is the point of the thumbnail.
-  const p = getColors(tone)
-
-  return (
-    <span className="block h-full flex-1 px-1.5 py-2" style={{ backgroundColor: p.surface }}>
-      <span className="mb-1 block h-1 w-4 rounded-full" style={{ backgroundColor: p.lineStrong }} />
-      <span className="mb-1 block h-1 w-6 rounded-full" style={{ backgroundColor: p.line }} />
-      <span className="block h-1 w-5 rounded-full" style={{ backgroundColor: p.accent }} />
-    </span>
-  )
-}
-
-/** Miniature of the app in a given theme, so the choice is made by looking. */
-export function ThemePreview({ scheme }: { scheme: "light" | "dark" | "system" }) {
-  const dominant = scheme === "system" ? "light" : scheme
-
-  return (
-    <span
-      className="block h-16 w-full overflow-hidden rounded-xl border"
-      style={{ borderColor: getColors(dominant).lineStrong }}
-    >
-      <span className="flex h-full flex-1">
-        {scheme === "system" ? (
-          <>
-            <PreviewHalf tone="light" />
-            <span className="w-px" style={{ backgroundColor: COLORS.light.inkDisabled }} />
-            <PreviewHalf tone="dark" />
-          </>
-        ) : (
-          <PreviewHalf tone={scheme} />
-        )}
-      </span>
-    </span>
   )
 }

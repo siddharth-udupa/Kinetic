@@ -6,6 +6,7 @@ node_modules
 
 # env files
 .env
+.env.vercel
 .env.local
 
 # logs
@@ -16,6 +17,9 @@ node_modules
 
 # Personal Notes
 PersonalNotes.md
+PROFILE-PROGRESS.md
+ROUTE-BUILDER.md
+/docs/ROUTE-ENGINE-PLAN.md
 
 # Valhalla graph, elevation tiles and build logs (see services/valhalla)
 services/valhalla/custom_files/
