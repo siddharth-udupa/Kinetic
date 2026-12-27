@@ -11,6 +11,25 @@ restart.
 SQLite access lives in `@repo/tiles` (`packages/tiles`) so the web/mobile apps
 can read tiles directly later without going through HTTP.
 
+## PMTiles archive
+
+Set `PMTILES_SOURCE` in this service’s `.env` and restart it to switch both clients.
+In `u3` mode the server signs bounded range requests to Altare. Local files are
+optional. Without MBTiles only the archive and health endpoints are available.
+
+In `local` mode the server serves `GET /south-india.pmtiles` with byte ranges when
+`south-india.pmtiles` is next to the configured MBTiles file. The server still
+requires MBTiles at startup. To generate a new archive with the
+[go-pmtiles CLI](https://github.com/protomaps/go-pmtiles), run from the repository root.
+
+```bash
+cd apps/tile-provider/data
+pmtiles convert south-india.mbtiles south-india.pmtiles
+pmtiles verify south-india.pmtiles
+```
+
+See [web and mobile map configuration](../../docs/README.md#map-archive) for deployment.
+
 ## Run
 
 Put a compatible, gzip-compressed vector tileset at

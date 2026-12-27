@@ -150,7 +150,7 @@ export function applyMapLibrePaint(
 export function getMapLibreStyle(
   id: TileProviderId = DEFAULT_TILE_PROVIDER,
   scheme?: TileStyleScheme,
-  options?: { layers?: boolean }
+  options?: { layers?: boolean; archiveUrl?: string }
 ): MapLibreStyle {
   const provider = getTileProvider(
     scheme ? getTileProviderForScheme(id, scheme) : id
@@ -158,12 +158,16 @@ export function getMapLibreStyle(
   const layers =
     provider.type === "vector" ? provider.layers : rasterLayers(provider)
 
+  const source = provider.type === "vector" && options?.archiveUrl
+    ? { type: provider.type, url: `pmtiles://${options.archiveUrl}`, attribution: provider.attribution }
+    : getTileSource(provider)
+
   return {
     version: 8,
     ...(provider.type === "vector" && provider.glyphs
       ? { glyphs: provider.glyphs }
       : {}),
-    sources: { [BASE_MAP_SOURCE_ID]: getTileSource(provider) },
+    sources: { [BASE_MAP_SOURCE_ID]: source },
     // `VectorTileLayer` deliberately keeps paint/layout as loose records: the
     // cartographic definitions are data, not TS literals, so the style-spec
     // union cannot describe a heterogeneous layer list without casting.

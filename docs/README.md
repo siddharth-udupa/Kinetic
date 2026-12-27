@@ -6,8 +6,8 @@ Run the commands below from the repository root.
 
 ## Local development
 
-Set up the local tileset before starting the apps. See the
-[tile-provider README](../apps/tile-provider/README.md).
+For local maps, see the [tile-provider README](../apps/tile-provider/README.md).
+For maps hosted on Altare, see [Map archive](#map-archive).
 
 ```bash
 pnpm dev
@@ -33,6 +33,30 @@ the routing container.
 If Valhalla is down, routing requests fail with `502`. The engine keeps the
 configured upstream address private and has no public fallback. See the
 [route engine README](../apps/route-engine/README.md) for limits and live tests.
+
+## Map archive
+
+Both apps read `/south-india.pmtiles` directly from the tile provider.
+Run `pnpm tiles` in either mode. Change `PMTILES_SOURCE` in
+`apps/tile-provider/.env`, restart the provider and reload the maps.
+Neither client needs a new build to switch sources.
+
+- `local` uses the PMTiles archive beside the MBTiles file in
+  `apps/tile-provider/data`.
+- `u3` signs range reads for `kinetic-tiles/south-india.pmtiles`. Configure
+  `U3_BUCKET`, `Endpoint`, `Region`, `Access_Key_ID` and `Secret_Access_Key`
+  only on the tile provider. Use a read-only key scoped to the bucket.
+  Clients can read ranges of this map without credentials. The bucket stays
+  private. Local files are optional. Mount MBTiles to also enable XYZ and metadata.
+
+For deployment, set `NEXT_PUBLIC_TILE_SERVER_URL` on web and
+`EXPO_PUBLIC_TILE_SERVER_URL` on mobile to the provider's public HTTPS origin
+before building. For development a phone needs a reachable LAN address.
+Compose takes the web URL as a build argument from the shell.
+
+Keep `NEXT_PUBLIC_PMTILES_URL` and `EXPO_PUBLIC_PMTILES_URL` set to
+`/south-india.pmtiles`. A full archive URL overrides the provider, and an
+empty value selects XYZ tiles.
 
 ## Docker
 
@@ -61,7 +85,7 @@ not baked into the image. The tile server's health is at
 http://localhost:4000/health and a sample tile at
 http://localhost:4000/tiles/8/181/117.pbf.
 
-The containers read `apps/web/.env` and `apps/mobile/.env` when those files
+The containers read `apps/web/.env`, `apps/tile-provider/.env` and `apps/mobile/.env` when those files
 exist. Copy each `.env.example` if they are missing. For a physical phone, set
 `REACT_NATIVE_PACKAGER_HOSTNAME` and the `EXPO_PUBLIC_*` URLs to your LAN IP and
 restart `mobile` (Metro inlines those values when it bundles).

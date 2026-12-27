@@ -1206,9 +1206,11 @@ thread, keeping the last selection visible after release.
 ### The self-hosting decision
 
 > [!important] The default map on **both** platforms is a self-hosted South-India vector tileset
-> Not OpenStreetMap. `DEFAULT_TILE_PROVIDER = "southIndia"`, served from
-> `apps/tile-provider/data/south-india.mbtiles`. The source extract and generated
-> tileset are local files. See the [tile-provider README](../apps/tile-provider/README.md).
+> `DEFAULT_TILE_PROVIDER = "southIndia"`. Both clients can read PMTiles through
+> `south-india.pmtiles`. The tile provider streams bounded ranges
+> from the local archive or signs requests to the private Altare U3 object.
+> A blank client archive URL selects XYZ tiles from MBTiles.
+> Both formats share the same styles. See the [tile-provider README](../apps/tile-provider/README.md).
 
 ### The data flow
 
@@ -1218,6 +1220,7 @@ flowchart LR
     PBF["south-india.osm.pbf<br/>483 MB"] --> LUA["data/process.lua<br/>OSM tags → layer/class/minzoom"]
     CFG["data/config.json<br/>layer zoom ranges"] --> TILE
     LUA --> TILE["south-india.mbtiles<br/>SQLite, gzip MVT"]
+    TILE -->|go-pmtiles| ARCHIVE["south-india.pmtiles"]
   end
   subgraph Serve["Runtime"]
     TILE -->|"readonly: true"| TP["apps/tile-provider<br/>Cpeak on :4000"]
@@ -1225,6 +1228,9 @@ flowchart LR
   subgraph Client
     ST["@repo/maps<br/>southIndiaLayers + style"] --> MAP["MapLibre GL / Native"]
     MAP -->|"GET /tiles/{z}/{x}/{y}.pbf"| TP
+    MAP -->|"PMTiles ranges"| TP
+    TP -->|"local"| ARCHIVE
+    TP -->|"u3 signed GET"| U3["Altare U3 / south-india.pmtiles"]
   end
 ```
 
@@ -1234,7 +1240,7 @@ flowchart LR
 |---|---|---|---|
 | `openstreetmap` | raster | `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png` | max 19 |
 | `esriSatellite` | raster | Esri World Imagery — ⚠️ **`{z}/{y}/{x}`**, row before column | max 19 |
-| **`southIndia`** ⭐ | **vector** | `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf` | **4–14** |
+| **`southIndia`** ⭐ | **vector** | PMTiles or `${TILE_SERVER_URL}/tiles/{z}/{x}/{y}.pbf` | **4–14** |
 | `southIndiaDark` | vector | same tiles, dark palette | **4–14** |
 
 `southIndia` carries `bounds: [73.193, 7.812, 81.638, 16.479]` (South India) and
@@ -1286,19 +1292,22 @@ Cpeak `^2.9.2` (zero-dependency Node HTTP micro-framework), run directly from TS
 ```mermaid
 flowchart TD
   BOOT["index.ts: top-level await"] --> EX["existsSync(TILES_DB_PATH)?"]
-  EX -- no --> EXIT1["process.exit(1) with a helpful message"]
+  EX -- "no, local" --> EXIT1["process.exit(1) with a helpful message"]
+  EX -- "no, U3" --> SERVE
   EX -- yes --> OPEN["openMbtiles() — readonly, fileMustExist"]
   OPEN --> CHECK["Read metadata, check pbf format and sample tile gzip header"]
-  CHECK --> SERVE["Log tileset details and listen (default :4000)"]
+  CHECK --> SERVE["Log source and listen (default :4000)"]
 ```
 
 | Endpoint | Response |
 |---|---|
+| `GET /south-india.pmtiles` | HTTP byte ranges from local storage or signed U3 reads (up to 4 MiB per U3 request) |
 | `GET /tiles/:z/:x/:y[.pbf]` | `application/vnd.mapbox-vector-tile` + `content-encoding: gzip`, **ETag = tileset fingerprint (size + mtime) + tile coordinate**, `cache-control: public, max-age=21600` (six hours), **304** on matching `If-None-Match`, `400` with Zod issues, `404` JSON |
 | `GET /health` | `{ status, format, minzoom, maxzoom }` from startup, `no-store` |
 | `GET /metadata` | Startup metadata incl. `vectorLayers`, weak ETag revalidation and precompressed gzip/Brotli variants for JSON of at least 1 KiB |
 
-All three are unauthenticated and CORS-open for any origin (a single `app.beforeEach(cors())`).
+Without MBTiles, U3 mode serves only the archive and a minimal health response.
+All endpoints are unauthenticated and CORS-open for any origin (a single `app.beforeEach(cors())`).
 
 **The two structural gotchas:**
 1. **`.pbf` is handled by suffix-stripping inside `parseCoord`, not by a second route.** A Cpeak `:param` matches a whole path segment, so one route answers both forms. *Adding* `/tiles/:z/:x/:y.pbf` would land on the same router node and **throw as a duplicate at boot.**
@@ -1330,6 +1339,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | `DATABASE_URL_DIRECT` | `drizzle.config.ts` only | Unpooled connection for migrations (DDL) | ✅ |
 | `BETTER_AUTH_SECRET` | Better Auth implicitly | Signs session tokens | ✅ |
 | `BETTER_AUTH_URL` | Better Auth implicitly | Canonical origin → cookie domain/secure | ✅ |
+| `NEXT_PUBLIC_PMTILES_URL` | `apps/web/components/map/MapClient.tsx` | Archive path or absolute URL for both South India palettes, set at build time | ✅ |
 | `NEXT_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` | Base URL of the tile service | ✅ |
 | `ROUTE_ENGINE_URL` | `app/api/routes/engine.ts` | Private routing service, defaults to `http://localhost:8003` | ✅ |
 | `CLEINT_ID` | `lib/auth.ts` | Google OAuth client id — ⚠️ **misspelled** | ✅ |
@@ -1342,6 +1352,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | Var | Read by |
 |---|---|
 | `EXPO_PUBLIC_API_URL` | `src/lib/env.ts` requires this backend URL at startup. The auth client and mobile API requests use the validated value. |
+| `EXPO_PUBLIC_PMTILES_URL` | Native archive URL or path resolved against `EXPO_PUBLIC_TILE_SERVER_URL`. |
 | `EXPO_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` (the web var also works as a fallback) |
 
 ### `apps/route-engine/.env`
@@ -1356,7 +1367,9 @@ public fallback.
 |---|---|---|
 | `PORT` | `4000` | Integer from 0 to 65535. Blank or invalid values fall back to 4000. |
 | `HOST` | `0.0.0.0` | |
-| `TILES_DB_PATH` | `data/south-india.mbtiles` | The `.mbtiles` file served (read-only) |
+| `TILES_DB_PATH` | `data/south-india.mbtiles` | Read-only, optional in U3 mode |
+| `PMTILES_SOURCE` | `local` | Switch both clients between local files and `u3` |
+| `U3_BUCKET`, `Endpoint`, `Region`, `Access_Key_ID`, `Secret_Access_Key` | — | Private Altare settings for signed range requests |
 
 > [!danger] Secrets hygiene
 > `apps/web/.env` on disk contains a live Postgres password, a live `BETTER_AUTH_SECRET`, and a live
@@ -1418,7 +1431,7 @@ flowchart LR
   three-manifest list left `@repo/gpx`, `@repo/maps`, `@repo/units`, `@repo/types`, `@repo/tiles`,
   `apps/mobile` and `apps/tile-provider` without `node_modules` symlinks.
 - `DATABASE_URL` is a build `ARG` only because the DB module is imported while Next collects page data;
-  the runtime value comes from the environment. `NEXT_PUBLIC_TILE_SERVER_URL` is a build arg because
+  the runtime value comes from the environment. `NEXT_PUBLIC_PMTILES_URL` and `NEXT_PUBLIC_TILE_SERVER_URL` are build args because
   Next inlines `NEXT_PUBLIC_*` into the browser bundle.
 - The tile target runs `pnpm deploy --prod --legacy` to get a self-contained copy of the tile-provider,
   its workspace packages and production dependencies. The tile provider and route engine start with

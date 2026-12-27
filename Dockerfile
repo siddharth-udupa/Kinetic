@@ -57,9 +57,11 @@ FROM source AS web-build
 # comes from the environment in the final stage.
 ARG DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kinetic
 # NEXT_PUBLIC_* is inlined into the client bundle, so it has to be a build arg.
+ARG NEXT_PUBLIC_PMTILES_URL=/south-india.pmtiles
 ARG NEXT_PUBLIC_TILE_SERVER_URL=http://localhost:4000
 
 ENV DATABASE_URL=$DATABASE_URL \
+    NEXT_PUBLIC_PMTILES_URL=$NEXT_PUBLIC_PMTILES_URL \
     NEXT_PUBLIC_TILE_SERVER_URL=$NEXT_PUBLIC_TILE_SERVER_URL
 
 RUN pnpm --filter web build

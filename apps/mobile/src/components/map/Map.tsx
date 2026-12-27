@@ -6,6 +6,7 @@ import type { CameraRef, InitialViewState, LngLatBounds, MapRef, ViewState } fro
 import { decodePolyline } from "@repo/gpx"
 import {
   getMapLibreStyle,
+  resolveArchiveUrl,
   getTileProvider,
   getTileProviderForScheme,
   getTileProviderScheme,
@@ -20,6 +21,8 @@ import { hitLegs, type Waypoint } from "@repo/validation"
 import WaypointBadge, { pointLabel } from "./editor/WaypointBadge"
 import RouteTrace from "./RouteTrace"
 import { useTheme } from "@/hooks/useTheme"
+
+const archiveUrl = resolveArchiveUrl(process.env.EXPO_PUBLIC_PMTILES_URL)
 
 let MapLibreModule: typeof import("@maplibre/maplibre-react-native") | null = null
 
@@ -334,7 +337,7 @@ export default function MapView({
      light and dark produce the same object, and render the basemap layers as
      declarative children instead — their paint props update in place. */
   const mapStyle = useMemo(
-    () => getMapLibreStyle(familyId, "light", { layers: !isVectorProvider }),
+    () => getMapLibreStyle(familyId, "light", { layers: !isVectorProvider, archiveUrl }),
     [familyId, isVectorProvider]
   )
   const baseLayers = useMemo(

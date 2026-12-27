@@ -6,6 +6,7 @@ node_modules
 
 # env files
 .env
+.env.vercel
 .env.local
 
 # logs

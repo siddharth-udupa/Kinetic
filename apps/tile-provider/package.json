@@ -12,6 +12,7 @@
   "dependencies": {
     "@repo/tiles": "workspace:*",
     "@repo/validation": "workspace:*",
+    "aws4fetch": "^1.0.20",
     "cpeak": "^2.9.2",
     "dotenv": "^17.4.2",
     "negotiator": "^1.0.0",

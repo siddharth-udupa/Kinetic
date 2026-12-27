@@ -1,11 +1,13 @@
 import assert from "node:assert/strict"
 import { randomBytes } from "node:crypto"
 import { once } from "node:events"
+import { fileURLToPath } from "node:url"
 import { get, type IncomingMessage } from "node:http"
 import { buffer } from "node:stream/consumers"
 import { test, type TestContext } from "node:test"
 import { brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib"
 import type { MbtilesDb, MbtilesMetadata } from "@repo/tiles"
+import { u3Archive } from "./routes/u3.js"
 import { buildServer } from "./server.js"
 
 const metadata: MbtilesMetadata = {
@@ -15,11 +17,12 @@ const metadata: MbtilesMetadata = {
   vectorLayers: Array.from({ length: 100 }, (_, i) => ({ id: `layer-${i}` })),
 }
 
-async function startServer(t: TestContext, tileData?: Buffer) {
+async function startServer(t: TestContext, tileData?: Buffer, u3?: ReturnType<typeof u3Archive>) {
   const db = {
     query: { tiles: { findFirst: () => tileData && { tileData } } },
   } as unknown as MbtilesDb
-  const server = buildServer({ db, metadata, version: "test" }).listen(0, "127.0.0.1")
+  const archivePath = fileURLToPath(import.meta.url)
+  const server = buildServer(u3 ? { u3 } : { tileset: { db, metadata, version: "test" }, archivePath }).listen(0, "127.0.0.1")
   t.after(() => server.close())
   await once(server, "listening")
   const address = server.address()
@@ -97,4 +100,60 @@ test("missing and invalid tiles retain their errors on conditional requests", as
   const headers = { "if-none-match": "*" }
   assert.equal((await request("/tiles/4/11/7", headers)).status, 404)
   assert.equal((await request("/tiles/4/16/7", headers)).status, 400)
+})
+
+test("PMTiles serves uncompressed byte ranges and rejects past-end reads", async t => {
+  const request = await startServer(t)
+  const path = "/south-india.pmtiles"
+  const full = await request(path)
+  assert.equal(full.status, 200)
+  const part = await request(path, { range: "bytes=2-7", origin: "https://example.org" })
+  assert.equal(part.status, 206)
+  assert.equal(part.headers["content-range"], `bytes 2-7/${full.body.length}`)
+  assert.equal(part.headers["content-encoding"], undefined)
+  assert.match(part.headers["access-control-expose-headers"] ?? "", /etag/i)
+  assert.deepEqual(part.body, full.body.subarray(2, 8))
+  const invalid = await request(path, { range: `bytes=${full.body.length}-` })
+  assert.equal(invalid.status, 416)
+})
+
+test("U3 serves only bounded ranges from the configured archive without a local database", async t => {
+  const u3 = u3Archive({
+    U3_BUCKET: "test-tiles",
+    Endpoint: "https://u3.altare.global",
+    Region: "auto",
+    Access_Key_ID: "test-id",
+    Secret_Access_Key: "test-secret",
+  })
+  const request = await startServer(t, undefined, u3)
+  const path = "/south-india.pmtiles"
+  const upstream = t.mock.method(globalThis, "fetch", async () => new Response("data", {
+    status: 206,
+    headers: { "content-range": "bytes 2-5/9", etag: '"abc"', "x-private": "private" },
+  }))
+  assert.equal((await request("/health")).status, 200)
+  for (const range of ["", "bytes=0-", "bytes=1-0", "bytes=0-1,3-5", "bytes=0-999999999"]) {
+    assert.equal((await request(path, { range })).status, 416)
+  }
+  assert.equal(upstream.mock.callCount(), 0)
+  const result = await request(`${path}?key=other`, {
+    range: "bytes=2-5", cookie: "session=test", authorization: "Bearer test", origin: "https://example.org",
+  })
+  const [signed] = upstream.mock.calls[0].arguments as unknown as [Request]
+  assert.equal(signed.url, "https://u3.altare.global/test-tiles/south-india.pmtiles")
+  assert.match(signed.headers.get("authorization") ?? "", /^AWS4-HMAC-SHA256 Credential=test-id\//)
+  assert.equal(signed.headers.get("cookie"), null)
+  assert.equal(signed.headers.get("range"), "bytes=2-5")
+  assert.equal(result.status, 206)
+  assert.equal(result.headers["content-range"], "bytes 2-5/9")
+  assert.equal(result.headers.etag, '"abc"')
+  assert.equal(result.headers["access-control-allow-origin"], "*")
+  assert.equal(result.headers["x-private"], undefined)
+  assert.equal(result.body.toString(), "data")
+  for (const status of [200, 403]) {
+    upstream.mock.mockImplementation(async () => new Response("private", { status }))
+    const failure = await request(path, { range: "bytes=0-1" })
+    assert.equal(failure.status, 502)
+    assert.equal(failure.body.length, 0)
+  }
 })
