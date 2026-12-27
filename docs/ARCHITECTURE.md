@@ -799,7 +799,7 @@ betterAuth({
   session: { cookieCache: { enabled: true, maxAge: 5 * 60, strategy: "compact" } },
   plugins: [expo()],
   trustedOrigins: ["mobile://", "exp://", process.env.EXPO_PUBLIC_API_URL].filter(Boolean),
-  socialProviders: { google: { clientId: CLEINT_ID, clientSecret: CLEINT_SECRET } },
+  socialProviders: { google: { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET } },
 })
 ```
 
@@ -1247,7 +1247,10 @@ flowchart LR
 `center: [77.5946, 12.9716, 10]` (Bengaluru).
 
 **`TILE_SERVER_URL` precedence:** `NEXT_PUBLIC_TILE_SERVER_URL` → `EXPO_PUBLIC_TILE_SERVER_URL` →
-`http://localhost:4000`, with trailing slashes stripped.
+`http://localhost:4000`. Both clients trim whitespace and trailing slashes and
+use HTTPS for bare hostnames. An omitted PMTiles URL defaults to
+`/south-india.pmtiles` on that origin. An explicitly blank value selects XYZ,
+which requires a provider with local MBTiles.
 
 **`TILE_GLYPHS_URL`** is MapLibre's public demo glyph server — MBTiles ships no fonts, so the six
 `symbol` layers in the South India style need an external font source.
@@ -1342,8 +1345,8 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | `NEXT_PUBLIC_PMTILES_URL` | `apps/web/components/map/MapClient.tsx` | Archive path or absolute URL for both South India palettes, set at build time | ✅ |
 | `NEXT_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` | Base URL of the tile service | ✅ |
 | `ROUTE_ENGINE_URL` | `app/api/routes/engine.ts` | Private routing service, defaults to `http://localhost:8003` | ✅ |
-| `CLEINT_ID` | `lib/auth.ts` | Google OAuth client id — ⚠️ **misspelled** | ✅ |
-| `CLEINT_SECRET` | `lib/auth.ts` | Google OAuth client secret — ⚠️ **misspelled** | ✅ |
+| `CLIENT_ID` | `lib/auth.ts` | Google OAuth client id — ⚠️ **misspelled** | ✅ |
+| `CLIENT_SECRET` | `lib/auth.ts` | Google OAuth client secret — ⚠️ **misspelled** | ✅ |
 | `EXPO_PUBLIC_API_URL` | `lib/auth.ts` `trustedOrigins` | Expo app's API base. **Must match the mobile client's `baseURL` or mobile auth fails cross-origin.** | ❌ |
 | `NEXT_PUBLIC_BETTER_AUTH_URL` | `lib/auth-client.ts` | Browser auth base. Falls back to page origin if unset. | ❌ |
 
@@ -1533,7 +1536,7 @@ inlines them.
 | `movingTimeSeconds` / `avgSpeedMps` accepted and never persisted | `MobileActivitySchema` |
 | Unit string unions declared 2–3 times independently | `@repo/units/types.ts` vs DB enums vs `MetaDataSchema` |
 | `UnitPreferences`, `MetaDataType`, `tilesType`, `metadataType` exported, never used | various |
-| Typos: "Upload Activitiy", `CLEINT_ID`, `ActivtyCard.tsx` | various |
+| Typos: "Upload Activitiy", `CLIENT_ID`, `ActivtyCard.tsx` | various |
 
 ### 🟠 Performance
 

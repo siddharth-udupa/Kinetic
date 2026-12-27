@@ -54,9 +54,20 @@ For deployment, set `NEXT_PUBLIC_TILE_SERVER_URL` on web and
 before building. For development a phone needs a reachable LAN address.
 Compose takes the web URL as a build argument from the shell.
 
-Keep `NEXT_PUBLIC_PMTILES_URL` and `EXPO_PUBLIC_PMTILES_URL` set to
-`/south-india.pmtiles`. A full archive URL overrides the provider, and an
-empty value selects XYZ tiles.
+For a Vercel web deployment, set these public variables on the web project
+and redeploy so the new bundle includes them. Replace the example host with
+your tile provider's domain.
+
+```dotenv
+NEXT_PUBLIC_TILE_SERVER_URL=https://tiles.example.com
+NEXT_PUBLIC_PMTILES_URL=/south-india.pmtiles
+```
+
+Both apps assume HTTPS for a bare tile hostname. Use an explicit `http://`
+for local servers. If omitted, `NEXT_PUBLIC_PMTILES_URL` and
+`EXPO_PUBLIC_PMTILES_URL` default to `/south-india.pmtiles`. A full archive URL
+overrides the provider. An explicitly empty value selects XYZ tiles, which
+require MBTiles on the provider and return 404 on a U3-only deployment.
 
 ## Docker
 

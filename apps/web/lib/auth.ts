@@ -36,8 +36,8 @@ export const auth = betterAuth({
   ].filter(Boolean),
   socialProviders: {
     google: {
-      clientId: process.env.CLEINT_ID as string,
-      clientSecret: process.env.CLEINT_SECRET as string,
+      clientId: process.env.CLIENT_ID as string,
+      clientSecret: process.env.CLIENT_SECRET as string,
     }
   }
 })
