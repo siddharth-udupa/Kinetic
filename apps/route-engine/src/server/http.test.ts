@@ -64,21 +64,33 @@ test("live HTTP routing preserves correlation, rejects invalid bodies and return
     assert.ok((await response.json()).error)
   }
 
-  for (const profile of ["bike", "foot"] as const) {
-    const response = await post(JSON.stringify({
-      origin: { lat: 12.9716, lon: 77.5946 }, distanceMeters: 10_000, profile, seed: 48213,
-    }))
+  const central = { lat: 12.9716, lon: 77.5946 }
+  // These lakeside starts share a long approach road on the South India graph.
+  const lake = { lat: 12.9215, lon: 77.6245 }
+  for (const input of [
+    { origin: central, distanceMeters: 10_000, profile: "bike", seed: 48213 },
+    { origin: central, distanceMeters: 10_000, profile: "foot", seed: 48213 },
+    { origin: lake, distanceMeters: 3_000, profile: "bike", seed: 12345 },
+    { origin: lake, distanceMeters: 10_000, profile: "foot", seed: 12345 },
+  ]) {
+    const response = await post(JSON.stringify(input))
     const data = await response.json()
     assert.equal(response.status, 200, JSON.stringify(data))
     assert.equal(response.headers.get("cache-control"), "no-store")
     const result = LoopResponseSchema.parse(data)
-    assert.equal(result.seed, 48213)
-    assert.equal(result.profile, profile)
+    assert.equal(result.seed, input.seed)
+    assert.equal(result.profile, input.profile)
+    assert.equal(result.requestedDistanceMeters, input.distanceMeters)
     for (const [index, route] of result.routes.entries()) {
       assert.equal(route.rank, index + 1)
-      assert.ok(route.distanceMeters >= 8000 && route.distanceMeters <= 12000)
+      assert.ok(Math.abs(route.distanceMeters - input.distanceMeters) <= input.distanceMeters * 0.2)
+      assert.equal(route.selfIntersections, 0)
+      assert.ok(route.repeatedRoadPercent <= 4)
       const points = decodePolyline(route.polyline)
-      assert.ok(distanceBetween(points[0], points[points.length - 1]) < 52)
+      const pin = { lat: input.origin.lat, lng: input.origin.lon }
+      assert.ok(distanceBetween(pin, points[0]) <= 1_001)
+      // Allow for the two endpoints rounding independently to polyline5.
+      assert.ok(distanceBetween(points[0], points[points.length - 1]) < 4)
     }
   }
 })

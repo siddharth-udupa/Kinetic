@@ -162,7 +162,6 @@ function seedFromTemplate(
     return {
       id: `${template.name}_${sequence}`,
       origin,
-      radiusMeters,
       vias,
       correction: 1,
     }
@@ -224,7 +223,6 @@ export function scaleSeed(
   return {
     ...seed,
     id: `${seed.id}~${factor.toFixed(3)}`,
-    radiusMeters: seed.radiusMeters * factor,
     vias,
     correction:
       seed.correction === 1 ? factor : seed.correction * factor,

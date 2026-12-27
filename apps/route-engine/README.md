@@ -150,9 +150,11 @@ the endpoint returns `422` with code `no_candidate`.
 
 The engine starts with 16 triangles, diamonds, pentagons and hexagons, sampling
 both directions around the origin. Valhalla snaps their control points to the
-road graph and routes each circuit using the requested profile. The engine
-checks each result for closure, ferries, distance error, overlap, crossings,
-compactness and turns.
+road graph and routes each circuit using the requested profile. The initial
+20 m radius limits the number of competing road matches on dense streets.
+A separate search cutoff allows a match further away when the pin is off-road.
+The engine checks each result for closure, ferries, distance error, overlap,
+crossings, compactness and turns.
 
 **Backtracking.** The engine samples the routed geometry every 10 m. A sample
 within 14 m of an earlier pass with a parallel or opposite heading contributes
@@ -168,21 +170,33 @@ When the route revisits a junction, it can skip the excursion while
 choosing new control points at one quarter, one half and three quarters of the
 remaining circuit. Valhalla routes these points again for the same profile.
 Distance, duration, climb and the polyline all come from that new trip, which
-must pass the same checks. The engine can also sample a second batch from the
-requested start and scale otherwise clean candidates to improve distance.
+must pass the same checks. Before sampling another batch from the requested
+start, the engine scales promising circuits to improve distance. Up to four
+distinct circuits get a distance correction across the whole search.
 
-**Selection.** Loops must be within 20% of the target, have zero detected
-self-intersections and reach a compactness of 0.18. Turn limits allow ordinary
-bends and penalize frequent reversals. The engine ranks survivors by distance,
-overlap, crossings, compactness and turns, and keeps distinct routes. It tries
-nearby starts only after exhausting the search at the requested start. A start
-offset above 150 m triggers a warning.
+**Nearby starts.** Only when the requested start yields no clean route, the
+engine looks for an approach road shared by the outbound and return legs. It
+tries a new trip from the junction where the two diverge, snapping within 2 m
+of that junction. For circuits over 20 km it uses seven evenly spaced vias to
+preserve more of the original circuit. If necessary it then samples other
+nearby starts. Both endpoints must be within 1 km of the original pin. A start
+offset above 150 m triggers a warning for that route.
+
+**Selection.** The trip summary and measured geometry must both be within 20%
+of the target. A loop must close within 2 m before map rounding, have zero
+detected self-intersections and reach a compactness of 0.18. Turn limits allow
+ordinary bends and penalize frequent reversals. Ranking considers distance,
+start offset, overlap, crossings, compactness and turns. When each route covers
+at least 65% of the other's sampled road cells, only the better route survives,
+even if a detour makes one longer.
 
 A request has a budget of 25 s and 64 Valhalla calls with up to eight calls in
 flight. Only a missing road match (Valhalla code 171) gets one retry with a
-wider radius. Disconnected roads skip the retry. If Valhalla
-becomes unavailable during the search, the engine returns any accepted loops
-with a warning, or `502` when it has none.
+wider radius. Disconnected roads skip the retry. A mix of isolated timeouts
+or 5xx errors and normal replies allows the search to continue. A full wave
+of at least two such failures stops it. An interrupted search returns any
+accepted loops with a warning. If no usable loop remains after an upstream failure, the engine
+returns `502` so the caller can distinguish the failure from a genuine `422`.
 
 ## The triangle check
 

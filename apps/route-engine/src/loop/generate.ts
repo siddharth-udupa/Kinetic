@@ -1,7 +1,6 @@
 import { randomInt } from "node:crypto"
 import { encodePolyline } from "@repo/gpx"
 import type { LoopRequest, LoopResponse, LoopRoute } from "@repo/validation"
-import { distanceBetween } from "../geo/index.js"
 import { createBudget } from "./budget.js"
 import {
   ACCURACY_WARNING_THRESHOLD,
@@ -108,7 +107,7 @@ export async function generateLoop(
   const best = selected[0]
 
   for (const [index, candidate] of selected.entries()) {
-    const offset = distanceBetween(origin, candidate.shape[0])
+    const offset = candidate.startOffsetMeters
     if (offset > START_OFFSET_WARNING_METERS) {
       warn(`Route ${index + 1} starts about ${Math.round(offset)} m from your chosen start.`)
     }

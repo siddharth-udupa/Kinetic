@@ -892,8 +892,14 @@ decodes polyline6 once per leg. Clients receive precision-5 geometry.
 
 `POST /api/routes/loop` calls `POST /loop`. A search can spend 25 seconds
 and 64 Valhalla requests, with up to eight in flight. Only a missing road
-match gets a wider snap retry. Duplicate repair requests are skipped within
-the same search. Each process admits two searches and eight independent
+match gets a wider snap retry. Each search skips duplicate repairs and scales
+up to four distinct circuits. When no loop passes at the pin, a shared approach
+road can supply a nearby junction for a new Valhalla trip before other starts
+are tried. Both endpoints must stay within 1 km of the pin and within 2 m
+of each other. The summary and decoded distance must both be within 20% of
+the target. Isolated timeouts and 5xx replies can be recovered during search.
+A failed search with upstream errors returns `502`, and a search with only
+unusable routes returns `422`. Each process admits two searches and eight independent
 custom path requests. A full pool returns `429` with `Retry-After`.
 See [route engine](../apps/route-engine/README.md) for selection and live tests.
 

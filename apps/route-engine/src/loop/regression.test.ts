@@ -9,7 +9,7 @@ import {
 } from "@repo/validation"
 import type { Request, Response as ExpressResponse } from "express"
 import {
-  countSelfIntersections, distanceBetween, distanceToShape, projectShape,
+  countSelfIntersections, destination, distanceBetween, distanceToShape, projectShape,
   shapeLength, shoelaceArea, type GeoPoint,
 } from "../geo/index.js"
 import { errorHandler } from "../server/error-handler.js"
@@ -18,10 +18,11 @@ import type { ValhallaRouteRequest } from "../valhalla/index.js"
 import { createBudget } from "./budget.js"
 import { routeCandidate } from "./candidate.js"
 import {
-  ALTERNATIVE_START_COUNT, ALTERNATIVE_START_SEEDS, CANDIDATE_CONCURRENCY, CANDIDATE_COUNT,
+  ALTERNATIVE_START_COUNT, ALTERNATIVE_START_DISTANCE_MAX_METERS, ALTERNATIVE_START_SEEDS,
+  CANDIDATE_CONCURRENCY, CANDIDATE_COUNT,
   MAX_CONTINUOUS_REPEAT_METERS, MAX_VALHALLA_CALLS, MIN_ATTEMPT_TIMEOUT_MS,
 } from "./config.js"
-import { analyseRoute, createRouteMatcher } from "./quality.js"
+import { analyseRoute, createRouteMatcher, rejectionCodes } from "./quality.js"
 import { mulberry32 } from "./random.js"
 import { searchLoops } from "./search.js"
 import { generateCandidateSeeds } from "./shapes.js"
@@ -122,6 +123,66 @@ test("a spur that survives every reroute yields the existing no_candidate error"
   assert.equal((payload as { code: string }).code, "no_candidate")
 })
 
+test("a shared dead-end approach is rerouted from its junction before guessing nearby starts", async t => {
+  const junction = { lat: 0.0016, lng: 0 }
+  const circuit = square(junction)
+  const approach = { lat: 0.0008, lng: 0 }
+  let reroutes = 0
+  stubValhalla(t, ({ locations }) => {
+    const [start] = locations
+    if (start.lat === 0 && start.lon === 0) {
+      return trip([origin, approach, ...circuit, approach, origin], 2.135)
+    }
+    assert.deepEqual([start.lat, start.lon], [junction.lat, junction.lng])
+    assert.equal(start.search_cutoff, 2)
+    assert.deepEqual(start, locations.at(-1))
+    reroutes++
+    return trip(circuit, 1.779, 411)
+  })
+
+  const { status, payload } = await requestLoop(input)
+  assert.equal(status, 200)
+  const { routes, warnings } = LoopResponseSchema.parse(payload)
+  assert.equal(reroutes, 2) // One distinct repair and its distance correction.
+  assert.equal(routes.length, 1)
+  assert.deepEqual(decodePolyline(routes[0].polyline), circuit)
+  assert.equal(routes[0].distanceMeters, 1779)
+  assert.equal(routes[0].durationSeconds, 411)
+  assert.ok(warnings.some(warning => warning.includes("178 m")))
+})
+
+test("duplicate near misses get one correction before the second batch can exhaust the budget", async t => {
+  const budget = createBudget()
+  budget.calls = MAX_VALHALLA_CALLS - CANDIDATE_COUNT - 1
+  const long = square(origin).map(({ lat, lng }) => ({ lat: lat * 1.5, lng: lng * 1.5 }))
+  let calls = 0
+  stubValhalla(t, () => ++calls <= CANDIDATE_COUNT ? trip(long, 2.67) : trip(square(origin)))
+  const result = await searchLoops(
+    { ...context, budget }, mulberry32(7), CANDIDATE_COUNT, createRouteMatcher(origin)
+  )
+  assert.equal(budget.calls, MAX_VALHALLA_CALLS)
+  assert.equal(result.refinedCount, 1)
+  assert.equal(result.accepted.length, 1)
+  assert.equal(result.accepted[0].seed.correction, 2_000 / 2_670)
+})
+
+test("a temporary failure on the only correction still allows another batch at the pin", async t => {
+  const long = square(origin).map(({ lat, lng }) => ({ lat: lat * 1.5, lng: lng * 1.5 }))
+  let calls = 0
+  stubValhalla(t, ({ locations }) => {
+    assert.equal(locations[0].lat, origin.lat)
+    assert.equal(locations[0].lon, origin.lng)
+    if (++calls <= CANDIDATE_COUNT) return trip(long, 2.67)
+    if (calls === CANDIDATE_COUNT + 1) return Response.json({}, { status: 503 })
+    return trip(square(origin))
+  })
+  const { status, payload } = await requestLoop(input)
+  assert.equal(status, 200)
+  const { routes, warnings } = LoopResponseSchema.parse(payload)
+  assert.equal(routes.length, 1)
+  assert.ok(!warnings.some(warning => warning.includes("Stopped early")))
+})
+
 test("an outbound-only response cannot become a round trip", async (t) => {
   const [seed] = generateCandidateSeeds(origin, 2_000, 1, () => 0.5)
   stubValhalla(t, () => Response.json({
@@ -131,6 +192,43 @@ test("an outbound-only response cannot become a round trip", async (t) => {
     },
   }))
   assert.equal(await routeCandidate({ ...context, budget: createBudget() }, seed), null)
+})
+
+test("returning on another road eight metres from the start does not close a loop", async t => {
+  const [seed] = generateCandidateSeeds(origin, 2_000, 1, mulberry32(7))
+  const shape = square(origin)
+  shape[shape.length - 1] = destination(origin, 90, 8)
+  stubValhalla(t, () => trip(shape))
+  assert.equal(await routeCandidate({ ...context, budget: createBudget() }, seed), null)
+})
+
+test("a good summary cannot hide an off-target shape, but a near miss can be refined", async t => {
+  const [seed] = generateCandidateSeeds(origin, 2_000, 1, mulberry32(7))
+  let scale = 1
+  stubValhalla(t, () => trip(square(origin).map(({ lat, lng }) => ({
+    lat: lat * scale, lng: lng * scale,
+  }))))
+  for (scale of [0.8, 1.5]) {
+    const candidate = await routeCandidate({ ...context, budget: createBudget() }, seed)
+    assert.ok(candidate)
+    assert.equal(candidate.accuracy, 0)
+    assert.deepEqual(rejectionCodes(candidate), ["distance"])
+  }
+})
+
+test("both ends of a snapped loop must stay near the original pin", async t => {
+  const near = destination(origin, 0, ALTERNATIVE_START_DISTANCE_MAX_METERS - 0.5)
+  const far = destination(origin, 0, ALTERNATIVE_START_DISTANCE_MAX_METERS + 0.5)
+  const [seed] = generateCandidateSeeds(near, 2_000, 1, mulberry32(7))
+  const shape = square(near)
+  stubValhalla(t, () => trip(shape))
+  const run = () => routeCandidate({ ...context, budget: createBudget() }, seed)
+  assert.ok(await run())
+  shape[0] = far
+  assert.equal(await run(), null)
+  shape[0] = near
+  shape[shape.length - 1] = far
+  assert.equal(await run(), null)
 })
 
 test("an upstream outage at an alternative start returns 502 without a saved loop", async (t) => {
@@ -283,13 +381,15 @@ test("one request can return six clean distinct loops ranked best first", async 
   }
 })
 
-test("the offset warning identifies a distant alternative even when the top route starts at the pin", async t => {
+test("comparable routes prefer the pin and warn about an offset alternative", async t => {
   const shifted = square({ lat: -0.002, lng: -0.002 })
   let calls = 0
-  stubValhalla(t, () => calls++ % 2 ? trip(shifted, 1.9) : trip(square(origin)))
+  stubValhalla(t, () => calls++ % 2 ? trip(square(origin)) : trip(shifted))
   const { payload } = await requestLoop(input)
   const { routes, warnings } = LoopResponseSchema.parse(payload)
   assert.equal(routes.length, 2)
+  assert.ok(routes[0].score < routes[1].score)
+  assert.deepEqual(decodePolyline(routes[0].polyline)[0], origin)
   assert.ok(warnings.some(warning => warning.startsWith("Route 2 starts about")))
 })
 
@@ -322,6 +422,7 @@ test("distance refinement scales and routes from each fallback seed's start", as
     assert.ok(previous)
     for (const [index, via] of seed.vias.entries()) {
       const expectedRadius = previous.seed.vias[index].radiusMeters * 2 / 2.6
+      assert.ok(Math.abs(via.radiusMeters - expectedRadius) < 0.01)
       assert.ok(Math.abs(distanceBetween(seed.origin, via.point) - expectedRadius) < 0.01)
     }
     assert.ok(requests.some(([start, via]) =>
@@ -333,11 +434,17 @@ test("distance refinement scales and routes from each fallback seed's start", as
 
 test("route matching compares the same ground across candidate starts", () => {
   const match = createRouteMatcher(origin)
-  const candidate = (shape: GeoPoint[]) => ({ shape, distanceMeters: 2_000 }) as Candidate
+  const candidate = (shape: GeoPoint[]) => ({ shape, distanceMeters: shapeLength(shape) }) as Candidate
   const first = candidate(square(origin))
   assert.ok(match(first, candidate(square({ lat: 0, lng: 0.00001 }))))
   assert.equal(match(first, candidate(square({ lat: 0, lng: 0.02 }))), false)
   assert.ok(match(first, candidate([...first.shape].reverse())))
+  const detour = candidate([
+    origin, { lat: 0, lng: 0.001 }, { lat: -0.0007, lng: 0.001 },
+    { lat: -0.0007, lng: 0.003 }, { lat: 0, lng: 0.003 }, ...first.shape.slice(1),
+  ])
+  assert.ok(detour.distanceMeters > first.distanceMeters * 1.06)
+  assert.ok(match(first, detour))
 })
 
 const intersectionOptions = {

@@ -18,6 +18,7 @@ node_modules
 PersonalNotes.md
 PROFILE-PROGRESS.md
 ROUTE-BUILDER.md
+/docs/ROUTE-ENGINE-PLAN.md
 
 # Valhalla graph, elevation tiles and build logs (see services/valhalla)
 services/valhalla/custom_files/
