@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ActivityIndicator, Keyboard, Pressable, Text, View } from "react-native"
-import { KeyboardAwareScrollView, KeyboardProvider, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller"
-import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated"
+import { KeyboardAwareScrollView, KeyboardProvider, KeyboardStickyView, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller"
+import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
 import type { ManualActivityInput } from "@repo/validation"
@@ -41,9 +41,11 @@ export default function UploadScreen() {
   const [saved, setSaved] = useState(false)
   const [stage, setStage] = useState(0)
   const lock = useRef(false)
-  const draft = gpx ? track : entry
+  const [footerHeight, setFooterHeight] = useState(0)
+  const opacity = useSharedValue(1)
+  const formStyle = useAnimatedStyle(() => ({ opacity: opacity.value }))
   const { errors, start, end, ...metrics } = validateEntry(entry, units, new Date())
-  const titleError = !gpx && attempted ? errors.title : undefined
+  const titleError = attempted ? errors.title : undefined
 
   useEffect(() => {
     if (!pending || !gpx) return
@@ -51,9 +53,9 @@ export default function UploadScreen() {
     return () => clearInterval(timer)
   }, [pending, gpx])
 
-  function change(key: "title" | "description", value: string) {
+  function change(isTrack: boolean, key: "title" | "description", value: string) {
     setError("")
-    if (gpx) setTrack({ ...track, [key]: value })
+    if (isTrack) setTrack({ ...track, [key]: value })
     else setEntry({ ...entry, [key]: value })
   }
 
@@ -109,7 +111,7 @@ export default function UploadScreen() {
         const status = result.error?.status
         setError(status === 400 ? formatUploadError(result.error, fallback)
           : status === 413 ? "This upload is too large. Choose a smaller GPX file."
-          : status === 401 || status === 403 ? "Sign back in to your account to save this activity." : fallback)
+            : status === 401 || status === 403 ? "Sign back in to your account to save this activity." : fallback)
         return
       }
       invalidateActivitiesCache(userId)
@@ -128,50 +130,66 @@ export default function UploadScreen() {
       <ThemeStatusBar translucent backgroundColor="transparent" />
       <PageHeader title="Log activity" disabled={pending} onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/dashboard")} />
       <KeyboardProvider>
-        <KeyboardAwareScrollView ref={scroll} bottomOffset={20} keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 16, paddingBottom: insets.bottom + 24 }}>
+        <KeyboardAwareScrollView ref={scroll} bottomOffset={Math.max(0, footerHeight - insets.bottom) + 24} keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 16, paddingBottom: 16 }}>
           <View className="w-full max-w-xl self-center gap-4" pointerEvents={pending ? "none" : "auto"}>
             <Pair tabs labels={["Manual entry", "GPX file"]} second={gpx} select={value => {
+              if (value === gpx) return
               Keyboard.dismiss()
+              if (!reduced) {
+                opacity.value = 0.65
+                opacity.value = withTiming(1, { duration: 210 })
+              }
               setError("")
               setGpx(value)
             }} />
-            <Animated.View key={String(gpx)} entering={reduced ? undefined : FadeIn.duration(210)}>
-              <View className="bg-surface rounded-2xl border border-line p-4 gap-4">
-                {gpx && <FileField file={file} error={fileError} select={(next, message) => {
-                  setFile(next)
-                  setFileError(message)
-                  setError("")
-                }} />}
-                <Field label="Title" optional={gpx} error={titleError}>
-                  <Input accessibilityLabel="Title" invalid={!!titleError} value={draft.title} maxLength={100}
-                    placeholder={gpx ? file ? gpxTitle(file.name) : "Defaults to file name" : "Morning run"}
-                    onChangeText={text => change("title", text)} />
-                </Field>
-                {!gpx && <ManualFields entry={entry} sport={sport} units={units}
-                  position={(key, y) => { positions.current[key] = y }}
-                  change={(key, value) => { setEntry({ ...entry, [key]: value }); setError("") }}
-                  setSport={value => { setSport(value); setError("") }}
-                  setUnits={value => { setUnits(value); setError("") }}
-                  errors={attempted ? errors : { min: errors.min, sec: errors.sec, endTime: errors.endTime }} />}
-                <Field label="Description" optional>
-                  <Input accessibilityLabel="Description" multiline textAlignVertical="top" maxLength={1000}
-                    value={draft.description} placeholder="How did it go?" onChangeText={text => change("description", text)} />
-                </Field>
-              </View>
+            <Animated.View style={formStyle}>
+              {(["manual", "gpx"] as const).map(kind => {
+                const isTrack = kind === "gpx"
+                const draft = isTrack ? track : entry
+                const fieldError = isTrack ? undefined : titleError
+                return (
+                  <View key={kind} style={{ display: isTrack === gpx ? "flex" : "none" }}
+                    className="bg-surface rounded-2xl border border-line p-4 gap-4">
+                    {isTrack && <FileField file={file} error={fileError} select={(next, message) => {
+                      setFile(next)
+                      setFileError(message)
+                      setError("")
+                    }} />}
+                    <Field label="Title" optional={isTrack} error={fieldError}>
+                      <Input accessibilityLabel="Title" invalid={!!fieldError} value={draft.title} maxLength={100}
+                        placeholder={isTrack ? file ? gpxTitle(file.name) : "Defaults to file name" : "Morning run"}
+                        onChangeText={text => change(isTrack, "title", text)} />
+                    </Field>
+                    {!isTrack && <ManualFields entry={entry} sport={sport} units={units}
+                      position={(key, y) => { positions.current[key] = y }}
+                      change={(key, value) => { setEntry({ ...entry, [key]: value }); setError("") }}
+                      setSport={value => { setSport(value); setError("") }}
+                      setUnits={value => { setUnits(value); setError("") }}
+                      errors={attempted ? errors : { min: errors.min, sec: errors.sec, endTime: errors.endTime }} />}
+                    <Field label="Description" optional>
+                      <Input accessibilityLabel="Description" multiline textAlignVertical="top" maxLength={1000}
+                        value={draft.description} placeholder="How did it go?" onChangeText={text => change(isTrack, "description", text)} />
+                    </Field>
+                  </View>
+                )
+              })}
             </Animated.View>
           </View>
         </KeyboardAwareScrollView>
+        <KeyboardStickyView offset={{ opened: insets.bottom }}>
+          <View onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}
+            className="border-t border-line bg-surface px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
+            {error && <Text accessibilityRole="alert" className="mb-3 rounded-xl p-3 bg-danger-soft text-danger-text">{error}</Text>}
+            <Pressable accessibilityRole="button" onPress={submit} disabled={pending || saved}
+              className="w-full max-w-xl self-center rounded-xl bg-accent active:bg-accent-pressed min-h-12 flex-row items-center justify-center gap-2 py-3">
+              {pending && <ActivityIndicator color={colors.onAccent} />}
+              <Animated.Text key={label} accessibilityLiveRegion="polite" entering={FadeIn.duration(150)}
+                style={{ color: colors.onAccent, fontSize: 17, fontWeight: "700" }}>{label}</Animated.Text>
+            </Pressable>
+          </View>
+        </KeyboardStickyView>
       </KeyboardProvider>
-      <View className="border-t border-line bg-surface px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
-        {error && <Text accessibilityRole="alert" className="mb-3 rounded-xl p-3 bg-danger-soft text-danger-text">{error}</Text>}
-        <Pressable accessibilityRole="button" onPress={submit} disabled={pending || saved}
-          className="w-full max-w-xl self-center rounded-xl bg-accent active:bg-accent-pressed min-h-12 flex-row items-center justify-center gap-2 py-3">
-          {pending && <ActivityIndicator color={colors.onAccent} />}
-          <Animated.Text key={label} accessibilityLiveRegion="polite" entering={FadeIn.duration(150)}
-            style={{ color: colors.onAccent, fontSize: 17, fontWeight: "700" }}>{label}</Animated.Text>
-        </Pressable>
-      </View>
       <ActionModal visible={saved} title="Activity saved" description="Your activity is in your feed."
         icon="checkmark-circle" iconVariant="success" primaryText="Go to dashboard"
         onPrimaryPress={() => router.replace("/(app)/dashboard")} closeOnBackdropPress={false} />
