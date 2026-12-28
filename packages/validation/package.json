@@ -6,10 +6,12 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./upload": "./src/upload.ts",
     "./read-json": "./src/read-json.ts"
   },
   "dependencies": {
     "@repo/types": "workspace:*",
+    "@repo/units": "workspace:*",
     "zod": "^4.4.3"
   }
 }

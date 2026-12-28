@@ -42,7 +42,7 @@ function DashboardTabs({ user }: { user: User }) {
 
   const actions = (
     <>
-      <HeaderIconButton icon="add-outline" label="Log activity manually" onPress={() => router.push("/(app)/upload/manual")} />
+      <HeaderIconButton icon="add-outline" label="Log activity" onPress={() => router.push("/(app)/upload/manual")} />
       <HeaderIconButton icon="chatbubble-ellipses-outline" label="Messages" onPress={() => router.push("/(app)/messages")} />
       <HeaderIconButton icon="search-outline" label="Search activities" onPress={() => router.push("/(app)/search")} />
       <HeaderIconButton icon="notifications-outline" label="Notifications" onPress={() => router.push("/(app)/notifications")} />

@@ -3,7 +3,7 @@
 import { useRef, useState, type SubmitEvent } from "react"
 import { FileCheck2, UploadCloud, X } from "lucide-react"
 import { FOCUS } from "@/components/shell/nav-primitives"
-import { MAX_TITLE_LENGTH } from "@/lib/normalization/shared"
+import { gpxFileError, gpxTitle } from "@repo/validation/upload"
 import { DescriptionField, highlightField, TitleField } from "./FormFields"
 import { SubmitAction, useSubmission } from "./Submission"
 
@@ -19,14 +19,11 @@ export default function GpxFileForm({ accountId }: { accountId: string }) {
   const [fileError, setFileError] = useState("")
   const input = useRef<HTMLInputElement>(null)
   const { submit, status, error, setError } = useSubmission(accountId)
-  const defaultTitle = file?.name.replace(/\.gpx$/i, "").trim().slice(0, MAX_TITLE_LENGTH) || "GPX activity"
+  const defaultTitle = gpxTitle(file?.name ?? "")
 
   function selectFile(next: File | null) {
     setError("")
-    let message = ""
-    if (next && !/\.gpx$/i.test(next.name)) message = "Choose a file ending in .gpx."
-    else if (next && !next.size) message = "This file is empty. Choose another GPX file."
-    else if (next && next.size > 10_000_000) message = "Choose a GPX file of 10 MB or less."
+    const message = next ? gpxFileError(next) : ""
     setFileError(message)
     setFile(message ? null : next)
     if ((!next || message) && input.current) input.current.value = ""

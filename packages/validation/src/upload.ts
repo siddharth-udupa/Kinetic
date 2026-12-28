@@ -1,5 +1,5 @@
 import { distanceToMeters, durationToSeconds, elevationToMeters } from "@repo/units"
-import type { ManualActivityInput } from "@repo/validation"
+import type { ManualActivityInput } from "./zodSchema"
 
 export function localMinute(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
@@ -60,4 +60,17 @@ export function validateEntry(entry: Entry, units: Units, now: Date, incompleteS
   }
 
   return { errors, start, end, distance, duration, elevationGain, elevationLoss }
+}
+
+export { formatUploadError } from "./formatUploadError"
+
+export function gpxFileError(file: { name: string; size: number }) {
+  if (!/\.gpx$/i.test(file.name)) return "Choose a file ending in .gpx."
+  if (!file.size) return "This file is empty. Choose another GPX file."
+  if (file.size > 10_000_000) return "Choose a GPX file of 10 MB or less."
+  return ""
+}
+
+export function gpxTitle(name: string) {
+  return name.replace(/\.gpx$/i, "").trim().slice(0, 100) || "GPX activity"
 }

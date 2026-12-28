@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import test from "node:test"
 
-const { emptyEntry, numericInput, validateEntry } = createRequire(import.meta.url)("../components/upload/manualEntry.ts")
+const { emptyEntry, numericInput, validateEntry } = createRequire(import.meta.url)("@repo/validation/upload")
 const now = new Date(2026, 5, 1, 10, 30)
 const units = { distanceUnit: "metric", elevUnitGain: "meters", elevUnitLoss: "feet" }
 const entry = { ...emptyEntry, title: "Run", startTime: "2026-06-01T10:00", distance: "5.2", min: "30" }

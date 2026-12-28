@@ -35,7 +35,7 @@ updated: 2026-09-29
 - [[#4. Package dependency graph]]
 - [[#5. The database]]
 - [[#6. The core idea — one activity shape, three sources]]
-- [[#7. Path A — GPX upload (web)]]
+- [[#7. Path A — GPX upload (web + mobile)]]
 - [[#8. Path B — Manual entry (web + mobile)]]
 - [[#9. Path C — GPS recording (mobile)]]
 - [[#10. `@repo/gpx` — the GPS math library]]
@@ -406,7 +406,7 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 
 ### Where each field comes from, per source
 
-| Field | GPX (web) | Manual (web + mobile) | Mobile recorder |
+| Field | GPX (web + mobile) | Manual (web + mobile) | Mobile recorder |
 |---|---|---|---|
 | `distance` | `computeStats().totalDistanceMeters` (haversine sum) | `distanceToMeters(input, unit)` | **client-sent** `distanceMeters` |
 | `duration` | last.timestamp − first.timestamp | `durationToSeconds({hr,min,sec})` | **client-sent** `durationSeconds` |
@@ -435,11 +435,13 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 
 ---
 
-## 7. Path A — GPX upload (web)
+## 7. Path A — GPX upload (web + mobile)
 
-**Entry point:** `apps/web/components/upload/GpxFileForm.tsx` (client, the "GPX file" tab of `/upload`) → `POST /api/activities`.
+**Web:** `apps/web/components/upload/GpxFileForm.tsx` (client, the "GPX file" tab of `/upload`) → `POST /api/activities`.
 
-> [!important] The file is read **in the browser** and sent as a JSON string
+**Mobile:** The dashboard plus button opens `/(app)/upload/manual`. Its GPX tab uses Expo DocumentPicker and FileSystem to read a cached copy. Both tabs keep independent drafts while the screen is open.
+
+> [!important] The file is read **on the client** and sent as a JSON string
 > `const xmlContent = await file.text()` — it is **not** `multipart/form-data`.
 > The picker and GPX schema limit the file and its UTF-8 XML to 10 MB. The route also caps the
 > full JSON body at 12 MB and counts the bytes as it reads them.
@@ -448,7 +450,7 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 ```json
 { "source": "gpx", "data": { "title": "…", "description": null, "xmlContent": "<?xml …" } }
 ```
-Note `type` is **never sent** — `GpxActivitySchema` has `.default("run")`, so **every web GPX upload is typed `run`**.
+Note `type` is **never sent** — `GpxActivitySchema` has `.default("run")`, so **every web and mobile GPX upload is typed `run`**.
 
 ### The pipeline, step by step
 
@@ -531,7 +533,7 @@ new XMLParser({
 }
 ```
 
-The web form requires a start time no later than now. An optional stop time must be strictly later than the start. Both times are converted from local time to ISO instants before submission.
+Both forms use `@repo/validation/upload` and require a start time no later than now. An optional stop time must be strictly later than the start. Both times are converted from local time to ISO instants before submission.
 
 ### `normalizeManualActivity` — conversion only
 
@@ -781,7 +783,7 @@ export const ActivityTypeSchema = z.string().trim()
 
 ### Client-side error rendering
 
-Both web upload forms use `formatUploadError` to display the server's validation messages with their
+Web and mobile upload forms use `formatUploadError` to display the server's validation messages with their
 field paths. It also displays top-level errors, including the upload size limit.
 
 ---
@@ -1054,7 +1056,7 @@ Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `5.0.0-rc
 | `/(app)/routes/new`, `/(app)/routes/[id]` | `…/routes/[id].tsx` | Create or edit a road route |
 | `/(app)/recorder/recorder` | `…/recorder/recorder.tsx` | Fullscreen GPS recording |
 | `/(app)/recorder/save` | `…/recorder/save.tsx` | Post-recording review + save |
-| `/(app)/upload/manual` | `…/upload/manual.tsx` | Manual entry (659 lines) |
+| `/(app)/upload/manual` | `…/upload/manual.tsx` | Manual entry and GPX upload |
 | `/(app)/activities/[id]` | `…/activities/[id].tsx` | Detail with a gesture-driven bottom sheet |
 
 **Layouts:** `_layout.tsx` (root — `GestureHandlerRootView` + `Slot` + stale-task cleanup),

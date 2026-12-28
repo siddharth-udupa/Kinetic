@@ -6,7 +6,7 @@ import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 import type { GpxActivityInput, ManualActivityInput } from "@repo/validation"
 import { ACCOUNT_CHANGED, PAGE_ACCOUNT } from "@/lib/page-account"
 import { FOCUS } from "@/components/shell/nav-primitives"
-import { formatUploadError } from "./formatUploadError"
+import { formatUploadError } from "@repo/validation/upload"
 
 type Submission =
   | { source: "manual"; data: ManualActivityInput }
