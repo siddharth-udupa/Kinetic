@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { AppState } from "react-native"
+import { useActivityRevision } from "./useActivities"
+import { profileRequest } from "@/lib/profileApi"
+import { clearStreak } from "@/lib/streakCache"
+
+// Other screens only publish successful writes. No athlete data lives here.
+let revision = 0
+const listeners = new Set<() => void>()
+export function invalidateProfile() {
+  revision++
+  for (const listener of listeners) listener()
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+const version = () => revision
+
+function localCalendar() {
+  return { day: new Date().toDateString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }
+}
+
+export function useProfileScope(userId: string, active: boolean) {
+  const activities = useActivityRevision()
+  const changes = useSyncExternalStore(subscribe, version, version)
+  const [calendar, setCalendar] = useState(localCalendar)
+  const [refreshId, setRefreshId] = useState(0)
+  const refresh = useCallback(() => {
+    clearStreak()
+    setRefreshId(id => id + 1)
+  }, [])
+
+  useEffect(() => {
+    if (!active) return
+    let timer: ReturnType<typeof setTimeout>
+    function update() {
+      const next = localCalendar()
+      setCalendar(old => old.zone === next.zone && old.day === next.day ? old : next)
+      const midnight = new Date()
+      midnight.setHours(24, 0, 0, 0)
+      clearTimeout(timer)
+      timer = setTimeout(update, Math.max(1000, midnight.getTime() - Date.now()))
+    }
+    update()
+    const subscription = AppState.addEventListener("change", state => {
+      if (state !== "active") return
+      update()
+      refresh()
+    })
+    return () => {
+      clearTimeout(timer)
+      subscription.remove()
+    }
+  }, [active, refresh])
+
+  return { userId, active, zone: calendar.zone, refresh, revision: `${calendar.day}/${calendar.zone}/${activities}/${changes}/${refreshId}` }
+}
+
+export type ProfileScope = ReturnType<typeof useProfileScope>
+type Result<T> = {
+  key: string
+  revision: string
+  updated?: number
+  data?: T
+  error?: boolean
+  loading: boolean
+}
+
+type Loader<T> = (userId: string, path: string, signal: AbortSignal) => Promise<T>
+function request<T>(userId: string, path: string, signal: AbortSignal) {
+  return profileRequest<T>(userId, path, { signal })
+}
+
+// A query owns one result. Retain it on transient failure only if all of its
+// filters still match. Leaving the panel cancels work, never a completed page.
+export function useProfileData<T>(
+  { userId, active, revision }: ProfileScope, path: string, load: Loader<T> = request,
+) {
+  const key = JSON.stringify([userId, path])
+  const [attempt, setAttempt] = useState(0)
+  const token = `${revision}/${attempt}`
+  const [state, setState] = useState<Result<T>>()
+  const last = useRef<Result<T> | undefined>(undefined)
+  useEffect(() => {
+    if (!active) return
+    const previous = last.current?.key === key ? last.current : undefined
+    if (previous?.revision === token && previous.updated && Date.now() - previous.updated < 300_000) {
+      setState(previous)
+      return
+    }
+    const controller = new AbortController()
+    setState({ ...previous, key, revision: token, loading: true })
+    load(userId, path, controller.signal).then(data => {
+      if (controller.signal.aborted) return
+      last.current = { key, revision: token, data, updated: Date.now(), loading: false }
+      setState(last.current)
+    }, () => {
+      if (!controller.signal.aborted) setState({ ...previous, key, revision: token, loading: false, error: true })
+    })
+    return () => controller.abort()
+  }, [active, key, load, path, token, userId])
+
+  const result = state?.key === key ? state : undefined
+  return { data: result?.data, error: result?.error, updated: result?.updated,
+    loading: result?.loading ?? true, retry: () => setAttempt(value => value + 1) }
+}
+
+type Page<Row> = { items: Row[], next: string | null, total: number | null }
+
+export function useProfilePages<Row extends { id: string }>(scope: ProfileScope, path: string) {
+  const first = useProfileData<Page<Row>>(scope, path)
+  const [more, setMore] = useState<{ base: Page<Row>, page: Page<Row>, error?: boolean, loading?: boolean }>()
+  const request = useRef<AbortController | null>(null)
+  const page = more && more.base === first.data ? more : undefined
+  const data = page?.page ?? first.data
+  const ready = scope.active && !first.loading ? first.data : undefined
+  useEffect(() => {
+    if (ready) setMore(old => old?.base !== ready ? undefined : old.loading ? { ...old, loading: false } : old)
+    return () => {
+      request.current?.abort()
+      request.current = null
+    }
+  }, [ready])
+
+  async function loadMore() {
+    const base = first.data
+    if (!base || !data?.next || request.current || first.loading || !scope.active) return
+    const controller = new AbortController()
+    request.current = controller
+    setMore({ base, page: data, loading: true })
+    try {
+      const url = `${path}${path.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(data.next)}`
+      const batch = await profileRequest<Page<Row>>(scope.userId, url, { signal: controller.signal })
+      if (controller.signal.aborted) return
+      const ids = new Set(data.items.map(item => item.id))
+      setMore({ base, page: {
+        items: [...data.items, ...batch.items.filter(row => !ids.has(row.id))],
+        total: base.total, next: batch.next,
+      } })
+    } catch {
+      if (!controller.signal.aborted) setMore({ base, page: data, error: true })
+    } finally {
+      if (request.current === controller) request.current = null
+    }
+  }
+  return { ...first, data, loadMore, loadingMore: page?.loading, moreError: page?.error }
+}

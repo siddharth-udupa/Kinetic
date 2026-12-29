@@ -1101,6 +1101,21 @@ translation without moving the layout. Maps alone extends to the top of the
 screen with the dashboard actions floating over the map. The bottom tabs stay
 available while planning.
 
+The You tab mounts `components/profile/ProfileTab.tsx` on first visit. Each
+profile tab keeps its own scroll position. Progress uses the server's first
+Monday and sparse day groups to build twelve complete weeks in
+`lib/progress.ts`. The SVG plot, totals and seven-day log change sport and week
+locally. Tapping a week or day opens the virtualized Activities list with those
+filters. Opening a workout pushes the existing detail screen.
+
+`useProfile.ts` scopes in-memory results by account and query, cancels stale
+reads and observes the feed revision after activity writes. A foreground
+event, local midnight, change of zone or pull to refresh also refreshes the
+visible data. Home and You share the same streak request. Tests in
+`packages/db/test/profile.integration.mjs` and
+`apps/web/test/profile.integration.mjs` are opt-in local testdb checks. They
+use temporary accounts and remove their own fixtures.
+
 `useTabMaps` delays cold map creation by 100 ms. Rapid switches keep the
 same MapLibre views attached, including visible Home previews. The Android
 dashboard uses textures so hiding a panel also hides the map. After 20 seconds

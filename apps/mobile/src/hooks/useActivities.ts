@@ -102,6 +102,11 @@ export function removeActivityFromCache(userId: string, activityId: string) {
 
 const getSnapshot = () => feed
 
+const getRevision = () => feed.revision
+export function useActivityRevision() {
+  return useSyncExternalStore(subscribe, getRevision, getRevision)
+}
+
 export function useActivities(userId: string | undefined) {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const current = snapshot.userId === userId ? snapshot : EMPTY_FEED

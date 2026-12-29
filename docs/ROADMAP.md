@@ -199,12 +199,12 @@ Build the underlying data model first.
 
 **Goal:** Give users a place that represents their activity history.
 
-- [ ] Profile header
-- [ ] Profile statistics
-- [ ] Activity history
-- [ ] Recent activities
-- [ ] Activity totals
-- [ ] Basic charts/stat summaries
+- [x] Profile header (mobile You)
+- [x] Profile statistics (mobile weekly overview)
+- [x] Activity history (mobile search and filters)
+- [x] Recent activities (mobile)
+- [x] Activity totals (mobile)
+- [x] Basic charts/stat summaries (mobile)
 - [ ] Follow/follower counts
 - [ ] Edit profile
 - [ ] Privacy controls
@@ -285,14 +285,14 @@ Optional:
 
 Start with simple aggregation.
 
-- [ ] Weekly distance
-- [ ] Weekly activity count
+- [x] Weekly distance (mobile)
+- [x] Weekly activity count (mobile)
 - [ ] Monthly distance
 - [ ] Monthly activity count
-- [ ] Elevation totals
-- [ ] Time spent training
-- [ ] Activity-type breakdown
-- [ ] Historical graphs
+- [x] Elevation totals (mobile)
+- [x] Time spent training (mobile)
+- [x] Activity-type breakdown (mobile)
+- [x] Historical graphs (mobile, 12 weeks)
 
 Then:
 

@@ -1,8 +1,8 @@
-import { useState, Suspense, lazy, memo, useEffect, type ReactNode } from "react"
-import { View, Text, ScrollView, Pressable, Platform, StyleSheet } from "react-native"
+import { useState, Suspense, lazy, memo } from "react"
+import { View, Text } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { Image } from "expo-image"
-import { useSession, signOut, type User } from "@/lib/auth-client"
+import { TabPanel } from "@/components/ui/shell/TabPanel"
+import { useSession, type User } from "@/lib/auth-client"
 import { Redirect, useIsFocused, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
 import { MapSkeleton } from "@/components/ui/loading/MapSkeletons"
@@ -15,6 +15,8 @@ import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 
 // The map bundle is large and only the maps tab needs it.
 const LazyMapScreen = lazy(() => import("@/components/MapScreen"))
+
+const LazyProfile = lazy(() => import("@/components/profile/ProfileTab"))
 
 export default function DashboardScreen() {
   const { data: session } = useSession()
@@ -29,7 +31,7 @@ export default function DashboardScreen() {
       {/* Follows the resolved theme: a pinned `dark-content` puts dark glyphs on a dark bar. */}
       <ThemeStatusBar />
 
-      <DashboardTabs user={session.user} />
+      <DashboardTabs key={session.user.id} user={session.user} />
     </View>
   )
 }
@@ -40,7 +42,14 @@ function DashboardTabs({ user }: { user: User }) {
   const insets = useSafeAreaInsets()
   const [activeTab, setActiveTab] = useState<TabKey>("home")
 
-  const actions = (
+  const [searchRequest, setSearchRequest] = useState(0)
+  const actions = activeTab === "you" ? (
+    <>
+      <HeaderIconButton icon="add-outline" label="Log activity" onPress={() => router.push("/(app)/upload/manual")} />
+      <HeaderIconButton icon="search-outline" label="Search my activities" onPress={() => setSearchRequest(id => id + 1)} />
+      <HeaderIconButton icon="settings-outline" label="Settings" onPress={() => router.push("/(app)/settings")} />
+    </>
+  ) : (
     <>
       <HeaderIconButton icon="add-outline" label="Log activity" onPress={() => router.push("/(app)/upload/manual")} />
       <HeaderIconButton icon="chatbubble-ellipses-outline" label="Messages" onPress={() => router.push("/(app)/messages")} />
@@ -67,7 +76,9 @@ function DashboardTabs({ user }: { user: User }) {
           <PlaceholderTab tab="groups" />
         </TabPanel>
         <TabPanel active={activeTab === "you"}>
-          <AccountTab user={user} />
+          <Suspense fallback={null}>
+            <LazyProfile user={user} active={focused && activeTab === "you"} searchRequest={searchRequest} />
+          </Suspense>
         </TabPanel>
       </View>
       <TabBar
@@ -78,32 +89,6 @@ function DashboardTabs({ user }: { user: User }) {
     </>
   )
 }
-
-// Keep native views attached at their original size. Changing the key or
-// collapsing the layout tears down map surfaces even during a quick round trip.
-function TabPanel({ active, children }: { active: boolean, children: ReactNode }) {
-  const [visited, setVisited] = useState(active)
-  useEffect(() => {
-    if (active && !visited) setVisited(true)
-  }, [active, visited])
-  if (!active && !visited) return null
-
-  return (
-    <View
-      collapsable={false}
-      style={[StyleSheet.absoluteFill, !active && styles.hidden]}
-      pointerEvents={active ? "auto" : "none"}
-      accessibilityElementsHidden={!active}
-      importantForAccessibility={active ? "auto" : "no-hide-descendants"}
-    >
-      {children}
-    </View>
-  )
-}
-
-const styles = StyleSheet.create({
-  hidden: Platform.OS === "web" ? { display: "none" } : { opacity: 0 },
-})
 
 const HomeTab = memo(function HomeTab({ user, active }: { user: User, active: boolean }) {
   const { refetch, loadMore, ...feed } = useActivities(user.id)
@@ -128,87 +113,6 @@ function MapsTab({ active }: { active: boolean }) {
     </Suspense>
   )
 }
-
-/** The account tab. Sign-out sits under the profile it acts on, as a full-width
- *  row, so the consequence of the tap is legible before it happens. */
-const AccountTab = memo(function AccountTab({ user }: { user: User }) {
-  const { colors } = useTheme()
-  const router = useRouter()
-  const [isSigningOut, setIsSigningOut] = useState(false)
-
-  async function handleSignOut() {
-    setIsSigningOut(true)
-    try {
-      await signOut()
-    } finally {
-      setIsSigningOut(false)
-    }
-  }
-
-  return (
-    <ScrollView className="flex-1">
-      <View className="px-4 pt-6 pb-10">
-        <View
-          className="items-center gap-4 py-7"
-          style={{ backgroundColor: colors.surface, borderColor: colors.line }}
-        >
-          <View
-            className="size-20 items-center justify-center rounded-full"
-            style={{ backgroundColor: colors.accentSoft }}
-          >
-            {user.image ? (
-              <Image source={user.image} style={{ width: 80, height: 80, borderRadius: 40 }} />
-            ) : (
-              <Text className="text-3xl font-black text-accent-text">{user.name?.[0]?.toUpperCase() || "A"}</Text>
-            )}
-          </View>
-
-          <View className="items-center">
-            <Text className="text-[26px] font-black tracking-tight" style={{ color: colors.ink }}>
-              {user.name || "Athlete"}
-            </Text>
-            <Text className="mt-1 text-[13px]" style={{ color: colors.inkMuted }}>
-              {user.email}
-            </Text>
-          </View>
-        </View>
-
-        <Pressable
-          onPress={() => router.push("/(app)/settings")}
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          className="my-4 flex-row items-center gap-3 rounded-2xl border px-4 py-3.5 active:opacity-70"
-          style={{ backgroundColor: colors.surface, borderColor: colors.line }}
-        >
-          <Ionicons name="settings-outline" size={19} color={colors.accent} />
-          <Text className="flex-1 text-[15px] font-medium" style={{ color: colors.ink }}>
-            Settings
-          </Text>
-          <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
-        </Pressable>
-
-        <View
-          className="overflow-hidden rounded-2xl border"
-          style={{ backgroundColor: colors.surface, borderColor: colors.line }}
-        >
-          <Pressable
-            onPress={handleSignOut}
-            disabled={isSigningOut}
-            accessibilityRole="button"
-            accessibilityLabel="Sign out"
-            accessibilityState={{ disabled: isSigningOut, busy: isSigningOut }}
-            className="flex-row items-center gap-3 px-4 py-4 active:opacity-70"
-          >
-            <Ionicons name="log-out-outline" size={19} color={colors.danger} />
-            <Text className="flex-1 text-[15px] font-medium" style={{ color: colors.danger }}>
-              {isSigningOut ? "Signing out…" : "Sign out"}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    </ScrollView>
-  )
-})
 
 /** A tab with no screen yet — the real tabs minus the content. */
 const PlaceholderTab = memo(function PlaceholderTab({ tab }: { tab: TabKey }) {

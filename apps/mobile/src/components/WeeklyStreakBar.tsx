@@ -9,9 +9,7 @@ import { Loading } from "./ui/loading/Skeleton"
 import { StreakSkeleton, streakContainer } from "./ui/loading/FeedSkeleton"
 import { AppState, Pressable, View } from "react-native"
 import { useTheme } from "@/hooks/useTheme"
-import { authClient } from "@/lib/auth-client"
-import { readStreak } from "@/lib/streakCache"
-import { API_URL } from "@/lib/env"
+import { loadStreak } from "@/lib/profileApi"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -26,13 +24,7 @@ export default function WeeklyStreakBar({ userId, active }: { userId: string, ac
     const id = ++request.current
     try {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-      const data = await readStreak(userId, zone, async () => {
-        const result = await authClient.$fetch<WeeklyStreak>(
-          `${API_URL}/api/activities/streak?timeZone=${encodeURIComponent(zone)}`,
-        )
-        if (result.error || !result.data) throw new Error("Could not load weekly streak.")
-        return result.data
-      })
+      const data = await loadStreak(userId, zone)
       if (id !== request.current) return
       setSelected(null)
       setStreak(data)

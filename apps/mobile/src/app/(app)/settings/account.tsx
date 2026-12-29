@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import { authClient, signOut, useSession } from "@/lib/auth-client"
 import { API_URL } from "@/lib/env"
+import { invalidateProfile } from "@/hooks/useProfile"
 import { Banner, PrimaryButton } from "@/components/ui/onboarding/primitives"
 import { SettingsGroup, SettingsLabel, SettingsShell } from "@/components/ui/settings/SettingsUI"
 
@@ -65,6 +66,7 @@ export default function AccountSettingsScreen() {
       return
     }
     setBaseline(normalized)
+    invalidateProfile()
     setSaved(true)
   }
 
