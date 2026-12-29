@@ -210,7 +210,7 @@ graph LR
 
 | Package | Owns | Never does |
 |---|---|---|
-| `@repo/db` | Schema, migrations, pg pool, 8 query functions | Validation, business rules, HTTP |
+| `@repo/db` | Schema, migrations, pg pool, owner-scoped queries | Validation, HTTP |
 | `@repo/gpx` | All geometry & time-series math | DB, HTTP, units display |
 | `@repo/units` | Pure conversion + formatting | IO, DB, React |
 | `@repo/validation` | Zod schemas, route edits and bounded JSON parsing | Normalization, DB |
@@ -297,7 +297,7 @@ erDiagram
 > - **`activity_streams` has no coordinates.** The route geometry lives *only* in `activities.encodedPolyline`. Four `jsonb` arrays hold the chart series. Chosen deliberately: *"efficient for bulk reads, no joins needed"*.
 > - **No latitude/longitude columns at all.** The polyline is the geometry.
 > - **`user_preferences.userId` is the primary key**, not a surrogate + unique — the standard Drizzle one-to-one pattern.
-> - **No indexes anywhere in the entire schema.** Every `findMany` is a sequential scan. Fine at MVP scale; see [[#21. Known gaps, bugs & sharp edges]].
+> - Activities have a user index. Planned routes have an owner and update time index.
 > - **All timestamps are `timestamp` (no time zone)** — i.e. naive. Formatters that use `toISOString()` therefore display UTC.
 
 ### Migration history
@@ -314,7 +314,9 @@ erDiagram
 > The `text → enum` cast throws if any pre-existing row has a `type` outside the five labels
 > (e.g. a legacy `"Other"`). Clean the data first or the whole migration aborts.
 
-### The query layer — 8 functions
+### The query layer
+
+`queries/profile.ts` reads the signed-in owner's identity and lifetime count, groups up to 84 local dates by sport and pages history by workout start and ID. `queries/workoutTime.ts` shares the streak's UTC start and database-local creation fallback. Each read excludes future starts. The profile pages omit GPS samples and route lines. Search treats punctuation literally.
 
 **`queries/activities.ts`**
 - `getActivitiesByUser(userId, limit = 5, offset = 0)` — `user ⋈ activities` join (only to fetch `user.name`), `ORDER BY created_at DESC, activity_id DESC`. Returns `[]`, never null.
@@ -979,6 +981,10 @@ same response for each type.
 | Method · Path | Auth | Validation | Notes |
 |---|---|---|---|
 | `GET /api/activities` | ✅ 401 | Integer page and limit | Returns the signed-in user's activities as a bare array. Defaults to page 0 and limit 5. Limit is 1–100. Legacy clients can still send `userId`. |
+| `GET /api/activities/streak` | ✅ 401 | Time zone | Full-history weekly streak and current workouts. |
+| `GET /api/profile` | ✅ 401 | No parameters | Owner's identity and lifetime activity count. |
+| `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
+| `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday or day, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
 | `POST /api/activities` | ✅ 401 | ✅ Zod ×3 sources | 12 MB streamed body cap. Owner comes from the session. `201 {success, data}` |
 | `GET /api/activities/[activityId]` | ✅ 401 | — | Looks up the activity by ID and session owner. Returns `{ data: activity }` or 404. |
 | `DELETE /api/activities/[activityId]` | ✅ 401 | — | Deletes the activity by ID and session owner. Returns 404 on no match. |
