@@ -110,6 +110,7 @@ type HistoryFilters = {
   sport?: Sport
   week?: string
   day?: string
+  month?: string
   q?: string
   cursor?: { started: string, id: string }
 }
@@ -129,7 +130,7 @@ type HistoryRow = {
 const pageSize = 12
 
 export async function getProfileActivities(userId: string, filters: HistoryFilters, now = new Date()) {
-  const { timeZone, sport, week, day, q, cursor } = filters
+  const { timeZone, sport, week, day, month, q, cursor } = filters
   const date = sql`(${workoutTime} AT TIME ZONE ${timeZone})::date`
   const results = await db.execute<HistoryRow>(sql`
     SELECT activity_id AS id, title, type, start_time IS NULL AS "uploadDate",
@@ -141,6 +142,7 @@ export async function getProfileActivities(userId: string, filters: HistoryFilte
       ${sport ? sql`AND type = ${sport}` : sql.empty()}
       ${week ? sql`AND ${date} BETWEEN ${week}::date AND ${week}::date + 6` : sql.empty()}
       ${day ? sql`AND ${date} = ${day}::date` : sql.empty()}
+      ${month ? sql`AND date_trunc('month', ${date}::timestamp) = ${`${month}-01`}::date` : sql.empty()}
       ${q ? sql`AND strpos(lower(concat_ws(' ', title, description, location)), lower(${q})) > 0` : sql.empty()}
       ${cursor ? sql`AND (${workoutTime}, activity_id) < (${cursor.started}::timestamptz, ${cursor.id}::uuid)` : sql.empty()}
     ORDER BY ${workoutTime} DESC, activity_id DESC

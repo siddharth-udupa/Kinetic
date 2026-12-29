@@ -1,8 +1,8 @@
-import type { ActivityTypes, PreferencesType, ProfileProgress } from "@repo/types"
+import type { ActivityTypes, PreferencesType, ProfileProgress, ProfileStatistics } from "@repo/types"
 import { distanceUnitLabel, metersToDistance, metersToElevation, type DistanceUnit } from "@repo/units"
 
 export type SportFilter = ActivityTypes | "all"
-export type HistoryFilter = { sport: SportFilter, week?: string, day?: string }
+export type HistoryFilter = { sport: SportFilter, week?: string, day?: string, month?: string }
 export const allHistory: HistoryFilter = { sport: "all" }
 
 export function shiftDay(day: string, offset: number) {
@@ -17,6 +17,10 @@ export const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
 
 export function monthName(day: string) {
   return months[Number(day.slice(5, 7)) - 1]
+}
+
+export function monthLabel(month: string) {
+  return `${monthName(month)} ${month.slice(0, 4)}`
 }
 
 export function dayLabel(day: string) {
@@ -53,17 +57,48 @@ export function formatTime(seconds: number) {
     .filter(Boolean).join(" ") || "0s"
 }
 
-function emptyTotals() {
-  return { count: 0, timed: 0, distance: 0, duration: 0, gain: 0, rated: 0, effortSeconds: 0 }
+function emptySummary() {
+  return { count: 0, timed: 0, distance: 0, duration: 0, gain: 0 }
 }
 
-type Totals = ReturnType<typeof emptyTotals>
-function add(target: Totals, group: Totals) {
+type Summary = ReturnType<typeof emptySummary>
+function addSummary(target: Summary, group: Summary) {
   target.count += group.count
   target.timed += group.timed
   target.distance += group.distance
   target.duration += group.duration
   target.gain += group.gain
+}
+
+export function statisticsCalendar(data: ProfileStatistics, sport: SportFilter) {
+  const year = emptySummary()
+  const lifetime = emptySummary()
+  const groups = new Map<string, Summary>()
+  for (const row of data.lifetime) {
+    if (sport === "all" || row.type === sport) addSummary(lifetime, row)
+  }
+  for (const row of data.months) {
+    if (sport !== "all" && row.type !== sport) continue
+    const month = groups.get(row.month) ?? emptySummary()
+    addSummary(month, row)
+    addSummary(year, row)
+    groups.set(row.month, month)
+  }
+  const length = data.year === data.currentMonth.slice(0, 4) ? Number(data.currentMonth.slice(5)) : 12
+  const months = Array.from({ length }, (_, index) => {
+    const month = `${data.year}-${String(length - index).padStart(2, "0")}`
+    return { month, ...(groups.get(month) ?? emptySummary()) }
+  })
+  return { year, lifetime, months }
+}
+
+function emptyTotals() {
+  return { ...emptySummary(), rated: 0, effortSeconds: 0 }
+}
+
+type Totals = ReturnType<typeof emptyTotals>
+function add(target: Totals, group: Totals) {
+  addSummary(target, group)
   target.rated += group.rated ?? 0
   target.effortSeconds += group.effortSeconds ?? 0
 }
@@ -101,11 +136,12 @@ export function nearestWeek(x: number, width: number) {
   return Math.min(11, Math.max(0, Math.round(x / Math.max(1, width) * 11)))
 }
 
-export function historyParams({ sport, week, day }: HistoryFilter, query: string, timeZone: string) {
+export function historyParams({ sport, week, day, month }: HistoryFilter, query: string, timeZone: string) {
   const params = new URLSearchParams({ timeZone })
   if (sport !== "all") params.set("sport", sport)
   if (day) params.set("day", day)
   else if (week) params.set("week", week)
+  else if (month) params.set("month", month)
   if (query.trim()) params.set("q", query.trim())
   return params.toString()
 }

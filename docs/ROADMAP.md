@@ -288,8 +288,8 @@ Start with simple aggregation.
 
 - [x] Weekly distance (mobile)
 - [x] Weekly activity count (mobile)
-- [ ] Monthly distance
-- [ ] Monthly activity count
+- [x] Monthly distance (mobile)
+- [x] Monthly activity count (mobile)
 - [x] Elevation totals (mobile)
 - [x] Time spent training (mobile)
 - [x] Activity-type breakdown (mobile)
@@ -304,7 +304,7 @@ Then:
 - [x] Training streaks (weekly, web and mobile dashboards)
 - [x] Private effort ratings and weekly comparison with coverage (mobile)
 - [x] Pace calculator and recent 5K and 10K estimates with observed error (mobile)
-- [ ] Yearly summary
+- [x] Yearly summary and lifetime totals by sport (mobile)
 
 ### Important
 

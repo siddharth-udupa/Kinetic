@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { HistoryQuery } from "../../../packages/validation/src/profile.ts"
+import { HistoryQuery, StatisticsQuery } from "../../../packages/validation/src/profile.ts"
 import {
-  chartCeiling, distanceLabel, historyParams, nearestWeek, progressCalendar, shiftDay, weekLabel,
+  chartCeiling, distanceLabel, historyParams, monthLabel, nearestWeek, progressCalendar, shiftDay, statisticsCalendar, weekLabel,
 } from "../src/lib/progress.ts"
 
 const example = {
@@ -56,4 +56,40 @@ test("history filters round trip keywords and enforce the private query contract
     { sport: "other" }, { q: "x".repeat(101) }, { userId: "someone-else" }, { cursor: "bad" },
     { timeZone: "Mars/Moon" }, { timeZone: "+02:00" }, { day: "0000-01-01" },
   ]) assert.equal(HistoryQuery.safeParse(invalid).success, false)
+})
+
+test("monthly totals fill gaps, hide future months and preserve the sport when opening history", () => {
+  const run = { type: "run", distance: 9860, count: 2, duration: 4620, timed: 2, gain: 8 }
+  const ride = { type: "ride", distance: 15000, count: 1, duration: 0, timed: 0, gain: 70 }
+  const data = {
+    year: "2026", currentMonth: "2026-10",
+    months: [{ month: "2026-10", ...run }, { month: "2026-10", ...ride }, { month: "2026-02", ...run }],
+    lifetime: [{ ...run, distance: 30000, count: 6 }, ride],
+  }
+  const all = statisticsCalendar(data, "all")
+  assert.deepEqual(all.year, { distance: 34720, count: 5, timed: 4, duration: 9240, gain: 86 })
+  assert.equal(all.lifetime.distance, 45000)
+  assert.equal(all.months.length, 10)
+  assert.equal(all.months[0].count, 3)
+  assert.equal(all.months[1].count, 0)
+  assert.equal(all.months.at(-1).month, "2026-01")
+  assert.equal(statisticsCalendar({ ...data, currentMonth: "2027-01" }, "all").months.length, 12)
+  assert.equal(statisticsCalendar(data, "walk").year.count, 0)
+  const runs = statisticsCalendar(data, "run")
+  assert.equal(runs.year.distance, 19720)
+  assert.equal(runs.lifetime.count, 6)
+  assert.equal(runs.months[0].distance, 9860)
+  const month = runs.months[0].month
+  assert.equal(monthLabel(month), "Oct 2026")
+  const params = historyParams({ sport: "run", month }, "hill", "Asia/Kolkata")
+  assert.deepEqual(HistoryQuery.parse(Object.fromEntries(new URLSearchParams(params))), {
+    sport: "run", month: "2026-10", timeZone: "Asia/Kolkata", q: "hill",
+  })
+  for (const invalid of [{ month, week: "2026-10-05" }, { month, day: "2026-10-10" },
+    { month: "2026-00" }, { month: "2026-13" }, { month: "0000-02" }, { month: "2026-1" }]) {
+    assert.equal(HistoryQuery.safeParse(invalid).success, false)
+  }
+  for (const year of ["0000", "21234", "2026-01", " 2026", "abcd"]) {
+    assert.equal(StatisticsQuery.safeParse({ year }).success, false)
+  }
 })

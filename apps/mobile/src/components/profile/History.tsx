@@ -10,7 +10,7 @@ import { Loading, Metrics, Skeleton } from "@/components/ui/loading/Skeleton"
 import { type ProfileScope, useProfilePages } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import {
-  allHistory, countLabel, dayLabel, distanceLabel, type HistoryFilter, historyParams, weekLabel,
+  allHistory, countLabel, dayLabel, distanceLabel, type HistoryFilter, historyParams, monthLabel, weekLabel,
 } from "@/lib/progress"
 import { formatGain, formatTime, type ProfileChrome, ReadFailure, SportChips, Stats, TextAction } from "./ProfileUI"
 
@@ -68,7 +68,7 @@ export function History({ scope, preferences, chrome, visit, back }: {
   const params = historyParams(filter, keyword, scope.zone)
   const results = useProfilePages<Activity>({ ...scope, active: scope.active && !pending }, `profile/activities?${params}`)
   const { data, loading, error } = results
-  const filtered = filter.week || filter.day || filter.sport !== "all" || draft
+  const filtered = filter.week || filter.day || filter.month || filter.sport !== "all" || draft
 
   useEffect(() => {
     if (!visit.focus) return
@@ -108,15 +108,15 @@ export function History({ scope, preferences, chrome, visit, back }: {
               )}
             </View>
             <SportChips sport={filter.sport} onSelect={sport => setFilter({ ...filter, sport })} />
-            {!!visit.filter.week && (
+            {!!(visit.filter.week || visit.filter.month) && (
               <View className="flex-row flex-wrap items-center justify-between gap-x-3 px-4">
-                <TextAction label="Back to progress" onPress={back} />
+                <TextAction label={visit.filter.month ? "Back to statistics" : "Back to progress"} onPress={back} />
                 {filter.day && <TextAction label="Whole week" onPress={() => setFilter({ ...filter, day: undefined })} />}
               </View>
             )}
-            {(filter.day || filter.week) && (
+            {(filter.day || filter.week || filter.month) && (
               <FeedText weight="700" className="px-4 pt-1 text-base text-ink">
-                {filter.day ? dayLabel(filter.day) : weekLabel(filter.week ?? "")}
+                {filter.month ? monthLabel(filter.month) : filter.day ? dayLabel(filter.day) : weekLabel(filter.week ?? "")}
               </FeedText>
             )}
             <View className="min-h-11 flex-row flex-wrap items-center justify-between gap-x-3 px-4">

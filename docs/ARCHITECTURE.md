@@ -1001,7 +1001,8 @@ same response for each type.
 | `POST /api/profile/photos` | ✅ 401 | Activity UUID and encoded photo | Re-encode and attach to the signed-in athlete's workout. Duplicate uploads return `added: false`. |
 | `GET /api/profile/photo`, `DELETE /api/profile/photos` | ✅ 401 | Activity and photo UUIDs | View or remove one image. A missing or mismatched pair returns 404. |
 | `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
-| `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday or day, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
+| `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday, day or month, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
+| `GET /api/profile/statistics` | ✅ 401 | Time zone and optional four-digit year | Monthly totals by sport for one year, adjacent years with history, lifetime totals and saved route count. Defaults to the current local year. |
 | `GET /api/profile/records` | ✅ 401 | Time zone, optional activity UUID | Private personal records and ranks. |
 | `GET /api/profile/runs` | ✅ 401 | Time zone | Fastest daily 5K and 10K efforts from dated runs, up to 12 days per event in the last 90 days. |
 | `PUT /api/profile/goals` | ✅ 401 | Sport, metric, integer target, time zone, local Monday | Set or stop a weekly recurrence for this week or next. |
@@ -1157,6 +1158,15 @@ Monday and sparse day groups to build twelve complete weeks in
 `lib/progress.ts`. The SVG plot, totals and seven-day log change sport and week
 locally. Tapping a week or day opens the virtualized Activities list with those
 filters. Opening a workout pushes the existing detail screen.
+
+More opens Statistics and the existing My routes library. The first visit
+loads one private summary. Selecting a past year loads that year only,
+and sport changes use the same data. The month list includes gaps through
+the current local month. Selecting a populated month opens Activities with
+the sport and month applied. Back restores the year and sport. Saving or
+deleting a planned route advances the route library version so returning
+to More refreshes the count without fetching route previews.
+
 Best efforts opens the winning workout directly on its ranked sections, with
 the start and finish shown in the athlete's preferred distance units.
 `apps/web/test/records.integration.mjs` checks independent interpolation,

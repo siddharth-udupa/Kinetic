@@ -52,13 +52,16 @@ export const FollowsQuery = z.strictObject({
 export const FollowInput = z.strictObject({ id: ShareId, action: z.enum(["follow", "unfollow", "remove"]) })
 
 export const RecordsQuery = ProgressQuery.extend({ activityId: z.uuid().optional() })
+const calendarYear = z.string().regex(/^(?!0000)\d{4}$/)
+export const StatisticsQuery = ProgressQuery.extend({ year: calendarYear.optional() })
 export const HistoryQuery = ProgressQuery.extend({
   sport: ActivityTypeSchema.optional(),
   day: date.optional(),
   week: monday.optional(),
+  month: z.string().regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/).optional(),
   q: z.string().trim().max(100).regex(/^[^\0]*$/).optional(),
   cursor: cursor.optional(),
-}).refine(filter => !(filter.day && filter.week), "Choose a day or a week")
+}).refine(({ day, week, month }) => [day, week, month].filter(Boolean).length <= 1, "Choose one date range")
 
 export const ProfileActivityQuery = z.strictObject({ activityId: z.uuid() })
 export const GalleryQuery = z.strictObject({

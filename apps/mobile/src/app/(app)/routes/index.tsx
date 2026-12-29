@@ -115,6 +115,7 @@ export default function Routes() {
     setDeleting(true)
     try {
       await routeRequest("", { method: "DELETE", body: { id: target.id, revision: target.revision } })
+      libraryVersion.current++
       // A refresh may still be returning the snapshot from before deletion.
       if (request.current) deleted.current.add(target.id)
       setRoutes(rows => rows.filter(row => row.id !== target.id))
@@ -129,7 +130,7 @@ export default function Routes() {
   const refreshing = loading === "refresh" && routes.length > 0
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.page }}>
     <View className="flex-row items-center gap-2 px-2 py-2">
-      <Tool icon="arrow-back" label="Back to maps" onPress={() => router.canGoBack() ? router.back() : router.replace("/dashboard")} />
+      <Tool icon="arrow-back" label="Go back" onPress={() => router.canGoBack() ? router.back() : router.replace("/dashboard")} />
       <Text className="flex-1 text-xl font-bold text-ink">My routes</Text>
       <Pressable accessibilityRole="button" onPress={() => router.push("/routes/new")}
         className="mr-2 min-h-11 flex-row items-center gap-1 rounded-full bg-accent px-4 active:opacity-80">
