@@ -51,3 +51,34 @@ export async function getPersonalRecords(
   `)
   return result.rows
 }
+
+type RecentRun = {
+  activityId: string
+  date: string
+  distance: number
+  duration: number
+  title: string
+}
+
+export async function getRecentRuns(userId: string, timeZone: string, now = new Date()) {
+  // Take the best qualifying effort per *local date*, so importing the same
+  // track twice cannot create another observation for the estimate.
+  const result = await db.execute<RecentRun>(sql`
+    WITH timed AS (
+      SELECT activity_id, (${workoutTime} AT TIME ZONE ${timeZone})::date AS day,
+             e.distance, e.duration, title
+      FROM ${activities} JOIN ${activityEfforts} e USING (activity_id)
+      WHERE user_id = ${userId} AND type = 'run' AND start_time IS NOT NULL
+        AND ${workoutTime} <= ${now.toISOString()}::timestamptz AND e.distance IN (5000, 10000)
+    ), daily AS (
+      SELECT DISTINCT ON (distance, day) * FROM timed
+      WHERE day >= (${now.toISOString()}::timestamptz AT TIME ZONE ${timeZone})::date - 89
+      ORDER BY distance, day, duration, activity_id
+    ), recent AS (
+      SELECT *, row_number() OVER (PARTITION BY distance ORDER BY day DESC) AS position FROM daily
+    )
+    SELECT activity_id AS "activityId", day::text AS date, distance, duration, title
+    FROM recent WHERE position <= 12 ORDER BY distance, day DESC
+  `)
+  return result.rows
+}

@@ -6,6 +6,7 @@ import type {
   getProfileHeader,
   getProfileActivities,
   getPersonalRecords,
+  getRecentRuns,
   getProgress,
 } from "@repo/db"
 
@@ -15,6 +16,7 @@ export type WeeklyStreak = Awaited<ReturnType<typeof getWeeklyStreak>> & { now: 
 export type ProfileHeader = NonNullable<Awaited<ReturnType<typeof getProfileHeader>>>
 export type ProfileHistory = Awaited<ReturnType<typeof getProfileActivities>>
 export type PersonalRecord = Awaited<ReturnType<typeof getPersonalRecords>>[number]
+export type RecentRun = Awaited<ReturnType<typeof getRecentRuns>>[number]
 export type ProfileProgress = Awaited<ReturnType<typeof getProgress>>
 
 export type ActivityStreams = Omit<activityStreamsInsertType, "id" | "activityId" | "createdAt">

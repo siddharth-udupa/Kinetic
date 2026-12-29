@@ -302,6 +302,7 @@ Then:
 - [x] Highest elevation gain (per sport)
 - [x] Training streaks (weekly, web and mobile dashboards)
 - [x] Private effort ratings and weekly comparison with coverage (mobile)
+- [x] Pace calculator and recent 5K and 10K estimates with observed error (mobile)
 - [ ] Yearly summary
 
 ### Important

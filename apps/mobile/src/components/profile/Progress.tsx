@@ -14,6 +14,7 @@ import { TrainingLog } from "./TrainingLog"
 import { BestEfforts } from "./BestEfforts"
 import { WeeklyGoals } from "./WeeklyGoals"
 import { RelativeEffort } from "./RelativeEffort"
+import { RunEstimates } from "./RunEstimates"
 import { WeekChart } from "./WeekChart"
 
 export function Progress({ scope, chrome, preferences, openHistory, empty }: {
@@ -140,6 +141,8 @@ export function Progress({ scope, chrome, preferences, openHistory, empty }: {
           )}
           {hasSport && <TrainingLog week={week} unit={unit}
             onDay={day => openHistory({ sport, week: week.monday, day })} />}
+          {!empty && summary.data && (sport === "all" || sport === "run") &&
+            <RunEstimates scope={scope} unit={preferences.paceUnit} today={summary.data.today} />}
           {!empty && <BestEfforts scope={scope} sport={sport} preferences={preferences} />}
           {summary.data && (
             <View className="flex-row flex-wrap gap-3">

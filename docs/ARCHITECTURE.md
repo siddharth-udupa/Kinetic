@@ -996,6 +996,7 @@ same response for each type.
 | `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
 | `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday or day, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
 | `GET /api/profile/records` | ✅ 401 | Time zone, optional activity UUID | Private personal records and ranks. |
+| `GET /api/profile/runs` | ✅ 401 | Time zone | Fastest daily 5K and 10K efforts from dated runs, up to 12 days per event in the last 90 days. |
 | `PUT /api/profile/goals` | ✅ 401 | Sport, metric, integer target, time zone, local Monday | Set or stop a weekly recurrence for this week or next. |
 | `GET`, `PUT /api/profile/effort` | ✅ 401 | Activity UUID and, on write, a rating of 1–10 or null | Read, update or clear a private rating for a timed workout. |
 | `POST /api/activities` | ✅ 401 | ✅ Zod ×3 sources | 12 MB streamed body cap. Owner comes from the session. `201 {success, data}` |
@@ -1133,6 +1134,11 @@ The activity overview offers a private 1–10 rating. Weekly relative effort sum
 duration in seconds times rating before converting to whole points per minute.
 The card compares the last two complete weeks and shows coverage. Without
 ratings in those weeks it compares time logged. The history includes this week.
+
+Run estimates require five qualifying days in 90 days, including one in
+the last 28 days. The estimated time is the median of the latest three.
+The displayed range uses the mean absolute error when predicting each
+later result from its preceding three. The pace calculator works separately.
 
 `useProfile.ts` scopes in-memory results by account and query, cancels stale
 reads and observes the feed revision after activity writes. A foreground

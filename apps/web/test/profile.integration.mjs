@@ -24,6 +24,7 @@ test("private profile handlers require the same session through reads and filter
   const { GET: progress } = require("../app/api/profile/progress/route.ts")
   const { GET: activities } = require("../app/api/profile/activities/route.ts")
   const { GET: records } = require("../app/api/profile/records/route.ts")
+  const { GET: runs } = require("../app/api/profile/runs/route.ts")
   const { PUT: goal } = require("../app/api/profile/goals/route.ts")
   const { GET: rating, PUT: rate } = require("../app/api/profile/effort/route.ts")
   const { GET: streak } = require("../app/api/activities/streak/route.ts")
@@ -36,7 +37,7 @@ test("private profile handlers require the same session through reads and filter
     const { user } = await response.json()
     const cookie = response.headers.getSetCookie().map(value => value.split(";")[0]).join("; ")
     const request = (search = "", headers = { cookie }) => new NextRequest(`${base}/api/profile${search}`, { headers })
-    for (const read of [header, progress, activities, streak, records]) {
+    for (const read of [header, progress, activities, streak, records, runs]) {
       assert.equal((await read(request("", {}))).status, 401)
       assert.equal((await read(request("", { cookie, "x-page-account": "different" }))).status, 403)
       const valid = await read(request())

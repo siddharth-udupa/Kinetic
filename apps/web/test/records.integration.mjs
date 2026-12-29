@@ -9,7 +9,7 @@ import test from "node:test"
 const require = createRequire(import.meta.url)
 const { normalizeGpxActivity } = require("../lib/normalization/gpx.ts")
 const { parserGPX, haversineDistance } = require("@repo/gpx")
-const { db, CreateActivity, DeleteActivity, getPersonalRecords } = require("@repo/db")
+const { db, CreateActivity, DeleteActivity, getPersonalRecords, getRecentRuns } = require("@repo/db")
 
 function track(day, seconds) {
   const fixes = Array.from({ length: 601 }, (_, index) => {
@@ -111,6 +111,19 @@ test("record ranking survives retry, ownership boundaries, rollback and deleting
       const remaining = await pool.query(`SELECT 1 FROM ${table} WHERE activity_id = ANY($1)`, [[invalidId, best[0].activityId]])
       assert.equal(remaining.rowCount, 0)
     }
+    await DeleteActivity(promoted.activityId, owner)
+    const now = new Date("2025-02-01T21:00:00Z")
+    const times = [1300, 1275, 1500, 500, 600]
+    for (const [i, start] of [
+      "2025-02-01T18:29:59Z", "2025-02-01T18:30:00Z", "2025-02-01T20:00:00Z",
+      "2025-02-01T21:01:00Z", "2024-09-01T18:00:00Z",
+    ].entries()) {
+      await CreateActivity({ ...input, startTime: new Date(start) }, undefined, [{ ...timed, duration: times[i] }])
+    }
+    await CreateActivity({ ...input, userId: other, startTime: now }, undefined, [timed])
+    await CreateActivity({ ...input, type: "ride", startTime: now }, undefined, [timed])
+    const recent = await getRecentRuns(owner, timeZone, now)
+    assert.deepEqual(recent.map(row => [row.date, row.duration]), [["2025-02-02", 1275], ["2025-02-01", 1300]])
   } finally {
     await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [[owner, other]])
   }
