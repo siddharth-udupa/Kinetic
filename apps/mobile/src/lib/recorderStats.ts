@@ -36,3 +36,22 @@ export function computeElevationGainMeters(points: ActivityPoint[]): number {
 
   return gain
 }
+
+// Warn about street-scale uncertainty before the storage filter rejects a fix.
+// A missing accuracy estimate is not evidence of a precise lock.
+export function gpsSignal(point: Pick<ActivityPoint, "accuracy"> | null): "acquiring" | "acquired" | "weak" {
+  if (!point) return "acquiring"
+  return point.accuracy !== null && point.accuracy >= 0 && point.accuracy <= 35 ? "acquired" : "weak"
+}
+
+/** Start a new line after a pause. GeoJSON lines need at least two fixes. */
+export function recordingSegments(points: Pick<ActivityPoint, "latitude" | "longitude" | "pausedDurationMs">[]) {
+  const segments: [number, number][][] = []
+  let line: [number, number][] = []
+  for (const point of points) {
+    if (point.pausedDurationMs !== undefined) line = []
+    line.push([point.longitude, point.latitude])
+    if (line.length === 2) segments.push(line)
+  }
+  return segments
+}

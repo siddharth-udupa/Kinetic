@@ -601,6 +601,19 @@ incremental distance. `hooks/useActivityRecorder.ts` subscribes to committed cha
 projects that state into the recorder UI. Its timer computes elapsed seconds from the
 last stored session and refreshes once a second.
 
+### Recorder screen
+
+A docked `ActionModal` uses two Gorhom snap points. Dragging the status row or
+tapping the stats switches between the map and full-size readings. The controls
+sit below the sheet and stay available at both stops. Rides show speed. Run,
+walk and hike show average pace. The recorder and review share the sport list.
+
+MapLibre tracks device heading natively. The location control switches to
+north-up or restores heading after a pan. The camera keeps the athlete centered
+without fitting the route on each GPS update. The preview watcher checks signal
+quality before Start. Preview fixes never enter storage. Starting requires
+location permission and can start the timer while GPS is still searching.
+
 ### Session ownership and GPS collection
 
 - Each account has its own active session key. The native background task uses a separate
@@ -622,7 +635,8 @@ The pause timestamp freezes elapsed time and each resume accumulates the paused 
 The first accepted fix after resume carries the cumulative pause duration in
 `pausedDurationMs`. The live distance and server statistics skip the edge into that fix,
 and the stream timeline subtracts the paused duration. Raw coordinates, timestamps, and
-altitudes remain available. The map still uses the existing single encoded polyline format.
+altitudes remain available. The recorder and its review draw separate line segments at
+pauses. Published activities still use the existing single encoded polyline format.
 
 ### Publishing and the feed
 
@@ -1262,7 +1276,7 @@ The shared `RecoveryScreen` shows guidance without exposing exception messages.
 
 `src/components/ui/ActionModal.tsx` hosts native modals. Cards handle confirmations
 and short forms, sheets handle lists and pickers, and the fullscreen presentation
-lets the recorder animate its own metrics view. The docked presentation uses
+allows custom overlays. The docked presentation uses
 `@gorhom/bottom-sheet` inside the screen so the map remains interactive. Both
 the handle and scrollable content drive the sheet.
 
@@ -1674,9 +1688,7 @@ inlines them.
 | `lat`/`lng` arrays built then discarded | `packages/gpx/src/streams.ts` — dead work on every call. |
 | `MetaDataSchema` exported, zero call sites | `packages/validation` |
 | `preferences.theme` collected, stored, never applied | see [[#14. `apps/web` — routes, data fetching, components]] |
-| The recorder's `3D` toggle only changes a button colour | `is3dMode` is never passed to `MapView` |
 | Older saves lack continuous GPS | Private segments require a new timed import or recording. |
-| Three different `SPORTS` lists (recorder: 3, save: 4, manual: 5) | mobile |
 | Two different "default" preference objects | `useOnboarding.DEFAULT_PREFS` (`system`/`24h`) vs `ActivityFeed.DEFAULT_PREFERENCES` (`light`/`12h`) |
 | `ActivityPoint.speed`/`accuracy` are validated then discarded | mobile normalizer drops them |
 | `movingTimeSeconds` / `avgSpeedMps` accepted and never persisted | `MobileActivitySchema` |
