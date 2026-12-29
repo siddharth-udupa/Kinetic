@@ -242,6 +242,8 @@ erDiagram
   user ||--o{ account : "has"
   activities ||--o| activity_streams : "has (cascade)"
   activities ||--o{ activity_efforts : "has (cascade)"
+  activities ||--o| activity_ratings : "has (cascade)"
+  user ||--o{ weekly_goals : "sets"
   activities }o--|| user_preferences : "read for display units"
 
   user {
@@ -314,6 +316,7 @@ erDiagram
 | 0006 | `0006_planned_routes.sql` | Added private route snapshots. |
 | 0007 | `0007_damp_quentin_quire.sql` | Required a creation date for streams. |
 | 0008 | `0008_personal_records.sql` | Stores one fastest timed section per activity and distance. |
+| 0009 | `0009_weekly_training.sql` | Adds private workout ratings and weekly goal changes. |
 
 > [!warning] Migration 0004 is not backfill-safe
 > The `text → enum` cast throws if any pre-existing row has a `type` outside the five labels
@@ -993,6 +996,8 @@ same response for each type.
 | `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
 | `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday or day, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
 | `GET /api/profile/records` | ✅ 401 | Time zone, optional activity UUID | Private personal records and ranks. |
+| `PUT /api/profile/goals` | ✅ 401 | Sport, metric, integer target, time zone, local Monday | Set or stop a weekly recurrence for this week or next. |
+| `GET`, `PUT /api/profile/effort` | ✅ 401 | Activity UUID and, on write, a rating of 1–10 or null | Read, update or clear a private rating for a timed workout. |
 | `POST /api/activities` | ✅ 401 | ✅ Zod ×3 sources | 12 MB streamed body cap. Owner comes from the session. `201 {success, data}` |
 | `GET /api/activities/[activityId]` | ✅ 401 | — | Looks up the activity by ID and session owner. Returns `{ data: activity }` or 404. |
 | `DELETE /api/activities/[activityId]` | ✅ 401 | — | Deletes the activity by ID and session owner. Returns 404 on no match. |
@@ -1119,6 +1124,15 @@ Best efforts opens the winning workout directly on its ranked sections, with
 the start and finish shown in the athlete's preferred distance units.
 `apps/web/test/records.integration.mjs` checks independent interpolation,
 transactions, isolation and deletion in testdb with generated or supplied GPX.
+
+Progress includes the current goal and next scheduled change per sport,
+including All sports. Distances are in metres, time in seconds and counts in
+activities. A zero target stops recurrence from its effective Monday. Goals
+use the open week's totals regardless of the selected historical chart point.
+The activity overview offers a private 1–10 rating. Weekly relative effort sums
+duration in seconds times rating before converting to whole points per minute.
+The card compares the last two complete weeks and shows coverage. Without
+ratings in those weeks it compares time logged. The history includes this week.
 
 `useProfile.ts` scopes in-memory results by account and query, cancels stale
 reads and observes the feed revision after activity writes. A foreground

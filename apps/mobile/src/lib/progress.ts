@@ -46,8 +46,15 @@ export function formatGain(metres: number, preferences: PreferencesType) {
   return `${metersToElevation(metres, unit)} ${unit === "feet" ? "ft" : "m"}`
 }
 
+export function formatTime(seconds: number) {
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor(seconds % 3600 / 60)
+  return [hours && `${hours}h`, minutes && `${minutes}m`, seconds % 60 && `${seconds % 60}s`]
+    .filter(Boolean).join(" ") || "0s"
+}
+
 function emptyTotals() {
-  return { count: 0, timed: 0, distance: 0, duration: 0, gain: 0 }
+  return { count: 0, timed: 0, distance: 0, duration: 0, gain: 0, rated: 0, effortSeconds: 0 }
 }
 
 type Totals = ReturnType<typeof emptyTotals>
@@ -57,6 +64,8 @@ function add(target: Totals, group: Totals) {
   target.distance += group.distance
   target.duration += group.duration
   target.gain += group.gain
+  target.rated += group.rated ?? 0
+  target.effortSeconds += group.effortSeconds ?? 0
 }
 
 export function progressCalendar(data: ProfileProgress, sport: SportFilter) {

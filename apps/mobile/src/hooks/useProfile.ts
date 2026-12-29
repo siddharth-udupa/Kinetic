@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { AppState } from "react-native"
 import { useActivityRevision } from "./useActivities"
-import { profileRequest } from "@/lib/profileApi"
+import { ProfileError, profileRequest } from "@/lib/profileApi"
 import { clearStreak } from "@/lib/streakCache"
 
 // Other screens only publish successful writes. No athlete data lives here.
@@ -58,6 +58,46 @@ export function useProfileScope(userId: string, active: boolean) {
 }
 
 export type ProfileScope = ReturnType<typeof useProfileScope>
+
+// Forms keep their own drafts. Only a confirmed mutation publishes a refresh.
+export function useProfileWrite(userId: string) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState("")
+  const request = useRef<{ userId: string, controller: AbortController } | null>(null)
+  useEffect(() => {
+    setPending(false)
+    setError("")
+    return () => {
+      if (request.current?.userId !== userId) return
+      request.current.controller.abort()
+      request.current = null
+    }
+  }, [userId])
+
+  async function send<T = object>(path: string, body: unknown, method: "PUT" | "POST" | "PATCH" | "DELETE" = "PUT") {
+    if (request.current) return
+    const controller = new AbortController()
+    request.current = { userId, controller }
+    setPending(true)
+    setError("")
+    try {
+      const data = await profileRequest<T>(userId, path, { method, body, signal: controller.signal })
+      if (controller.signal.aborted) return
+      invalidateProfile()
+      return data
+    } catch (error) {
+      if (!controller.signal.aborted) setError(error instanceof ProfileError ? error.message : "Try again later.")
+    } finally {
+      if (request.current?.controller === controller) {
+        request.current = null
+        setPending(false)
+      }
+    }
+  }
+
+  return { send, pending, error }
+}
+
 type Result<T> = {
   key: string
   revision: string

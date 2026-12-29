@@ -64,6 +64,13 @@
       "when": 1798511767715,
       "tag": "0008_personal_records",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798512332014,
+      "tag": "0009_weekly_training",
+      "breakpoints": true
     }
   ]
 }

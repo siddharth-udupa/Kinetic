@@ -9,6 +9,7 @@ import { progressCalendar } from "../../../apps/mobile/src/lib/progress.ts"
 const require = createRequire(import.meta.url)
 const {
   db, getProfileHeader, getProgress, getProfileActivities, getWeeklyStreak, CreateActivity, DeleteActivity,
+  getRating, saveGoal, saveRating,
 } = require("../src/index.ts")
 
 test("profile queries use local calendar dates and reconcile with the owner's history", async t => {
@@ -59,8 +60,35 @@ test("profile queries use local calendar dates and reconcile with the owner's hi
     assert.equal((await history({ q: "%" })).total, 1)
     assert.equal((await getProfileHeader(owner, now)).activityCount, 5)
     assert.equal((await getWeeklyStreak(owner, timeZone, now)).weeks, 1)
+    const goal = { timeZone, sport: "run", metric: "distance", target: 9000, week: "2026-10-05" }
+    const october = new Date("2026-10-10T16:00:00Z")
+    assert.equal(await saveGoal(owner, goal, now), null)
+    await saveGoal(owner, goal, october)
+    await saveGoal(owner, { ...goal, week: "2026-10-12", target: 10000 }, october)
+    await saveGoal(other, { ...goal, target: 12 }, october)
+    const atGoal = async () => getProgress(owner, timeZone, october)
+    assert.deepEqual((await atGoal()).goals.map(g => g.target), [10000, 9000])
+    assert.deepEqual((await read()).goals.map(g => g.target), [10000])
+    const reached = async () => progressCalendar(await atGoal(), "run")[11].distance >= goal.target
+    assert.equal(await reached(), true)
+    assert.equal(await getRating(other, park.activityId), null)
+    assert.equal(await saveRating(other, park.activityId, 10), null)
+    assert.deepEqual(await getRating(owner, park.activityId), { rating: null })
+    await saveRating(owner, park.activityId, 7)
+    await saveRating(owner, park.activityId, 8)
+    const effort = async () => progressCalendar(await atGoal(), "run")[11]
+    assert.equal((await effort()).rated, 1)
+    assert.equal((await effort()).effortSeconds, 8 * 2880)
+    await saveRating(owner, park.activityId, null)
+    assert.equal((await effort()).rated, 0)
+    await saveRating(owner, park.activityId, 4)
     assert.equal(await DeleteActivity(park.activityId, other), null)
     await DeleteActivity(park.activityId, owner)
+    assert.equal((await effort()).rated, 0)
+    assert.equal(await reached(), false)
+    await saveGoal(owner, { ...goal, week: "2026-12-21", target: 0 }, now)
+    assert.equal((await read()).goals[0].target, 0)
+    assert.equal((await atGoal()).goals.at(-1).target, 9000)
     assert.equal(progressCalendar(await read(), "run")[0].distance, 3460)
     assert.equal((await getProfileHeader(other, now)).activityCount, 1)
 

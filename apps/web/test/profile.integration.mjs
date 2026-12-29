@@ -24,6 +24,8 @@ test("private profile handlers require the same session through reads and filter
   const { GET: progress } = require("../app/api/profile/progress/route.ts")
   const { GET: activities } = require("../app/api/profile/activities/route.ts")
   const { GET: records } = require("../app/api/profile/records/route.ts")
+  const { PUT: goal } = require("../app/api/profile/goals/route.ts")
+  const { GET: rating, PUT: rate } = require("../app/api/profile/effort/route.ts")
   const { GET: streak } = require("../app/api/activities/streak/route.ts")
   const email = `${randomUUID()}@example.invalid`
   try {
@@ -61,6 +63,30 @@ test("private profile handlers require the same session through reads and filter
     const own = await (await records(request(`?activityId=${row.activityId}`))).json()
     assert.deepEqual(own.map(entry => entry.kind), ["longest", "climb"])
     assert.deepEqual(await (await records(request(`?activityId=${randomUUID()}`))).json(), [])
+    const write = (body, headers = { cookie }) => new NextRequest(`${base}/api/profile`, {
+      method: "PUT", headers, body: typeof body === "string" ? body : JSON.stringify(body),
+    })
+    for (const handler of [rate, goal]) {
+      assert.equal((await handler(write({}, {}))).status, 401)
+      assert.equal((await handler(write({}, { cookie, "x-page-account": "another" }))).status, 403)
+      assert.equal((await handler(write("{"))).status, 400)
+      assert.equal((await handler(write("x".repeat(8193)))).status, 413)
+    }
+    const activityId = row.activityId
+    assert.equal((await rate(write({ activityId, rating: 11 }))).status, 400)
+    assert.equal((await rate(write({ activityId, rating: 7, userId: user.id }))).status, 400)
+    assert.equal((await rate(write({ activityId: randomUUID(), rating: 7 }))).status, 404)
+    assert.equal((await rate(write({ activityId, rating: 7 }))).status, 200)
+    assert.equal((await (await rating(request(`?activityId=${activityId}`))).json()).rating, 7)
+    const monday = new Date(`${stats.firstMonday}T00:00Z`)
+    monday.setUTCDate(monday.getUTCDate() + 77)
+    const selected = { timeZone: "Asia/Kolkata", week: monday.toISOString().slice(0, 10), metric: "count", target: 4, sport: "all" }
+    assert.equal((await goal(write({ ...selected, week: "2020-01-06" }))).status, 409)
+    assert.equal((await goal(write({ ...selected, target: -1 }))).status, 400)
+    assert.equal((await goal(write(selected))).status, 200)
+    const refreshed = await (await progress(request("?timeZone=Asia%2FKolkata"))).json()
+    assert.equal(refreshed.goals[0].target, 4)
+    assert.equal(refreshed.groups[0].effortSeconds, 7 * 1900)
   } finally {
     await db.$client.query('DELETE FROM "user" WHERE email = $1', [email])
   }

@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm"
 import { db } from "../db"
-import { activities, user } from "../schema"
+import { activities, activityRatings, user, type WeeklyGoal, weeklyGoals } from "../schema"
 import { workoutTime } from "./workoutTime"
 
 type Sport = typeof activities.$inferSelect.type
@@ -22,6 +22,8 @@ type DayGroup = {
   type: Sport
   count: number
   timed: number
+  rated: number
+  effortSeconds: number
   distance: number
   duration: number
   gain: number
@@ -30,7 +32,7 @@ type DayGroup = {
 export async function getProgress(userId: string, timeZone: string, now = new Date()) {
   // Send only occupied days. This bounds the response to 84 groups per sport
   // regardless of the number of activities or points recorded.
-  const result = await db.execute<{ today: string, firstMonday: string, groups: DayGroup[] }>(sql`
+  const result = await db.execute<{ today: string, firstMonday: string, groups: DayGroup[], goals: WeeklyGoal[] }>(sql`
     WITH calendar AS (
       SELECT (${now.toISOString()}::timestamptz AT TIME ZONE ${timeZone})::date AS today
     ), bounds AS (
@@ -38,14 +40,23 @@ export async function getProgress(userId: string, timeZone: string, now = new Da
     ), daily AS (
       SELECT (${workoutTime} AT TIME ZONE ${timeZone})::date AS date, type,
         count(*) AS count, count(*) FILTER (WHERE duration > 0) AS timed,
+        count(rating) FILTER (WHERE duration > 0) AS rated,
+        coalesce(sum(duration::bigint * rating) FILTER (WHERE duration > 0), 0) AS "effortSeconds",
         sum(distance) AS distance, sum(duration) AS duration,
         sum(greatest(elevation_gain, 0)) AS gain
-      FROM ${activities}, bounds
+      FROM ${activities} LEFT JOIN ${activityRatings} USING (activity_id), bounds
       WHERE user_id = ${userId} AND ${workoutTime} <= ${now.toISOString()}::timestamptz
         AND (${workoutTime} AT TIME ZONE ${timeZone})::date >= first_monday
       GROUP BY 1, 2
+    ), goals AS (
+      SELECT DISTINCT ON (sport, effective_week > first_monday + 77)
+        sport, effective_week::text AS week, metric, target
+      FROM ${weeklyGoals}, bounds
+      WHERE user_id = ${userId} AND effective_week <= first_monday + 84
+      ORDER BY sport, effective_week > first_monday + 77, effective_week DESC
     )
     SELECT today::text, first_monday::text AS "firstMonday",
+      coalesce((SELECT json_agg(goals ORDER BY week DESC, sport) FROM goals), '[]') AS goals,
       coalesce((SELECT json_agg(daily ORDER BY date, type) FROM daily), '[]') AS groups
     FROM bounds
   `)

@@ -6,10 +6,11 @@ import { FeedText } from "@/components/FeedText"
 import { useTheme } from "@/hooks/useTheme"
 import type { ActivityMetrics } from "@/lib/activityMetrics"
 import ActivityAthleteHeader from "./AthleteHeader"
+import { EffortRating } from "./EffortRating"
 
-export type ActivityOverviewTabProps = { data: ActivityDetailsType, metrics: ActivityMetrics }
+export type ActivityOverviewTabProps = { data: ActivityDetailsType, metrics: ActivityMetrics, userId: string }
 
-export default function ActivityOverviewTab({ data, metrics }: ActivityOverviewTabProps) {
+export default function ActivityOverviewTab({ data, metrics, userId }: ActivityOverviewTabProps) {
   const { colors } = useTheme()
   const { user, startTime, endTime, description, location } = data
   const timeFormat = user.preferences?.timeFormat
@@ -24,6 +25,7 @@ export default function ActivityOverviewTab({ data, metrics }: ActivityOverviewT
   return (
     <View className="gap-5 pt-5">
       <ActivityAthleteHeader userName={user.name} avatarUrl={user.image} date={startTime ?? data.createdAt} />
+      {data.duration > 0 && <EffortRating userId={userId} activityId={data.activityId} />}
       {description?.trim() && (
         <FeedText className="text-[15px] leading-[23px] text-activity-ink">{description.trim()}</FeedText>
       )}

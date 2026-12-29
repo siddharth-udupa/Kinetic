@@ -7,6 +7,7 @@ import {
 import { type NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { checkPageAccount } from "@/lib/page-account"
+import { readLimitedBody } from "@repo/validation/read-json"
 import { z, ZodError } from "@repo/validation"
 import { headers } from "next/headers"
 import {
@@ -67,33 +68,6 @@ function recordedActivityId(userId: string, recordingId: string) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
-/** Returns null if the body exceeds the limit, including streamed uploads. */
-async function readActivityBody(req: NextRequest): Promise<string | null> {
-  if (Number(req.headers.get("content-length")) > MAX_ACTIVITY_BODY_BYTES) return null
-  if (!req.body) return ""
-
-  const reader = req.body.getReader()
-  const decoder = new TextDecoder()
-  let bytesRead = 0
-  let text = ""
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) return text + decoder.decode()
-
-      bytesRead += value.byteLength
-      if (bytesRead > MAX_ACTIVITY_BODY_BYTES) {
-        void reader.cancel().catch(() => {})
-        return null
-      }
-      text += decoder.decode(value, { stream: true })
-    }
-  } finally {
-    reader.releaseLock()
-  }
-}
-
 function isActivitySource(value: unknown): value is ActivitySource {
   return (
     typeof value === "string" &&
@@ -136,7 +110,7 @@ export async function POST(req: NextRequest) {
     const mismatch = checkPageAccount(req, session.user.id)
     if (mismatch) return mismatch
 
-    const rawBody = await readActivityBody(req)
+    const rawBody = await readLimitedBody(req, MAX_ACTIVITY_BODY_BYTES)
     if (rawBody === null) {
       return NextResponse.json(
         { error: "Request body is too large (max 12 MB)" },

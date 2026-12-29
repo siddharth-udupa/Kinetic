@@ -19,7 +19,7 @@ export type ProfileProgress = Awaited<ReturnType<typeof getProgress>>
 
 export type ActivityStreams = Omit<activityStreamsInsertType, "id" | "activityId" | "createdAt">
 
-export type { ActivityDetailsType, ActivityEffortInput } from "@repo/db"
+export type { ActivityDetailsType, ActivityEffortInput, WeeklyGoal } from "@repo/db"
 
 export type ActivityPoint = {
   latitude: number

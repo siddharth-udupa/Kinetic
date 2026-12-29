@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons"
 import type { PreferencesType, ProfileProgress } from "@repo/types"
 import { useRouter } from "expo-router"
 import { useEffect, useMemo, useState } from "react"
-import { Pressable, RefreshControl, ScrollView, View } from "react-native"
+import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
 import { ActionModal } from "@/components/ui/ActionModal"
 import { Loading, Metrics, Skeleton } from "@/components/ui/loading/Skeleton"
@@ -12,6 +12,8 @@ import { countLabel, distanceLabel, type HistoryFilter, progressCalendar, type S
 import { formatGain, formatTime, type ProfileChrome, ReadFailure, SportChips, Stats, TextAction } from "./ProfileUI"
 import { TrainingLog } from "./TrainingLog"
 import { BestEfforts } from "./BestEfforts"
+import { WeeklyGoals } from "./WeeklyGoals"
+import { RelativeEffort } from "./RelativeEffort"
 import { WeekChart } from "./WeekChart"
 
 export function Progress({ scope, chrome, preferences, openHistory, empty }: {
@@ -20,6 +22,7 @@ export function Progress({ scope, chrome, preferences, openHistory, empty }: {
 }) {
   const summary = useProfileData<ProfileProgress>(scope, `profile/progress?timeZone=${encodeURIComponent(scope.zone)}`)
   const { colors } = useTheme()
+  const { fontScale } = useWindowDimensions()
   const router = useRouter()
   const [sport, setSport] = useState<SportFilter>("all")
   const [monday, setMonday] = useState<string | null>(null)
@@ -138,6 +141,16 @@ export function Progress({ scope, chrome, preferences, openHistory, empty }: {
           {hasSport && <TrainingLog week={week} unit={unit}
             onDay={day => openHistory({ sport, week: week.monday, day })} />}
           {!empty && <BestEfforts scope={scope} sport={sport} preferences={preferences} />}
+          {summary.data && (
+            <View className="flex-row flex-wrap gap-3">
+              <View style={{ flexBasis: 162 * fontScale, flexGrow: 1, maxWidth: "100%" }}>
+                <WeeklyGoals scope={scope} sport={sport} unit={unit} data={summary.data} openHistory={openHistory} />
+              </View>
+              {!empty && <View style={{ flexBasis: 162 * fontScale, flexGrow: 1, maxWidth: "100%" }}>
+                <RelativeEffort weeks={weeks} sport={sport} openHistory={openHistory} />
+              </View>}
+            </View>
+          )}
         </View>
       )}
       <ActionModal visible={info} onClose={() => setInfo(false)} title="How totals work" icon="analytics-outline"

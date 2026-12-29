@@ -267,7 +267,7 @@ function ActivityDetail({ id, userId, data, initialTab }: {
           </View>
           <Animated.View style={[{ ...contentInsets, flexGrow: 1 }, tabStyle]}>
             {activeTab === "overview" ? (
-              <ActivityOverviewTab data={data} metrics={metrics} />
+              <ActivityOverviewTab data={data} metrics={metrics} userId={userId} />
             ) : (
               <ActivityTabViews key={activeTab} activeTab={activeTab} data={data} userId={userId} />
             )}

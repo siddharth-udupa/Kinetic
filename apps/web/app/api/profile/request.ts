@@ -2,6 +2,7 @@ import type { z } from "@repo/validation"
 import { type NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { checkPageAccount } from "@/lib/page-account"
+import { readLimitedBody } from "@repo/validation/read-json"
 
 export async function profileOwner(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers })
@@ -13,15 +14,39 @@ export function privateJson(data: unknown) {
   return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } })
 }
 
+function profileResult(result: unknown) {
+  if (result instanceof NextResponse) return result
+  return result === null
+    ? NextResponse.json({ error: "Not found" }, { status: 404 })
+    : privateJson(result)
+}
+
 export function profileRead<T>(schema: z.ZodType<T>, read: (owner: string, query: T) => Promise<unknown>) {
   return async (request: NextRequest) => {
     const owner = await profileOwner(request)
     if (typeof owner !== "string") return owner
     const query = schema.safeParse(Object.fromEntries(request.nextUrl.searchParams))
     if (!query.success) return NextResponse.json({ error: "Invalid profile filters" }, { status: 400 })
-    const result = await read(owner, query.data)
-    return result === null
-      ? NextResponse.json({ error: "Not found" }, { status: 404 })
-      : privateJson(result)
+    return profileResult(await read(owner, query.data))
+  }
+}
+
+export function profileWrite<T>(
+  schema: z.ZodType<T>, write: (owner: string, input: T) => Promise<unknown>, limit = 8192,
+) {
+  return async (request: NextRequest) => {
+    const owner = await profileOwner(request)
+    if (typeof owner !== "string") return owner
+    const text = await readLimitedBody(request, limit)
+    if (text === null) return NextResponse.json({ error: "Request too large" }, { status: 413 })
+    let body: unknown
+    try {
+      body = JSON.parse(text)
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+    }
+    const input = schema.safeParse(body)
+    if (!input.success) return NextResponse.json({ error: "Check your entries and try again." }, { status: 400 })
+    return profileResult(await write(owner, input.data))
   }
 }

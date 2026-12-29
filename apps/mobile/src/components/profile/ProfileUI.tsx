@@ -8,14 +8,7 @@ import type { SportFilter } from "@/lib/progress"
 
 export type ProfileChrome = { identity: ReactElement, tabs: ReactElement }
 
-export function formatTime(seconds: number) {
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor(seconds % 3600 / 60)
-  return [hours && `${hours}h`, minutes && `${minutes}m`, seconds % 60 && `${seconds % 60}s`]
-    .filter(Boolean).join(" ") || "0s"
-}
-
-export { formatGain } from "@/lib/progress"
+export { formatGain, formatTime } from "@/lib/progress"
 
 export function TextAction({ label, onPress, disabled = false, chevron = false }: {
   label: string, onPress: () => void, disabled?: boolean, chevron?: boolean

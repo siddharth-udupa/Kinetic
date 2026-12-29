@@ -301,6 +301,7 @@ Then:
 - [x] Longest activity (per sport)
 - [x] Highest elevation gain (per sport)
 - [x] Training streaks (weekly, web and mobile dashboards)
+- [x] Private effort ratings and weekly comparison with coverage (mobile)
 - [ ] Yearly summary
 
 ### Important
@@ -315,12 +316,12 @@ First make sure the raw activity data and aggregation pipeline are correct.
 
 **Goal:** Add a basic motivation/game layer.
 
-- [ ] Create goal
-- [ ] Distance goal
-- [ ] Time goal
-- [ ] Activity-count goal
-- [ ] Progress tracking
-- [ ] Goal completion
+- [x] Create goal (weekly, per sport or all sports, mobile)
+- [x] Distance goal
+- [x] Time goal
+- [x] Activity-count goal
+- [x] Progress tracking
+- [x] Goal completion
 - [ ] Basic challenge model
 - [ ] Challenge progress
 
