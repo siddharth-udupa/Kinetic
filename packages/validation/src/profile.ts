@@ -25,14 +25,30 @@ export const MAX_PHOTO_BYTES = 8 * 1024 * 1024
 export const PHOTO_BODY_LIMIT = Math.ceil(MAX_PHOTO_BYTES / 3) * 4 + 8192
 export const PhotoInput = z.string().min(4).max(PHOTO_BODY_LIMIT - 8192)
 export const AthleteUsername = z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,20}$/)
+const AthleteName = z.string().trim().min(1).max(60).regex(/^[^\p{Cc}\p{Cs}]+$/u)
 export const AthleteEdit = z.strictObject({
-  name: z.string().trim().min(1).max(60).regex(/^[^\p{Cc}\p{Cs}]+$/u),
+  name: AthleteName,
   bio: z.string().trim().max(160).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text.replaceAll("\n", ""))),
   username: AthleteUsername.nullable(),
   previousUsername: z.string().max(100).nullable(),
   revision: z.int().nonnegative(),
   avatar: PhotoInput.nullable().optional(),
 }).refine(edit => !edit.previousUsername || !!edit.username)
+
+export const ShareId = z.uuidv4().toLowerCase()
+export const ProfileSharing = z.discriminatedUnion("enabled", [
+  z.strictObject({
+    enabled: z.literal(true), revision: z.int().nonnegative(), name: AthleteName, username: AthleteUsername.nullable(),
+  }),
+  z.strictObject({ enabled: z.literal(false), shareId: ShareId }),
+])
+export const AthleteLookup = z.union([
+  z.strictObject({ id: ShareId }), z.strictObject({ username: AthleteUsername }),
+])
+export const FollowsQuery = z.strictObject({
+  list: z.enum(["followers", "following"]), cursor: ShareId.optional(),
+})
+export const FollowInput = z.strictObject({ id: ShareId, action: z.enum(["follow", "unfollow", "remove"]) })
 
 export const RecordsQuery = ProgressQuery.extend({ activityId: z.uuid().optional() })
 export const HistoryQuery = ProgressQuery.extend({

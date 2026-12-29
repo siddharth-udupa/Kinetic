@@ -167,12 +167,12 @@ Build the underlying data model first.
 - [x] Profile page (mobile You)
 - [x] Avatar/profile image (mobile)
 - [x] Bio/basic profile information (mobile)
-- [ ] Follow user
-- [ ] Unfollow user
-- [ ] Followers list
-- [ ] Following list
-- [ ] User search
-- [ ] Activity visibility rules
+- [x] Follow user (mobile, shared cards)
+- [x] Unfollow user (mobile)
+- [x] Followers list and removal (mobile)
+- [x] Following list (mobile)
+- [x] User search (mobile, exact username or profile link)
+- [ ] Activity visibility rules beyond owner-only access
 
 ### Feed
 
@@ -205,9 +205,9 @@ Build the underlying data model first.
 - [x] Recent activities (mobile)
 - [x] Activity totals (mobile)
 - [x] Basic charts/stat summaries (mobile)
-- [ ] Follow/follower counts
+- [x] Follow/follower counts (mobile)
 - [x] Edit profile (mobile)
-- [ ] Privacy controls
+- [x] Profile sharing controls (mobile, opt-in with revocable links)
 
 Optional later:
 
@@ -244,13 +244,13 @@ Later:
 
 **Goal:** Make the application usable once there are more users.
 
-- [ ] Search users
+- [x] Search users (mobile, exact username)
 - [ ] Search activities if applicable
 - [ ] User discovery
 - [ ] Basic filtering
 - [ ] Activity type filters
 - [ ] Date filters
-- [ ] Profile navigation from search
+- [x] Profile navigation from search (mobile)
 
 Do not build an elaborate recommendation engine yet.
 

@@ -125,7 +125,19 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   avatar: text("avatar"),
   hideAccountPhoto: boolean("hide_account_photo").notNull().default(false),
   revision: integer("revision").notNull().default(1),
+  shareId: uuid("share_id").unique(),
 })
+
+// Connections survive switching off sharing. Other athletes can only see
+// profiles that currently have a share ID.
+export const athleteFollows = pgTable("athlete_follows", {
+  followerId: text("follower_id").notNull().references(() => athleteProfiles.userId, { onDelete: "cascade" }),
+  targetId: text("target_id").notNull().references(() => athleteProfiles.userId, { onDelete: "cascade" }),
+}, table => [
+  primaryKey({ columns: [table.followerId, table.targetId] }),
+  index("athlete_follows_target_idx").on(table.targetId, table.followerId),
+  check("different_athletes", sql`${table.followerId} <> ${table.targetId}`),
+])
 
 export const session = pgTable("session", {
   id: text("id").primaryKey(),

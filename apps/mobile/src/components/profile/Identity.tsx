@@ -9,15 +9,17 @@ import { useTheme } from "@/hooks/useTheme"
 import type { User } from "@/lib/auth-client"
 import { countLabel, weekdays } from "@/lib/progress"
 import { AthleteBadge } from "./AthleteBadge"
+import type { ConnectionView } from "./Connections"
 import { ReadFailure } from "./ProfileUI"
 
-export function Identity({ user, profile, streak, openActivities, openStreak, edit }: {
+export function Identity({ user, profile, streak, openActivities, openStreak, edit, connect }: {
   user: User
   profile: { data?: ProfileHeader, error?: boolean, updated?: number, retry: () => void }
   streak: { data?: WeeklyStreak, error?: boolean, updated?: number, retry: () => void }
   openActivities: () => void
   openStreak: () => void
   edit: () => void
+  connect: (view: ConnectionView) => void
 }) {
   const { colors } = useTheme()
   const weeks = streak.data?.weeks
@@ -40,12 +42,34 @@ export function Identity({ user, profile, streak, openActivities, openStreak, ed
           </Pressable>
         ) : !streak.error && <Skeleton className="h-4 w-24 rounded" />}
       </View>
-      <View className="flex-row gap-2 px-4 pb-2 pt-1">
-        <Pressable accessibilityRole="button" disabled={!profile.data} onPress={edit}
-          className="min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full border border-line-strong px-2 active:bg-surface-muted">
-          <Ionicons name="pencil-outline" size={16} color={colors.ink} />
-          <FeedText weight="600" className="shrink text-center text-sm text-ink">Edit profile</FeedText>
+      <View className="flex-row flex-wrap items-center gap-x-4 px-4">
+        {profile.data ? (["followers", "following"] as const).map(list => {
+          const count = profile.data?.[list]
+          return (
+            <Pressable key={list} accessibilityRole="button" onPress={() => connect(list)}
+              className="min-h-11 flex-row items-center gap-1 active:opacity-60">
+              <FeedText weight="700" className="text-sm text-ink">{count}</FeedText>
+              <FeedText className="text-sm text-ink-secondary">{list === "followers" && count === 1 ? "follower" : list}</FeedText>
+            </Pressable>
+          )
+        }) : !profile.error && <Skeleton className="h-4 w-40 rounded" />}
+        <Pressable accessibilityRole="button" accessibilityLabel="Find an athlete" onPress={() => connect("find")}
+          className="ml-auto min-h-11 min-w-11 flex-row items-center justify-end gap-1 active:opacity-60">
+          <Ionicons name="person-add-outline" size={17} color={colors.accentText} />
+          <FeedText weight="600" className="text-sm text-accent-text">Find</FeedText>
         </Pressable>
+      </View>
+      <View className="flex-row gap-2 px-4 pb-2 pt-1">
+        {([
+          ["Edit profile", "pencil-outline", edit],
+          ["Share profile", "share-outline", () => connect("share")],
+        ] as const).map(([label, icon, onPress]) => (
+          <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={!profile.data}
+            onPress={onPress} className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-line-strong px-2 active:bg-surface-muted">
+            <Ionicons name={icon} size={16} color={colors.ink} />
+            <FeedText weight="600" className="shrink text-center text-sm text-ink">{label}</FeedText>
+          </Pressable>
+        ))}
       </View>
       {profile.error && <ReadFailure label="your profile" {...profile} />}
       {streak.error && <ReadFailure label="your streak" {...streak} />}

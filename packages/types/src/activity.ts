@@ -4,6 +4,8 @@ import type {
   getActivitiesByUser,
   getWeeklyStreak,
   getProfileHeader,
+  getSharedAthlete,
+  getFollows,
   getProfileActivities,
   getPersonalRecords,
   getRecentRuns,
@@ -14,6 +16,8 @@ import type {
 export type ActivityCardType = Awaited<ReturnType<typeof getActivitiesByUser>>[number]
 export type WeeklyStreak = Awaited<ReturnType<typeof getWeeklyStreak>> & { now: number }
 export type ProfileHeader = NonNullable<Awaited<ReturnType<typeof getProfileHeader>>>
+export type SharedAthlete = NonNullable<Awaited<ReturnType<typeof getSharedAthlete>>>
+export type FollowListItem = Awaited<ReturnType<typeof getFollows>>["items"][number]
 export type ProfileHistory = Awaited<ReturnType<typeof getProfileActivities>>
 export type PersonalRecord = Awaited<ReturnType<typeof getPersonalRecords>>[number]
 export type RecentRun = Awaited<ReturnType<typeof getRecentRuns>>[number]

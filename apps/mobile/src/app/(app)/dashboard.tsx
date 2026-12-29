@@ -1,10 +1,11 @@
-import { useState, Suspense, lazy, memo } from "react"
+import { useEffect, useState, Suspense, lazy, memo } from "react"
 import { View, Text } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { TabPanel } from "@/components/ui/shell/TabPanel"
 import { useAthlete } from "@/components/profile/AthleteProvider"
 import { useSession, type User } from "@/lib/auth-client"
 import { Redirect, useIsFocused, useRouter } from "expo-router"
+import { takeAthlete } from "@/lib/athleteLink"
 import { Ionicons } from "@expo/vector-icons"
 import { MapSkeleton } from "@/components/ui/loading/MapSkeletons"
 import ActivityFeed from "@/components/ActivityFeed"
@@ -43,6 +44,15 @@ function DashboardTabs({ user }: { user: User }) {
   const focused = useIsFocused()
   const insets = useSafeAreaInsets()
   const [activeTab, setActiveTab] = useState<TabKey>("home")
+  const [sharedId, setSharedId] = useState<string>()
+  useEffect(() => {
+    if (!focused) return
+    const id = takeAthlete()
+    if (id) {
+      setActiveTab("you")
+      setSharedId(id)
+    }
+  }, [focused])
 
   const [searchRequest, setSearchRequest] = useState(0)
   const actions = activeTab === "you" ? (
@@ -79,7 +89,8 @@ function DashboardTabs({ user }: { user: User }) {
         </TabPanel>
         <TabPanel active={activeTab === "you"}>
           <Suspense fallback={null}>
-            <LazyProfile user={user} active={focused && activeTab === "you"} searchRequest={searchRequest} />
+            <LazyProfile user={user} active={focused && activeTab === "you"} searchRequest={searchRequest}
+              sharedId={sharedId} dismissLink={() => setSharedId(undefined)} />
           </Suspense>
         </TabPanel>
       </View>

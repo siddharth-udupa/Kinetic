@@ -992,8 +992,11 @@ same response for each type.
 |---|---|---|---|
 | `GET /api/activities` | ✅ 401 | Integer page and limit | Returns the signed-in user's activities as a bare array. Defaults to page 0 and limit 5. Limit is 1–100. Legacy clients can still send `userId`. |
 | `GET /api/activities/streak` | ✅ 401 | Time zone | Full-history weekly streak and current workouts. |
-| `GET /api/profile` | ✅ 401 | No parameters | Owner's athlete identity, revision and lifetime activity count. |
+| `GET /api/profile` | ✅ 401 | No parameters | Owner's athlete identity, revision, sharing status, visible connections and lifetime activity count. |
 | `PUT /api/profile` | ✅ 401 | Name, username, previous username, bio, revision and optional avatar | Update the owner's profile. A stale edit or duplicate username returns 409. |
+| `PUT /api/profile/sharing` | ✅ 401 | Preview name, username and revision to enable, current share UUID to disable | Generate or revoke an app link. A stale preview or link returns 409. |
+| `GET /api/profile/athlete` | ✅ 401 | Exact username or share UUID | Shared card and the viewer’s relationship to the athlete. Hidden or unknown profiles return 404. |
+| `GET`, `PUT /api/profile/follows` | ✅ 401 | List and optional cursor for reads, share UUID and action for writes | Page through the owner's connections, follow, unfollow or remove a follower. |
 | `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
 | `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday or day, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
 | `GET /api/profile/records` | ✅ 401 | Time zone, optional activity UUID | Private personal records and ranks. |
@@ -1124,6 +1127,17 @@ and the last known handle under an account row lock. It preserves the draft
 after errors. An omitted photo keeps the previous image, null hides it and
 a new upload replaces it. The API accepts still JPEG, PNG and WebP up to
 8 MiB and 25 megapixels, re-encoding a 224-pixel square without metadata.
+
+Sharing starts off. `app/athlete.tsx` accepts a validated link ID through
+the usual sign-in and onboarding gates. The app keeps that ID in memory
+for at most 15 minutes. The viewer query in `queries/social.ts` returns a
+separate card with the athlete name, handle, bio and uploaded avatar.
+Workouts, counts, streaks, records, email and sign-in images stay private.
+Only athletes with sharing enabled can start a follow. Revoking a link
+hides that athlete from searches, lists and their corresponding counts.
+Relationships persist so the athlete can still unfollow someone or remove
+a follower. Re-enabling sharing always creates a fresh UUID. See
+`apps/web/test/social.integration.mjs` for the two-account privacy checks.
 
 The You tab mounts `components/profile/ProfileTab.tsx` on first visit. Each
 profile tab keeps its own scroll position. Progress uses the server's first

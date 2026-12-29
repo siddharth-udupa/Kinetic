@@ -1,6 +1,16 @@
 import { Image } from "expo-image"
+import type { SharedAthlete } from "@repo/types"
 import { View } from "react-native"
 import { FeedText } from "@/components/FeedText"
+
+export function AthleteCard({ name, image, username, bio }: Pick<SharedAthlete, "name" | "username" | "image" | "bio">) {
+  return (
+    <View className="rounded-2xl bg-surface-muted px-4 py-4">
+      <AthleteBadge name={name} image={image} username={username} />
+      {!!bio && <FeedText className="mt-3 text-base leading-[22px] text-ink">{bio}</FeedText>}
+    </View>
+  )
+}
 
 export function AthleteBadge({ name, image, username, size = 64 }: {
   name: string, image?: string | null, username?: string | null, size?: number

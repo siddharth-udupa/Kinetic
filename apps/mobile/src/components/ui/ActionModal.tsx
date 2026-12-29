@@ -1,5 +1,6 @@
 import BottomSheet, { BottomSheetScrollView, type BottomSheetProps } from "@gorhom/bottom-sheet"
 import type React from "react"
+import { useEffect } from "react"
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -13,7 +14,7 @@ import {
   View,
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
-import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated"
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 
@@ -178,9 +179,7 @@ export function ActionModal(props: ActionModalProps) {
             justifyContent: sheet ? "flex-end" : "center" }}>
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
             {sheet ? (
-              <Animated.View entering={reduced ? undefined : FadeInDown.duration(180).withInitialValues({ transform: [{ translateY: 14 }] })}
-                style={{ backgroundColor: colors.surface, maxHeight: "94%", borderTopLeftRadius: 24,
-                  borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: insets.bottom + 16 }}>
+              <SheetSurface reduced={reduced} bottom={insets.bottom} surface={colors.surface}>
                 <View className="flex-row items-center gap-3 pb-2">
                   <Text accessibilityRole="header" className="flex-1 text-lg font-bold text-ink">{props.title}</Text>
                   <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={props.onClose}
@@ -189,7 +188,7 @@ export function ActionModal(props: ActionModalProps) {
                   </Pressable>
                 </View>
                 {props.children}
-              </Animated.View>
+              </SheetSurface>
             ) : (
               <View className="items-center px-5" style={{ maxHeight: "100%" }} pointerEvents="box-none">
                 <ActionCard {...props} />
@@ -199,6 +198,26 @@ export function ActionModal(props: ActionModalProps) {
         </KeyboardAvoidingView>
       )}
     </Modal>
+  )
+}
+
+// A layout entrance can pin the initial sheet dimensions when a form or
+// fetched detail replaces a shorter view. Animate only its visual offset.
+function SheetSurface({ reduced, bottom, surface, children }: {
+  reduced: boolean, bottom: number, surface: string, children: React.ReactNode
+}) {
+  const progress = useSharedValue(reduced ? 1 : 0)
+  useEffect(() => {
+    progress.value = reduced ? 1 : withTiming(1, { duration: 190, easing: Easing.out(Easing.cubic) })
+  }, [reduced, progress])
+  const motion = useAnimatedStyle(() => ({
+    opacity: progress.value, transform: [{ translateY: (1 - progress.value) * 14 }],
+  }))
+  return (
+    <Animated.View style={[{ backgroundColor: surface, maxHeight: "94%", borderTopLeftRadius: 24,
+      borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: bottom + 16 }, motion]}>
+      {children}
+    </Animated.View>
   )
 }
 

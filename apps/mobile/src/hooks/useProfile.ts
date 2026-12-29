@@ -60,7 +60,7 @@ export function useProfileScope(userId: string, active: boolean) {
 export type ProfileScope = ReturnType<typeof useProfileScope>
 
 // Forms keep their own drafts. Only a confirmed mutation publishes a refresh.
-export function useProfileWrite(userId: string) {
+export function useProfileWrite(userId: string, onSaved = invalidateProfile) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const request = useRef<{ userId: string, controller: AbortController } | null>(null)
@@ -83,7 +83,7 @@ export function useProfileWrite(userId: string) {
     try {
       const data = await profileRequest<T>(userId, path, { method, body, signal: controller.signal })
       if (controller.signal.aborted) return
-      invalidateProfile()
+      onSaved()
       return data
     } catch (error) {
       if (!controller.signal.aborted) setError(error instanceof ProfileError ? error.message : "Try again later.")
@@ -95,7 +95,7 @@ export function useProfileWrite(userId: string) {
     }
   }
 
-  return { send, pending, error }
+  return { send, pending, error, clearError: () => setError("") }
 }
 
 type Result<T> = {
@@ -143,7 +143,7 @@ export function useProfileData<T>(
 
   const result = state?.key === key ? state : undefined
   return { data: result?.data, error: result?.error, updated: result?.updated,
-    loading: result?.loading ?? true, retry: () => setAttempt(value => value + 1) }
+    loading: result?.revision !== token || result.loading, retry: () => setAttempt(value => value + 1) }
 }
 
 type Page<Row> = { items: Row[], next: string | null, total: number | null }

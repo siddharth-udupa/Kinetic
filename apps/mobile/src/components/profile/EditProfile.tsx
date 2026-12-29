@@ -65,6 +65,11 @@ export function EditProfile({ initial, close }: { initial: ProfileHeader, close:
           </View>
           <FormMessage message={photoError} />
         </View>
+        {initial.shareId && (
+          <FeedText className="text-sm leading-5 text-ink-secondary">
+            Sharing is on. Your saved name, username, bio and uploaded photo will be visible to other athletes.
+          </FeedText>
+        )}
         <View className="gap-1.5">
           <FeedText weight="600" className="text-sm text-ink">Display name</FeedText>
           <TextInput accessibilityLabel="Display name" value={name} onChangeText={setName} maxLength={60}

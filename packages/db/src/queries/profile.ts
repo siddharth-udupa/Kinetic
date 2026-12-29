@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm"
 import { db } from "../db"
-import { activities, activityRatings, athleteProfiles, user, type WeeklyGoal, weeklyGoals } from "../schema"
+import { activities, activityRatings, athleteFollows, athleteProfiles, user, type WeeklyGoal, weeklyGoals } from "../schema"
 import { workoutTime } from "./workoutTime"
 
 type Sport = typeof activities.$inferSelect.type
@@ -15,6 +15,13 @@ export async function getProfileHeader(userId: string, now = new Date()) {
       ELSE ${user.image} END`,
     hasAvatar: sql<boolean>`${athleteProfiles.avatar} IS NOT NULL`,
     revision: sql<number>`coalesce(${athleteProfiles.revision}, 0)`,
+    shareId: athleteProfiles.shareId,
+    followers: sql<number>`(SELECT count(*)::int FROM ${athleteFollows} f
+      JOIN ${athleteProfiles} p ON p.user_id = f.follower_id
+      WHERE f.target_id = ${user.id} AND p.share_id IS NOT NULL)`,
+    following: sql<number>`(SELECT count(*)::int FROM ${athleteFollows} f
+      JOIN ${athleteProfiles} p ON p.user_id = f.target_id
+      WHERE f.follower_id = ${user.id} AND p.share_id IS NOT NULL)`,
     activityCount: sql<number>`(SELECT count(*)::int FROM ${activities}
       WHERE ${activities.userId} = ${user.id} AND ${workoutTime} <= ${now.toISOString()}::timestamptz)`,
   }).from(user).leftJoin(athleteProfiles, eq(athleteProfiles.userId, user.id)).where(eq(user.id, userId))

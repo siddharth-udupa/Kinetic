@@ -78,6 +78,13 @@
       "when": 1798531194015,
       "tag": "0010_athlete_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798532211297,
+      "tag": "0011_profile_sharing",
+      "breakpoints": true
     }
   ]
 }

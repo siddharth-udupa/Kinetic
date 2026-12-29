@@ -12,6 +12,7 @@ import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore"
 import { loadStreak } from "@/lib/profileApi"
 import { allHistory, type HistoryFilter } from "@/lib/progress"
 import { useAthlete } from "./AthleteProvider"
+import { Connections, type ConnectionView } from "./Connections"
 import { EditProfile } from "./EditProfile"
 import { History, type HistoryVisit } from "./History"
 import { Identity, StreakSheet } from "./Identity"
@@ -44,14 +45,15 @@ function ProfileTabs({ selected, select }: { selected: Tab, select: (tab: Tab) =
   )
 }
 
-export default function ProfileTab({ user, active, searchRequest }: {
-  user: User, active: boolean, searchRequest: number
+export default function ProfileTab({ user, active, searchRequest, sharedId, dismissLink }: {
+  user: User, active: boolean, searchRequest: number, sharedId?: string, dismissLink: () => void
 }) {
   const insets = useSafeAreaInsets()
   const { scope: sharedScope, profile } = useAthlete()
   const scope = { ...sharedScope, active }
   const { preferences } = usePreferences()
   const [editing, setEditing] = useState<ProfileHeader>()
+  const [connections, setConnections] = useState<ConnectionView>()
   const streak = useProfileData<WeeklyStreak>(scope, scope.zone, loadStreak)
   const [showStreak, setShowStreak] = useState(false)
   const [tab, setTab] = useState<Tab>("progress")
@@ -81,7 +83,7 @@ export default function ProfileTab({ user, active, searchRequest }: {
   }, [tab, active, select])
 
   const chrome = {
-    identity: <Identity user={user} profile={profile} streak={streak} edit={() => setEditing(profile.data)}
+    identity: <Identity user={user} profile={profile} streak={streak} edit={() => setEditing(profile.data)} connect={setConnections}
       openActivities={() => openHistory(allHistory)} openStreak={() => setShowStreak(true)} />,
     tabs: <ProfileTabs selected={tab} select={select} />,
   }
@@ -102,6 +104,10 @@ export default function ProfileTab({ user, active, searchRequest }: {
           setEditing(undefined)
           if (retry) profile.retry()
         }} />}
+        {active && (sharedId || connections) && !editing && !showStreak && (
+          <Connections key={sharedId ?? connections} initial={connections ?? "find"} sharedId={sharedId}
+            close={() => { setConnections(undefined); dismissLink() }} />
+        )}
       </View>
     </FeedFonts>
   )
