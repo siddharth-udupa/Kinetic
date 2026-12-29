@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { MAX_SEGMENT_METRES, MIN_SEGMENT_METRES } from "@repo/types"
 import { ActivityTypeSchema } from "./zodSchema"
 
 export const TimeZoneSchema = z.string().max(100).refine(zone => {
@@ -59,11 +60,29 @@ export const HistoryQuery = ProgressQuery.extend({
   day: date.optional(),
   week: monday.optional(),
   month: z.string().regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/).optional(),
+  segmentReady: z.literal("1").optional(),
   q: z.string().trim().max(100).regex(/^[^\0]*$/).optional(),
   cursor: cursor.optional(),
 }).refine(({ day, week, month }) => [day, week, month].filter(Boolean).length <= 1, "Choose one date range")
 
 export const ProfileActivityQuery = z.strictObject({ activityId: z.uuid() })
+export const SegmentId = z.strictObject({ id: z.uuid() })
+export const SegmentsQuery = z.strictObject({ activityId: z.uuid().optional(), cursor: cursor.optional() })
+export const SegmentTrackQuery = ProfileActivityQuery.extend({
+  part: z.string().regex(/^\d{1,5}$/).transform(Number).default(0),
+})
+export const SegmentSelection = ProfileActivityQuery.extend({
+  name: z.string().trim().min(1).max(60).regex(/^[^\p{Cc}\p{Cs}]+$/u),
+  startDistance: z.int().nonnegative().max(2147483647),
+  endDistance: z.int().positive().max(2147483647),
+}).refine(({ startDistance, endDistance }) =>
+  endDistance - startDistance >= MIN_SEGMENT_METRES && endDistance - startDistance <= MAX_SEGMENT_METRES)
+export const SegmentAttemptsQuery = SegmentId.extend({
+  timeZone: TimeZoneSchema,
+  cursor: z.string().max(48).transform(value => value.split("_"))
+    .pipe(z.tuple([z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.int().max(2147483647)), z.uuid()]))
+    .transform(([duration, id]) => ({ duration, id })).optional(),
+})
 export const GalleryQuery = z.strictObject({
   activityId: z.uuid().optional(),
   cursor: z.string().max(100).transform(value => value.split("_"))

@@ -11,9 +11,9 @@ export function distanceToMeters(value: number, unit: DistanceUnit): number {
   }
 }
 
-export function metersToDistance(meters: number, unit: DistanceUnit): number {
+export function metersToDistance(meters: number, unit: DistanceUnit, precision: 2 | 3 | 4 = 2): number {
   switch (unit) {
-    case "metric": return Number((meters / 1000).toFixed(2))
-    case "imperial": return Number((meters / 1609.344).toFixed(2))
+    case "metric": return Number((meters / 1000).toFixed(precision))
+    case "imperial": return Number((meters / 1609.344).toFixed(precision))
   }
 }

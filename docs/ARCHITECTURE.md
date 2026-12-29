@@ -242,6 +242,10 @@ erDiagram
   user ||--o{ account : "has"
   activities ||--o| activity_streams : "has (cascade)"
   activities ||--o{ activity_efforts : "has (cascade)"
+  activities ||--o| activity_tracks : "keeps private timed GPS"
+  activity_tracks ||--o{ personal_segments : "defines"
+  activity_tracks ||--o{ segment_attempts : "matches"
+  personal_segments ||--|{ segment_attempts : "ranks"
   activities ||--o| activity_ratings : "has (cascade)"
   user ||--o{ weekly_goals : "sets"
   activities }o--|| user_preferences : "read for display units"
@@ -329,7 +333,7 @@ erDiagram
 **`queries/activities.ts`**
 - `getActivitiesByUser(userId, limit = 5, offset = 0)` reads the owner's feed ordered by creation date and activity ID. The API adds the display name from the session.
 - `getActivityDetails(activityId, userId)` reads an activity by ID and owner, including its streams and the owner's preferences.
-- `CreateActivity(data, streams?, efforts?)` writes the activity and its optional streams and timed efforts in one transaction. A duplicate recorder ID returns the saved workout without adding another set of efforts.
+- `CreateActivity(data, streams?, efforts?, track?)` writes the activity, optional streams, efforts, timed GPS and segment matches in one transaction. A duplicate recorder ID returns the saved workout without repeating those writes.
 - `DeleteActivity(activityId, userId?)` — ⭐ **`userId` is the entire authorization model.** Pass it → `WHERE activity_id = $1 AND user_id = $2`. Omit it → anyone can delete anything. Returns `{ id } | null`. Stream row is removed by FK cascade.
 
 **`queries/records.ts`** ranks each owner's longest activity, most climbing and fastest sections by sport. It filters an individual activity after ranking and returns the top three per event otherwise. Earlier workouts win ties. Deleting a workout cascades to its efforts and promotes the next result on the next read.
@@ -371,6 +375,7 @@ export type NormalizedActivityData = {
   endTime: Date | null
   streams: ActivityStreams | null   // { timeData, distanceData, altitudeData, speedData }
   efforts: ActivityEffortInput[]
+  sections: TimedSection[]
 }
 ```
 
@@ -396,7 +401,7 @@ flowchart TD
   G -- no --> H{"NormalizationError?"}
   H -- yes --> H1["400 + human message"]
   H -- no --> I["anything else → rethrow → 500"]
-  G --> K["CreateActivity(payload, streams, efforts)"]
+  G --> K["CreateActivity(payload, streams, efforts, track)"]
   H --> K
   I --> K
   K --> L["201 { success: true, data: created }"]
@@ -424,9 +429,24 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 | `encodedPolyline` | `encodePolyline(douglasPeucker(pts, 0.0001))` | `null` | same, from `points[]` |
 | `streams` | `buildStreams(rawPoints)` | `null` | `buildStreams(rawPoints)` |
 | `efforts` | Continuous raw GPS | Empty | Continuous raw GPS |
+| `sections` | Continuous timed fixes | Empty | Original clocks split at pauses |
+| `startTime`/`endTime` | from the file — **may be null** | `startTime ?? new Date()` | `new Date(startedAt/endedAt)` |
 
 `packages/gpx/src/efforts.ts` considers every sampled start and finish and interpolates the opposite boundary. Stationary time within a section counts. GPX track breaks, recorder pauses, unusable fixes, missing or non-increasing timestamps, gaps over 30 seconds and implausible speeds split a track. The distance offset refers to the original cumulative series. The algorithm never derives time from chart indices or pairs them with simplified map vertices. Manual and older entries are eligible for whole-activity records only.
-| `startTime`/`endTime` | from the file — **may be null** | `startTime ?? new Date()` | `new Date(startedAt/endedAt)` |
+
+For private segments, an edge longer than 60 m also splits the recording.
+`activity_tracks` keeps sections of at least 200 m with integer distance from
+the workout start, seconds from the section start and coordinates at 1e-5°
+precision. Earlier activities cannot be backfilled from the display line.
+`packages/gpx/src/segments.ts` projects crossings within 12 m of each gate.
+The path must follow ordered checkpoints spaced at most 15 m apart, within
+22 m at each checkpoint and 6% of the total distance (at most 100 m).
+
+`queries/segmentMatching.ts` serializes segment creation and timed saves for
+the same owner. Creating a segment checks earlier same-sport tracks in
+batches. New tracks check existing segments. Each workout contributes its
+fastest pass. Ties share rank. Deleting the source removes the segment and
+its comparisons. Deleting another workout removes only its own results.
 
 > [!tip] The asymmetry is intentional
 > **GPX derives everything from the file. Mobile trusts the recorder's own totals and only *adds*
@@ -1001,8 +1021,12 @@ same response for each type.
 | `POST /api/profile/photos` | ✅ 401 | Activity UUID and encoded photo | Re-encode and attach to the signed-in athlete's workout. Duplicate uploads return `added: false`. |
 | `GET /api/profile/photo`, `DELETE /api/profile/photos` | ✅ 401 | Activity and photo UUIDs | View or remove one image. A missing or mismatched pair returns 404. |
 | `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
-| `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday, day or month, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
-| `GET /api/profile/statistics` | ✅ 401 | Time zone and optional four-digit year | Monthly totals by sport for one year, adjacent years with history, lifetime totals and saved route count. Defaults to the current local year. |
+| `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday, day or month, keyword, `segmentReady=1` and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
+| `GET /api/profile/statistics` | ✅ 401 | Time zone and optional four-digit year | Monthly totals by sport for one year, adjacent years with history, lifetime totals, route and segment counts. Defaults to the current local year. |
+| `GET /api/profile/segments` | ✅ 401 | Optional workout and cursor | Private segments, records, relative outlines and optional workout ranks. |
+| `POST`, `DELETE /api/profile/segments` | ✅ 401 | Source workout, name and start/end metres to create, segment UUID to remove | Define a 200 m to 10 km segment or remove it without deleting workouts. |
+| `GET /api/profile/segments/track` | ✅ 401 | Workout and zero-based part | One relative route preview with distance markers. |
+| `GET /api/profile/segments/attempts` | ✅ 401 | Segment UUID, time zone and optional cursor | Twelve ranked workout times per page. |
 | `GET /api/profile/records` | ✅ 401 | Time zone, optional activity UUID | Private personal records and ranks. |
 | `GET /api/profile/runs` | ✅ 401 | Time zone | Fastest daily 5K and 10K efforts from dated runs, up to 12 days per event in the last 90 days. |
 | `PUT /api/profile/goals` | ✅ 401 | Sport, metric, integer target, time zone, local Monday | Set or stop a weekly recurrence for this week or next. |
@@ -1159,13 +1183,20 @@ Monday and sparse day groups to build twelve complete weeks in
 locally. Tapping a week or day opens the virtualized Activities list with those
 filters. Opening a workout pushes the existing detail screen.
 
-More opens Statistics and the existing My routes library. The first visit
+More opens Statistics, the existing My routes library and Segments. The first visit
 loads one private summary. Selecting a past year loads that year only,
 and sport changes use the same data. The month list includes gaps through
 the current local month. Selecting a populated month opens Activities with
 the sport and month applied. Back restores the year and sport. Saving or
 deleting a planned route advances the route library version so returning
 to More refreshes the count without fetching route previews.
+
+The Segments library and the workout's Segments tab share the editor and
+personal times sheet. Dragging or typing selects a range on one continuous
+part. The server verifies both endpoints against the private timed fixes.
+Selecting a result opens the workout on Segments. The opt-in
+`apps/web/test/segments.integration.mjs` covers matching, ownership,
+concurrent saves, paging, rollback and deletion in testdb.
 
 Best efforts opens the winning workout directly on its ranked sections, with
 the start and finish shown in the athlete's preferred distance units.
@@ -1590,7 +1621,7 @@ inlines them.
 3. **Every normalizer must return `NormalizedActivityData`**, and must use the `to*` coercion helpers so `NaN` / `Invalid Date` can never reach Postgres.
 4. **Any error other than `ZodError` / `NormalizationError` is a server bug** — rethrow it to get a 500. Do not launder server faults into user-facing validation errors.
 5. **Stats and streams come from RAW points; only the polyline is simplified.** Do not "optimize" by simplifying before computing.
-6. **Activity, streams and timed efforts are written in one transaction** (`CreateActivity`).
+6. **Activity, streams, timed efforts, tracks and segment matches are written in one transaction** (`CreateActivity`).
 7. **Polyline precision is 1e-5 and the format is Google Encoded Polyline v1.** Anything that changes it invalidates every stored `encoded_polyline`.
 8. **XP/coord conversion at the boundary only.** `ActivityPoint.latitude` → `RawTrackpoint.lat` happens in exactly one place per normalizer.
 9. **The active session in AsyncStorage is the source of truth**; the hook is a projection of it. Never compute distance in the hook.
@@ -1630,7 +1661,7 @@ inlines them.
 | `MetaDataSchema` exported, zero call sites | `packages/validation` |
 | `preferences.theme` collected, stored, never applied | see [[#14. `apps/web` — routes, data fetching, components]] |
 | The recorder's `3D` toggle only changes a button colour | `is3dMode` is never passed to `MapView` |
-| Segment comparisons have no data source yet | Mobile `TabViews.tsx` still shows an empty state for segments. |
+| Older saves lack continuous GPS | Private segments require a new timed import or recording. |
 | Three different `SPORTS` lists (recorder: 3, save: 4, manual: 5) | mobile |
 | Two different "default" preference objects | `useOnboarding.DEFAULT_PREFS` (`system`/`24h`) vs `ActivityFeed.DEFAULT_PREFERENCES` (`light`/`12h`) |
 | `ActivityPoint.speed`/`accuracy` are validated then discarded | mobile normalizer drops them |
@@ -1691,7 +1722,7 @@ inlines them.
 | 3 | `apps/web/lib/normalization/{gpx,manual,mobile}.ts` | The three normalizers |
 | 4 | `apps/web/lib/normalization/shared.ts` | `NormalizedActivityData` + coercion helpers |
 | 5 | `packages/validation/src/zodSchema.ts` | The input contract |
-| 6 | `packages/gpx/src/{parser,verify,haversine,simplify,polyline,stats,streams}.ts` | The math |
+| 6 | `packages/gpx/src/{parser,verify,haversine,simplify,polyline,stats,streams,efforts,segments}.ts` | GPS processing and matching |
 | 7 | `packages/db/src/queries/activities.ts` | `CreateActivity` — the transaction |
 
 ### "How are routes generated?"

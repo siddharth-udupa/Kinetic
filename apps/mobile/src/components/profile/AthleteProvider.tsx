@@ -8,8 +8,10 @@ function useAthleteData(account: User) {
   const profile = useProfileData<ProfileHeader>(scope, "profile")
   const [photos, refreshPhotos] = useReducer((value: number) => value + 1, 0)
   const photoScope = { ...scope, revision: `${scope.revision}/photos/${photos}` }
+  const [segments, refreshSegments] = useReducer((value: number) => value + 1, 0)
+  const segmentScope = { ...scope, revision: `${scope.revision}/segments/${segments}` }
   const user = profile.data ? { ...account, name: profile.data.name, image: profile.data.image } : account
-  return { scope, profile, user, photoScope, refreshPhotos }
+  return { scope, profile, user, photoScope, refreshPhotos, segmentScope, refreshSegments }
 }
 
 const AthleteContext = createContext<ReturnType<typeof useAthleteData> | null>(null)

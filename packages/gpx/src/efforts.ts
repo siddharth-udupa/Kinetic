@@ -1,4 +1,4 @@
-import type { ActivityEffortInput, ActivityTypes } from "@repo/types"
+import { type ActivityEffortInput, type ActivityTypes, MIN_SEGMENT_METRES, type TimedSection } from "@repo/types"
 import { haversineDistance } from "./haversine"
 import type { RawTrackpoint } from "./parser"
 
@@ -14,7 +14,7 @@ const sports = {
 const maxGapMs = 30_000
 const epsilon = 1e-6 // metres, only to absorb floating point noise
 
-type Sample = { metres: number, ms: number }
+type Sample = { metres: number, ms: number, point: RawTrackpoint }
 type Window = { start: number, elapsedMs: number }
 
 function at(a: Sample, b: Sample, metres: number) {
@@ -54,16 +54,38 @@ function fastest(samples: Sample[], target: number, previous?: Window) {
   return winner
 }
 
-export function computeBestEfforts(
+// Reuse the same continuity decisions for route comparisons. A long, sparse
+// edge may be usable for a distance effort but cannot establish a GPS path.
+function collectSections(samples: Sample[], sections: TimedSection[]) {
+  let from = 0
+  for (let end = 1; end <= samples.length; end++) {
+    if (end < samples.length && samples[end].metres - samples[end - 1].metres <= 60) continue
+    const first = samples[from]
+    if (samples[end - 1].metres - first.metres + epsilon >= MIN_SEGMENT_METRES) {
+      const section: TimedSection = []
+      for (let i = from; i < end; i++) {
+        const { metres, ms, point } = samples[i]
+        section.push([Math.round(metres), Math.round((ms - first.ms) / 1000),
+          Math.round(point.lat * 1e5), Math.round(point.lng * 1e5)])
+      }
+      sections.push(section)
+    }
+    from = end
+  }
+}
+
+export function analyzeTimedTrack(
   points: RawTrackpoint[], sport: ActivityTypes,
   timestamp: (index: number) => number | undefined = index => points[index].time?.getTime(),
-): ActivityEffortInput[] {
+): { efforts: ActivityEffortInput[], sections: TimedSection[] } {
   const { maxSpeed, distances } = sports[sport]
   const winners = new Map<number, Window>()
+  const sections: TimedSection[] = []
   const samples: Sample[] = []
   let metres = 0
   function finish() {
     if (samples.length > 1) {
+      collectSections(samples, sections)
       const length = samples[samples.length - 1].metres - samples[0].metres
       for (const target of distances) {
         if (length + epsilon < target) break
@@ -79,7 +101,7 @@ export function computeBestEfforts(
     const step = !previous || point.segmentStart ? 0 :
       haversineDistance(previous.lat, previous.lng, point.lat, point.lng)
     const ms = timestamp(index)
-    if (!Number.isFinite(step)) return []
+    if (!Number.isFinite(step)) return { efforts: [], sections: [] }
     metres += step
     if (ms === undefined || !Number.isFinite(ms) || Math.abs(ms) > 8.64e15) {
       finish()
@@ -92,12 +114,13 @@ export function computeBestEfforts(
         finish()
       }
     }
-    samples.push({ metres, ms })
+    samples.push({ metres, ms, point })
   }
   finish()
-  return Array.from(winners, ([distance, best]) => ({
+  const efforts = Array.from(winners, ([distance, best]) => ({
     distance: Math.round(distance),
     startDistance: Math.round(best.start),
     duration: Math.round(best.elapsedMs / 1000),
   }))
+  return { efforts, sections }
 }

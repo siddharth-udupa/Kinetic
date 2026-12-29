@@ -9,6 +9,9 @@ import type {
   getActivityPhotos,
   getProfileActivities,
   getProfileStatistics,
+  getSegments,
+  getSegmentAttempts,
+  getSegmentTrack,
   getPersonalRecords,
   getRecentRuns,
   getProgress,
@@ -23,13 +26,19 @@ export type FollowListItem = Awaited<ReturnType<typeof getFollows>>["items"][num
 export type ActivityThumbnail = Awaited<ReturnType<typeof getActivityPhotos>>["items"][number]
 export type ProfileHistory = Awaited<ReturnType<typeof getProfileActivities>>
 export type ProfileStatistics = Awaited<ReturnType<typeof getProfileStatistics>>
+export type PersonalSegment = Awaited<ReturnType<typeof getSegments>>["items"][number]
+export type SegmentAttempt = NonNullable<Awaited<ReturnType<typeof getSegmentAttempts>>>["items"][number]
+export type SegmentTrack = NonNullable<Awaited<ReturnType<typeof getSegmentTrack>>>
 export type PersonalRecord = Awaited<ReturnType<typeof getPersonalRecords>>[number]
 export type RecentRun = Awaited<ReturnType<typeof getRecentRuns>>[number]
 export type ProfileProgress = Awaited<ReturnType<typeof getProgress>>
 
 export type ActivityStreams = Omit<activityStreamsInsertType, "id" | "activityId" | "createdAt">
 
-export type { ActivityDetailsType, ActivityEffortInput, WeeklyGoal } from "@repo/db"
+export type { ActivityDetailsType, ActivityEffortInput, SegmentMatch, SegmentPath, TimedSection, WeeklyGoal } from "@repo/db"
+
+export const MIN_SEGMENT_METRES = 200
+export const MAX_SEGMENT_METRES = 10_000
 
 export type ActivityPoint = {
   latitude: number

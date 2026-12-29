@@ -3,13 +3,13 @@ import { createRequire } from "node:module"
 import test from "node:test"
 
 const require = createRequire(import.meta.url)
-const { computeBestEfforts } = require("@repo/gpx")
+const { analyzeTimedTrack } = require("@repo/gpx")
 const { normalizeGpxActivity, normalizeManualActivity, normalizeMobileActivity } = require("../../web/lib/normalization/index.ts")
 
 const epoch = Date.UTC(2026, 11, 1)
 const lat = metres => metres * 180 / (Math.PI * 6371000)
 const point = (metres, seconds) => ({ lat: lat(metres), lng: 0, time: new Date(epoch + seconds * 1000), ele: 0 })
-const run = samples => computeBestEfforts(samples, "run")
+const run = samples => analyzeTimedTrack(samples, "run").efforts
 const sequence = (length, step = 100) => Array.from({ length }, (_, i) => point(i * step, i * 20))
 
 test("the fastest section can start or end between GPS fixes", () => {
@@ -19,7 +19,7 @@ test("the fastest section can start or end between GPS fixes", () => {
   assert.deepEqual(run(sequence(5)), [{ distance: 400, duration: 80, startDistance: 0 }])
   assert.deepEqual(run(sequence(5, 99.99)), [])
   assert.deepEqual(run(sequence(51)).at(-1), { distance: 5000, duration: 1000, startDistance: 0 })
-  assert.deepEqual(computeBestEfforts(sequence(51), "ride"), [{ distance: 5000, duration: 1000, startDistance: 0 }])
+  assert.deepEqual(analyzeTimedTrack(sequence(51), "ride").efforts, [{ distance: 5000, duration: 1000, startDistance: 0 }])
 })
 
 test("stationary time counts only inside a section and the first tied effort wins", () => {

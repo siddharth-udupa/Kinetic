@@ -51,5 +51,6 @@ export function normalizeManualActivity(data: unknown): NormalizedActivityData {
     endTime,
     streams: null,
     efforts: [],
+    sections: [],
   }
 }

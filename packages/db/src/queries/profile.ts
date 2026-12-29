@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm"
 import { db } from "../db"
-import { activities, activityRatings, athleteFollows, athleteProfiles, user, type WeeklyGoal, weeklyGoals } from "../schema"
+import { activities, activityRatings, activityTracks, athleteFollows, athleteProfiles, user, type WeeklyGoal, weeklyGoals } from "../schema"
 import { workoutTime } from "./workoutTime"
 
 type Sport = typeof activities.$inferSelect.type
@@ -111,6 +111,7 @@ type HistoryFilters = {
   week?: string
   day?: string
   month?: string
+  segmentReady?: "1"
   q?: string
   cursor?: { started: string, id: string }
 }
@@ -140,6 +141,9 @@ export async function getProfileActivities(userId: string, filters: HistoryFilte
     FROM ${activities}
     WHERE user_id = ${userId} AND ${workoutTime} <= ${now.toISOString()}::timestamptz
       ${sport ? sql`AND type = ${sport}` : sql.empty()}
+      ${filters.segmentReady ? sql`AND EXISTS (
+        SELECT 1 FROM ${activityTracks} t WHERE t.activity_id = ${activities.activityId}
+      )` : sql.empty()}
       ${week ? sql`AND ${date} BETWEEN ${week}::date AND ${week}::date + 6` : sql.empty()}
       ${day ? sql`AND ${date} = ${day}::date` : sql.empty()}
       ${month ? sql`AND date_trunc('month', ${date}::timestamp) = ${`${month}-01`}::date` : sql.empty()}

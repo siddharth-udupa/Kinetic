@@ -213,8 +213,8 @@ Build the underlying data model first.
 Optional later:
 
 - [x] Personal records (mobile)
-- [ ] Yearly statistics
-- [ ] Monthly statistics
+- [x] Yearly statistics (mobile)
+- [x] Monthly statistics (mobile)
 - [ ] Training volume
 
 ---
@@ -265,10 +265,10 @@ Choose a manageable subset first.
 
 - [ ] Activity route rendering improvements
 - [ ] Route statistics
-- [ ] Basic segments
-- [ ] Segment matching
+- [x] Basic segments (mobile, private)
+- [x] Segment matching (continuous timed GPS, same athlete and sport)
 - [ ] Segment leaderboard
-- [ ] Personal segment record
+- [x] Personal segment record (fastest pass per workout)
 - [ ] Route/segment exploration
 
 Optional:

@@ -2,7 +2,7 @@ import { GpxActivitySchema } from "@repo/validation"
 import {
   parserGPX,
   computeStats,
-  computeBestEfforts,
+  analyzeTimedTrack,
   douglasPeucker,
   encodePolyline,
   buildStreams,
@@ -95,6 +95,6 @@ export function normalizeGpxActivity(data: unknown): NormalizedActivityData {
     startTime: stats.startTime,
     endTime: stats.endTime,
     streams: buildStreams(rawPoints),
-    efforts: computeBestEfforts(rawPoints, parsed.type),
+    ...analyzeTimedTrack(rawPoints, parsed.type),
   }
 }

@@ -77,7 +77,7 @@ export default function ActivityDetailScreen() {
     <FeedFonts>
       <DetailLoader key={`${session.user.id}/${id}`} kind="activity" id={id} load={loadActivity}>
         {data => <ActivityDetail id={id} userId={session.user.id} data={data}
-          initialPhoto={initialPhoto} initialTab={tab === "best_efforts" ? tab : "overview"} />}
+          initialPhoto={initialPhoto} initialTab={tab === "best_efforts" || tab === "segments" ? tab : "overview"} />}
       </DetailLoader>
     </FeedFonts>
   )
@@ -292,7 +292,7 @@ function ActivityDetail({ id, userId, data, initialTab, initialPhoto }: {
       <ActionModal
         visible={showDeleteConfirmation}
         title="Delete activity?"
-        description={deleteError ?? "This will permanently delete the activity and its photos."}
+        description={deleteError ?? "This permanently deletes the activity, its photos and any segments created from it."}
         icon="trash-outline"
         iconVariant="danger"
         primaryText="Delete"

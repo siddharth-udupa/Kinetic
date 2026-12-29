@@ -8,7 +8,7 @@ import test from "node:test"
 
 const require = createRequire(import.meta.url)
 const { normalizeGpxActivity } = require("../lib/normalization/gpx.ts")
-const { parserGPX, haversineDistance } = require("@repo/gpx")
+const { parserGPX, haversineDistance, matchSegment } = require("@repo/gpx")
 const { db, CreateActivity, DeleteActivity, getPersonalRecords, getRecentRuns } = require("@repo/db")
 
 function track(day, seconds) {
@@ -75,9 +75,9 @@ test("record ranking survives retry, ownership boundaries, rollback and deleting
     const records = activityId => getPersonalRecords(owner, { timeZone, activityId })
     const expected = []
     for (const xmlContent of inputs) {
-      const { streams, efforts, ...data } = normalizeGpxActivity({ title: "Fixture", xmlContent })
+      const { streams, efforts, sections, ...data } = normalizeGpxActivity({ title: "Fixture", xmlContent })
       const activityId = randomUUID()
-      const save = () => CreateActivity({ ...data, activityId, userId: owner }, streams, efforts)
+      const save = () => CreateActivity({ ...data, activityId, userId: owner }, streams, efforts, { sections, matchSegment })
       for (const item of efforts) {
         assert.equal(item.duration, reference(xmlContent, item.distance === 21098 ? 21097.5 : item.distance))
       }
@@ -107,7 +107,7 @@ test("record ranking survives retry, ownership boundaries, rollback and deleting
     const [promoted] = await fastest()
     assert.equal(promoted.activityId, best[1].activityId)
     assert.equal(promoted.rank, 1)
-    for (const table of ["activity_streams", "activity_efforts"]) {
+    for (const table of ["activity_streams", "activity_efforts", "activity_tracks"]) {
       const remaining = await pool.query(`SELECT 1 FROM ${table} WHERE activity_id = ANY($1)`, [[invalidId, best[0].activityId]])
       assert.equal(remaining.rowCount, 0)
     }

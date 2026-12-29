@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { matchSegment } from "@repo/gpx"
 import {
   CreateActivity,
   getActivitiesByUser,
@@ -204,16 +205,18 @@ export async function POST(req: NextRequest) {
       throw err
     }
 
-    // A failed streams or timed effort insert rolls back the entire activity.
+    // Streams, efforts, private GPS sections and matches commit together.
     const created = await CreateActivity(
       { ...toInsertPayload(userId, normalized), activityId },
       normalized.streams ?? undefined,
       normalized.efforts,
+      { sections: normalized.sections, matchSegment },
     )
 
     return NextResponse.json({ success: true, data: created }, { status: 201 })
   } catch (err) {
-    console.error("POST /api/activities failed:", err)
+    // Database errors can contain bound GPS parameters.
+    console.error("POST /api/activities failed:", err instanceof Error ? err.name : "Unknown error")
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }

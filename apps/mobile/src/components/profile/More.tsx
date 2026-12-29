@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons"
 import type { PreferencesType, ProfileStatistics } from "@repo/types"
 import { useRouter } from "expo-router"
+import { useState } from "react"
 import { Pressable, RefreshControl, ScrollView, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
 import { useRouteSession } from "@/components/map/RouteSession"
@@ -8,7 +9,9 @@ import { Skeleton } from "@/components/ui/loading/Skeleton"
 import { type ProfileScope, useProfileData } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import { distanceLabel, type HistoryFilter } from "@/lib/progress"
+import { useAthlete } from "./AthleteProvider"
 import { type ProfileChrome, ReadFailure } from "./ProfileUI"
+import { Segments } from "./Segments"
 import { Statistics } from "./Statistics"
 
 function Destination({ icon, title, detail, onPress, loading }: {
@@ -36,9 +39,11 @@ export function More({ chrome, scope, preferences, showStatistics, setShowStatis
   const router = useRouter()
   const { colors } = useTheme()
   const { libraryVersion } = useRouteSession()
+  const [segments, setSegments] = useState(false)
+  const { segmentScope } = useAthlete()
   const path = `profile/statistics?timeZone=${encodeURIComponent(scope.zone)}`
   const current = useProfileData<ProfileStatistics>({
-    ...scope, revision: `${scope.revision}/routes/${libraryVersion.current}`,
+    ...scope, revision: `${segmentScope.revision}/routes/${libraryVersion.current}`,
   }, path)
   const { data, loading } = current
   const metres = data?.months.reduce((total, row) => total + row.distance, 0)
@@ -54,10 +59,13 @@ export function More({ chrome, scope, preferences, showStatistics, setShowStatis
             detail={metres === undefined ? undefined : `${distanceLabel(metres, preferences.distanceUnit)} this year`} />
           <Destination icon="trail-sign-outline" title="Routes" onPress={() => router.push("/routes")} loading={loading}
             detail={data && `${data.routes} saved ${data.routes === 1 ? "route" : "routes"}`} />
+          <Destination icon="git-commit-outline" title="Segments" onPress={() => setSegments(true)} loading={loading}
+            detail={data && `${data.segments} private ${data.segments === 1 ? "segment" : "segments"}`} />
         </View>
       </ScrollView>
       <Statistics visible={scope.active && showStatistics} close={() => setShowStatistics(false)} current={current}
         scope={scope} path={path} preferences={preferences} openHistory={openHistory} />
+      {scope.active && segments && <Segments unit={preferences.distanceUnit} close={() => setSegments(false)} />}
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm"
 import { db } from "../db"
-import { activities, plannedRoutes } from "../schema"
+import { activities, personalSegments, plannedRoutes } from "../schema"
 import { workoutTime } from "./workoutTime"
 
 type SportTotals = {
@@ -20,6 +20,7 @@ type Statistics = {
   months: (SportTotals & { month: string })[]
   lifetime: SportTotals[]
   routes: number
+  segments: number
 }
 
 export async function getProfileStatistics(
@@ -55,7 +56,9 @@ export async function getProfileStatistics(
         WHERE left(month, 4) = selected_year), '[]') AS months,
       coalesce((SELECT json_agg(to_jsonb(totals) - 'month' ORDER BY type)
         FROM totals WHERE month IS NULL), '[]') AS lifetime,
-      (SELECT count(*)::int FROM ${plannedRoutes} WHERE user_id = ${userId}) AS routes
+      (SELECT count(*)::int FROM ${plannedRoutes} WHERE user_id = ${userId}) AS routes,
+      (SELECT count(*)::int FROM ${activities} JOIN ${personalSegments} ON source_id = activity_id
+        WHERE user_id = ${userId} AND ${workoutTime} <= ${instant}::timestamptz) AS segments
     FROM bounds
   `)
   return result.rows[0]

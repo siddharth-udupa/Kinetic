@@ -61,6 +61,48 @@ export const activityEfforts = pgTable("activity_efforts", {
 
 export type ActivityEffortInput = Omit<typeof activityEfforts.$inferInsert, "activityId">
 
+// One continuous run of timed GPS fixes. Distance is from the start of the
+// workout, time is relative to this section. Coordinates use polyline precision.
+export type TimedSection = [metres: number, seconds: number, latE5: number, lngE5: number][]
+export type SegmentPath = [latE5: number, lngE5: number][]
+
+export const activityTracks = pgTable("activity_tracks", {
+  activityId: uuid("activity_id").primaryKey().references(() => activities.activityId, { onDelete: "cascade" }),
+  south: integer("south").notNull(),
+  north: integer("north").notNull(),
+  west: integer("west").notNull(),
+  east: integer("east").notNull(),
+  sections: jsonb("sections").notNull().$type<TimedSection[]>(),
+})
+
+// A segment inherits its sport, owner and lifetime from its source workout.
+export const personalSegments = pgTable("personal_segments", {
+  id: uuid("segment_id").defaultRandom().primaryKey(),
+  sourceId: uuid("source_id").notNull().references(() => activityTracks.activityId, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  startDistance: integer("start_distance").notNull(),
+  distance: integer("distance").notNull(),
+  path: jsonb("path").notNull().$type<SegmentPath>(),
+  created: timestamp("created", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  uniqueIndex("personal_segments_range_idx").on(table.sourceId, table.startDistance, table.distance),
+  check("segment_range", sql`${table.startDistance} >= 0 AND ${table.distance} BETWEEN 200 AND 10000`),
+])
+
+export const segmentAttempts = pgTable("segment_attempts", {
+  segmentId: uuid("segment_id").notNull().references(() => personalSegments.id, { onDelete: "cascade" }),
+  activityId: uuid("activity_id").notNull().references(() => activityTracks.activityId, { onDelete: "cascade" }),
+  startDistance: integer("start_distance").notNull(),
+  endDistance: integer("end_distance").notNull(),
+  duration: integer("duration").notNull(),
+}, table => [
+  primaryKey({ columns: [table.segmentId, table.activityId] }),
+  index("segment_attempts_activity_idx").on(table.activityId),
+  check("attempt_range", sql`${table.startDistance} >= 0 AND ${table.endDistance} > ${table.startDistance} AND ${table.duration} > 0`),
+])
+
+export type SegmentMatch = Omit<typeof segmentAttempts.$inferInsert, "activityId" | "segmentId">
+
 export const activityRatings = pgTable("activity_ratings", {
   activityId: uuid("activity_id").primaryKey().references(() => activities.activityId, { onDelete: "cascade" }),
   rating: integer("rating").notNull(),
