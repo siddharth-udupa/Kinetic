@@ -1,6 +1,7 @@
 import { type DistanceUnit, distanceUnitLabel, metersToDistance } from "@repo/units"
 import { useId, useState } from "react"
 import { Pressable, useWindowDimensions, View } from "react-native"
+import Animated, { useReducedMotion } from "react-native-reanimated"
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from "react-native-svg"
 import { FeedText } from "@/components/FeedText"
 import { useTheme } from "@/hooks/useTheme"
@@ -13,6 +14,7 @@ export function WeekChart({ weeks, index, select, unit }: {
   weeks: ProgressWeek[], index: number, select: (index: number) => void, unit: DistanceUnit
 }) {
   const { colors } = useTheme()
+  const reduced = useReducedMotion()
   const [width, setWidth] = useState(0)
   const { fontScale } = useWindowDimensions()
   const fillId = useId().replace(/[^a-zA-Z0-9]/g, "")
@@ -48,6 +50,12 @@ export function WeekChart({ weeks, index, select, unit }: {
         <View pointerEvents="none" style={{ height: height + 2 * margin + 25 }}>
           {width > 0 && (
             <>
+              {/* Only the guide travels. Keep the dot on a measured week. */}
+              <Animated.View style={{
+                position: "absolute", left: -0.75, top: 0, height: height + margin, width: 1.5,
+                backgroundColor: colors.inkSecondary, transform: [{ translateX: selected.x }],
+                transitionProperty: "transform", transitionTimingFunction: "ease-out", transitionDuration: reduced ? 0 : 160,
+              }} />
               <Svg height={height + 2 * margin} width={width}>
                 <Defs>
                   <LinearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
@@ -62,8 +70,6 @@ export function WeekChart({ weeks, index, select, unit }: {
                 ))}
                 <Path d={`${line} L${margin + inner},${margin + height} L${margin},${margin + height} Z`}
                   fill={`url(#${fillId})`} />
-                <Line x1={selected.x} x2={selected.x} y1={0} y2={height + margin}
-                  stroke={colors.inkSecondary} strokeWidth={1.5} />
                 <Path d={line} fill="none" stroke={colors.chartLine} strokeLinejoin="round" strokeWidth={2.4} />
                 {points.map(({ x, y }, i) => <Circle key={weeks[i].monday} cx={x} cy={y} r={3.3}
                   stroke={colors.chartLine} strokeWidth={1.8} fill={colors.surface} />)}

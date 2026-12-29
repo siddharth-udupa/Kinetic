@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons"
 import type { PreferencesType, ProfileStatistics } from "@repo/types"
 import { useState } from "react"
 import { Pressable, ScrollView, View } from "react-native"
+import Animated, { useReducedMotion } from "react-native-reanimated"
 import { FeedText } from "@/components/FeedText"
 import { ActionModal } from "@/components/ui/ActionModal"
 import { Loading, Metrics, Skeleton } from "@/components/ui/loading/Skeleton"
@@ -34,6 +35,7 @@ function Breakdown({ data, preferences, sport, openHistory, select }: {
   openHistory: (filter: HistoryFilter) => void, select: (year?: string) => void
 }) {
   const { colors } = useTheme()
+  const reduced = useReducedMotion()
   const { year, months, lifetime } = statisticsCalendar(data, sport)
   const peak = Math.max(1, ...months.map(row => row.distance))
   const current = data.year === data.currentMonth.slice(0, 4)
@@ -78,7 +80,10 @@ function Breakdown({ data, preferences, sport, openHistory, select }: {
                       style={{ fontVariant: ["tabular-nums"] }}>{label}</FeedText>}
                   </View>
                   <View className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
-                    <View className="h-full rounded-full bg-chart-line" style={{ width: `${distance / peak * 100}%` }} />
+                    <Animated.View className="h-full rounded-full bg-chart-line" style={{
+                      width: `${distance / peak * 100}%`, transitionProperty: "width",
+                      transitionTimingFunction: "ease-out", transitionDuration: reduced ? 0 : 190,
+                    }} />
                   </View>
                 </View>
                 <View className="w-4">

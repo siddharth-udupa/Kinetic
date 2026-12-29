@@ -1,8 +1,10 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons"
 import { type ReactElement, useState } from "react"
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native"
+import Animated, { useReducedMotion } from "react-native-reanimated"
 import { FeedText } from "@/components/FeedText"
 import { feedSport } from "@/components/feedSport"
+import { FeedbackButton } from "@/components/ui/PressFeedback"
 import { useTheme } from "@/hooks/useTheme"
 import type { SportFilter } from "@/lib/progress"
 
@@ -15,13 +17,13 @@ export function TextAction({ label, onPress, disabled = false, chevron = false }
 }) {
   const { colors } = useTheme()
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-      className="min-h-11 flex-row items-center gap-1 py-2 active:opacity-60">
+    <FeedbackButton disabled={disabled} onPress={onPress}
+      className="active:opacity-70" contentClassName="min-h-11 flex-row items-center gap-1 py-2">
       <FeedText weight="700" className={disabled ? "text-sm text-ink-muted" : "shrink text-sm text-accent-text"}>
         {label}
       </FeedText>
       {chevron && <Ionicons name="chevron-forward" size={16} color={colors.accentText} />}
-    </Pressable>
+    </FeedbackButton>
   )
 }
 
@@ -42,6 +44,7 @@ export function SportChips({ sport, onSelect, options = sports }: {
   sport: SportFilter, onSelect: (sport: SportFilter) => void, options?: SportFilter[]
 }) {
   const { colors } = useTheme()
+  const reduced = useReducedMotion()
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} className="grow-0"
       contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
@@ -49,16 +52,17 @@ export function SportChips({ sport, onSelect, options = sports }: {
         const current = value === sport
         const { label, icon } = value === "all" ? { label: "All sports", icon: "lightning-bolt" as const } : feedSport(value)
         return (
-          <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: current }}
+          <Pressable key={value} accessibilityRole="button" aria-selected={current}
             onPress={() => onSelect(value)} className="min-h-11 justify-center active:opacity-60">
-            <View className="min-h-9 flex-row items-center justify-center gap-1.5 rounded-full border px-3 py-1.5"
+            <Animated.View className="min-h-9 flex-row items-center justify-center gap-1.5 rounded-full border px-3 py-1.5"
               style={{ backgroundColor: current ? colors.accentSoft : colors.surface,
+                transitionProperty: ["backgroundColor", "borderColor"], transitionDuration: reduced ? 0 : 150,
                 borderColor: current ? colors.accent : colors.lineStrong }}>
               <MaterialCommunityIcons name={icon} size={17} color={current ? colors.accentText : colors.inkSecondary} />
               <FeedText weight={current ? "700" : "500"} className={current ? "text-sm text-accent-text" : "text-sm text-ink"}>
                 {label}
               </FeedText>
-            </View>
+            </Animated.View>
           </Pressable>
         )
       })}

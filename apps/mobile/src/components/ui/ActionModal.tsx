@@ -14,9 +14,10 @@ import {
   View,
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated"
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
+import { easeOutCubic } from "@/lib/motion"
 
 type IconName = keyof typeof Ionicons.glyphMap
 
@@ -208,7 +209,7 @@ function SheetSurface({ reduced, bottom, surface, children }: {
 }) {
   const progress = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
-    progress.value = reduced ? 1 : withTiming(1, { duration: 190, easing: Easing.out(Easing.cubic) })
+    progress.value = reduced ? 1 : withTiming(1, { duration: 190, easing: easeOutCubic })
   }, [reduced, progress])
   const motion = useAnimatedStyle(() => ({
     opacity: progress.value, transform: [{ translateY: (1 - progress.value) * 14 }],

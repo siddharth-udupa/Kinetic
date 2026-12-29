@@ -1197,8 +1197,13 @@ activity cascades to both image sizes. Profile sharing never grants access.
 The opt-in `apps/web/test/photos.integration.mjs` checks these boundaries.
 
 The You tab mounts `components/profile/ProfileTab.tsx` on first visit. Each
-profile tab keeps its own scroll position. Progress uses the server's first
-Monday and sparse day groups to build twelve complete weeks in
+profile tab keeps its own scroll position. The sticky headers share a single
+Reanimated position so the underline can move between independently mounted
+lists. `components/ui/PressFeedback.tsx` scales button content inside a stable
+touch area. Reduced motion skips the slide and press animations.
+
+Progress uses the server's first Monday and sparse day groups to build
+twelve complete weeks in
 `lib/progress.ts`. The SVG plot, totals and seven-day log change sport and week
 locally. Tapping a week or day opens the virtualized Activities list with those
 filters. Opening a workout pushes the existing detail screen.

@@ -1,7 +1,7 @@
 import { Pressable, View, useWindowDimensions } from "react-native"
 import Animated, { useReducedMotion } from "react-native-reanimated"
 import { FeedText } from "@/components/FeedText"
-import { usePressFeedback } from "@/components/ui/shell/Navigation"
+import { usePressFeedback } from "@/components/ui/PressFeedback"
 
 const TABS = [
   { key: "overview", label: "Overview" },

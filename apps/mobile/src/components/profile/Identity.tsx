@@ -4,6 +4,7 @@ import { useRouter } from "expo-router"
 import { Pressable, ScrollView, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
 import { ActionModal } from "@/components/ui/ActionModal"
+import { FeedbackButton } from "@/components/ui/PressFeedback"
 import { Skeleton } from "@/components/ui/loading/Skeleton"
 import { useTheme } from "@/hooks/useTheme"
 import type { User } from "@/lib/auth-client"
@@ -64,11 +65,12 @@ export function Identity({ user, profile, streak, openActivities, openStreak, ed
           ["Edit profile", "pencil-outline", edit],
           ["Share profile", "share-outline", () => connect("share")],
         ] as const).map(([label, icon, onPress]) => (
-          <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={!profile.data}
-            onPress={onPress} className="min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-line-strong px-2 active:bg-surface-muted">
+          <FeedbackButton key={label} accessibilityLabel={label} disabled={!profile.data}
+            onPress={onPress} className="flex-1 rounded-full active:bg-surface-muted"
+            contentClassName="min-h-11 flex-row items-center justify-center gap-1.5 rounded-full border border-line-strong px-2">
             <Ionicons name={icon} size={16} color={colors.ink} />
             <FeedText weight="600" className="shrink text-center text-sm text-ink">{label}</FeedText>
-          </Pressable>
+          </FeedbackButton>
         ))}
       </View>
       {profile.error && <ReadFailure label="your profile" {...profile} />}

@@ -1,13 +1,18 @@
 import { Ionicons } from "@expo/vector-icons"
 import type { ProfileHeader, WeeklyStreak } from "@repo/types"
 import { useCallback, useEffect, useState } from "react"
-import { BackHandler, Keyboard, Platform, Pressable, View } from "react-native"
+import { BackHandler, Keyboard, Platform, View } from "react-native"
+import Animated, {
+  type SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
+} from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { FeedFonts, FeedText } from "@/components/FeedText"
+import { FeedbackButton } from "@/components/ui/PressFeedback"
 import { TabPanel } from "@/components/ui/shell/TabPanel"
 import { useProfileData } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import type { User } from "@/lib/auth-client"
+import { easeOutCubic } from "@/lib/motion"
 import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore"
 import { loadStreak } from "@/lib/profileApi"
 import { allHistory, type HistoryFilter } from "@/lib/progress"
@@ -28,23 +33,33 @@ const tabs = [
 ] as const
 type Tab = typeof tabs[number]["key"]
 
-function ProfileTabs({ selected, select }: { selected: Tab, select: (tab: Tab) => void }) {
+function ProfileTabs({ selected, select, position }: {
+  selected: Tab, select: (tab: Tab) => void, position: SharedValue<number>
+}) {
   const { colors } = useTheme()
+  const indicator = useAnimatedStyle(() => ({
+    transform: [{ translateX: `${position.value * 100}%` as const }],
+  }))
   return (
-    <View className="flex-row border-b border-line bg-surface">
+    <View accessibilityRole="tablist" className="flex-row border-b border-line bg-surface">
       {tabs.map(({ key, label, icon }) => {
         const active = selected === key
         return (
-          <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: active }}
-            onPress={() => select(key)} className="min-h-16 flex-1 items-center justify-center gap-1 py-2 active:bg-surface-muted">
+          <FeedbackButton key={key} accessibilityRole="tab" accessibilityLabel={label} aria-selected={active}
+            onPress={() => select(key)} className="flex-1 active:bg-surface-muted"
+            contentClassName="min-h-16 flex-1 items-center justify-center gap-1 py-2">
             <Ionicons name={active ? icon : `${icon}-outline`} size={22} color={active ? colors.ink : colors.inkSecondary} />
             <FeedText weight={active ? "700" : "500"} className={active ? "text-sm text-ink" : "text-sm text-ink-secondary"}>
               {label}
             </FeedText>
-            {active && <View className="absolute bottom-0 h-[3px] w-4/5 rounded-t-full bg-accent" />}
-          </Pressable>
+          </FeedbackButton>
         )
       })}
+      <Animated.View pointerEvents="none" style={[{
+        position: "absolute", left: 0, bottom: 0, width: `${100 / tabs.length}%`, alignItems: "center",
+      }, indicator]}>
+        <View className="h-[3px] w-4/5 rounded-t-full bg-accent" />
+      </Animated.View>
     </View>
   )
 }
@@ -63,6 +78,15 @@ export default function ProfileTab({ user, active, searchRequest, sharedId, dism
   const [showStatistics, setShowStatistics] = useState(false)
   const [tab, setTab] = useState<Tab>("progress")
   const [visit, setVisit] = useState<HistoryVisit>({ id: 0, filter: allHistory })
+
+  // Each scroll view owns a sticky tab row. Share the position across them
+  // so even the first visit to a panel continues from the previous tab.
+  const position = useSharedValue(0)
+  const reduced = useReducedMotion()
+  useEffect(() => {
+    const index = tabs.findIndex(item => item.key === tab)
+    position.value = reduced ? index : withTiming(index, { duration: 220, easing: easeOutCubic })
+  }, [tab, position, reduced])
 
   const openHistory = useCallback((filter: HistoryFilter, focus = false) => {
     setShowStatistics(false)
@@ -98,7 +122,7 @@ export default function ProfileTab({ user, active, searchRequest, sharedId, dism
   const chrome = {
     identity: <Identity user={user} profile={profile} streak={streak} edit={() => setEditing(profile.data)} connect={setConnections}
       openActivities={() => openHistory(allHistory)} openStreak={() => setShowStreak(true)} />,
-    tabs: <ProfileTabs selected={tab} select={select} />,
+    tabs: <ProfileTabs selected={tab} select={select} position={position} />,
   }
   const props = { chrome, preferences: preferences ?? DEFAULT_PREFERENCES }
   return (

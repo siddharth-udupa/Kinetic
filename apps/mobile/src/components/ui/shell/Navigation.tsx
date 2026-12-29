@@ -1,8 +1,9 @@
 import { Pressable, Text, View } from "react-native"
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated"
+import Animated, { useReducedMotion } from "react-native-reanimated"
 import { Ionicons } from "@expo/vector-icons"
 import type { ComponentProps, ReactNode } from "react"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { usePressFeedback } from "@/components/ui/PressFeedback"
 import { useTheme } from "@/hooks/useTheme"
 import { APP_NAME } from "@repo/shared"
 
@@ -28,18 +29,6 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
       )}
     </View>
   )
-}
-
-export function usePressFeedback() {
-  const scale = useSharedValue(1)
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
-  return {
-    style,
-    handlers: {
-      onPressIn: () => { scale.value = withTiming(0.89, { duration: 80 }) },
-      onPressOut: () => { scale.value = withTiming(1, { duration: 170 }) },
-    },
-  }
 }
 
 export function HeaderIconButton({ icon, label, onPress }: {
