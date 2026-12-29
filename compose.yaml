@@ -121,7 +121,14 @@ services:
   #   docker compose --profile routing up -d valhalla
   valhalla:
     profiles: ["routing"]
-    image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted:latest}
+    image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla:3.9.3}
+    # The plain (non-scripted) image has no entrypoint — its default Cmd is
+    # /bin/bash, which exits immediately and restart-loops. It also ignores
+    # the scripted image's env vars (serve_tiles, build_tar, …). Serve the
+    # prebuilt graph directly instead: valhalla.json (built by
+    # services/valhalla/build.sh) points mjolnir.tile_extract/tile_dir at
+    # /custom_files. The trailing "2" is valhalla_service's concurrency.
+    command: ["valhalla_service", "/custom_files/valhalla.json", "2"]
     # Keep serving across Docker/host restarts and recover from a crash. The
     # graph is expensive to load, so it should not wait for `pnpm dev`.
     restart: unless-stopped
@@ -131,13 +138,6 @@ services:
     volumes:
       # Graph + elevation + config, ~8-12 GB. Gitignored.
       - ./services/valhalla/custom_files:/custom_files
-    environment:
-      # Serve the prebuilt tar; never rebuild on boot.
-      use_tiles_ignore_pbf: "True"
-      serve_tiles: "True"
-      build_tar: "True"
-      build_elevation: "False"
-      server_threads: "2"
     healthcheck:
       test:
         ["CMD-SHELL", "curl -fsS http://127.0.0.1:8002/status >/dev/null || exit 1"]
