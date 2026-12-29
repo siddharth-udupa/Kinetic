@@ -241,6 +241,7 @@ erDiagram
   user ||--o{ session : "has"
   user ||--o{ account : "has"
   activities ||--o| activity_streams : "has (cascade)"
+  activities ||--o{ activity_efforts : "has (cascade)"
   activities }o--|| user_preferences : "read for display units"
 
   user {
@@ -309,6 +310,10 @@ erDiagram
 | 0002 | `0002_legal_mongoose.sql` | Added nullable `on_boarding boolean default false`. |
 | 0003 | `0003_empty_sir_ram.sql` | Added `user.username` (nullable) + `UNIQUE`. |
 | 0004 | `0004_past_lady_ursula.sql` | Created the `activity_type` enum; `ALTER COLUMN type SET DATA TYPE activity_type USING type::activity_type`; renamed `on_boarding` → `on_boarded`. |
+| 0005 | `0005_weekly_streak.sql` | Indexed activities by owner. |
+| 0006 | `0006_planned_routes.sql` | Added private route snapshots. |
+| 0007 | `0007_damp_quentin_quire.sql` | Required a creation date for streams. |
+| 0008 | `0008_personal_records.sql` | Stores one fastest timed section per activity and distance. |
 
 > [!warning] Migration 0004 is not backfill-safe
 > The `text → enum` cast throws if any pre-existing row has a `type` outside the five labels
@@ -319,14 +324,12 @@ erDiagram
 `queries/profile.ts` reads the signed-in owner's identity and lifetime count, groups up to 84 local dates by sport and pages history by workout start and ID. `queries/workoutTime.ts` shares the streak's UTC start and database-local creation fallback. Each read excludes future starts. The profile pages omit GPS samples and route lines. Search treats punctuation literally.
 
 **`queries/activities.ts`**
-- `getActivitiesByUser(userId, limit = 5, offset = 0)` — `user ⋈ activities` join (only to fetch `user.name`), `ORDER BY created_at DESC, activity_id DESC`. Returns `[]`, never null.
-- `getActivityDetails(activityId, userId)` — `db.query.activities.findFirst` scoped by owner (`activity_id = $1 AND user_id = $2`), with `with: { streams: true, user: { with: { preferences: true } } }`. Returns `activity | undefined`. **Four separate round-trips, not one JOIN.**
-- `CreateActivity(data, streams?)` — ⭐ **the only transactional function.** Inserts the activity, then the streams row, in one `db.transaction`, linking via the `RETURNING`-generated `activityId`.
+- `getActivitiesByUser(userId, limit = 5, offset = 0)` reads the owner's feed ordered by creation date and activity ID. The API adds the display name from the session.
+- `getActivityDetails(activityId, userId)` reads an activity by ID and owner, including its streams and the owner's preferences.
+- `CreateActivity(data, streams?, efforts?)` writes the activity and its optional streams and timed efforts in one transaction. A duplicate recorder ID returns the saved workout without adding another set of efforts.
 - `DeleteActivity(activityId, userId?)` — ⭐ **`userId` is the entire authorization model.** Pass it → `WHERE activity_id = $1 AND user_id = $2`. Omit it → anyone can delete anything. Returns `{ id } | null`. Stream row is removed by FK cascade.
 
-**`queries/uploads.ts`** (legacy, non-transactional)
-- `CreateActivityFromGpx(data)` — whitelist re-projection of the insert; drops `location`/`createdAt` so they take DB defaults.
-- `CreateActivityStreams({ activityId, streams })` — inserts the four arrays, returns `void`.
+**`queries/records.ts`** ranks each owner's longest activity, most climbing and fastest sections by sport. It filters an individual activity after ranking and returns the top three per event otherwise. Earlier workouts win ties. Deleting a workout cascades to its efforts and promotes the next result on the next read.
 
 **`queries/preferences.ts`**
 - `createUserPreferences(userId)` — `INSERT ... ON CONFLICT DO NOTHING RETURNING *`; if zero rows came back (conflict), fall through to a `SELECT`. **Idempotent**, so it is safe to call on every dashboard load. Returns `preferences | undefined`.
@@ -364,6 +367,7 @@ export type NormalizedActivityData = {
   startTime: Date | null
   endTime: Date | null
   streams: ActivityStreams | null   // { timeData, distanceData, altitudeData, speedData }
+  efforts: ActivityEffortInput[]
 }
 ```
 
@@ -389,7 +393,7 @@ flowchart TD
   G -- no --> H{"NormalizationError?"}
   H -- yes --> H1["400 + human message"]
   H -- no --> I["anything else → rethrow → 500"]
-  G --> K["CreateActivity(payload, streams)"]
+  G --> K["CreateActivity(payload, streams, efforts)"]
   H --> K
   I --> K
   K --> L["201 { success: true, data: created }"]
@@ -416,6 +420,9 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 | `maxSpeedMps` | `computeStats().maxSpeedMps` | `null` | client value, else recomputed |
 | `encodedPolyline` | `encodePolyline(douglasPeucker(pts, 0.0001))` | `null` | same, from `points[]` |
 | `streams` | `buildStreams(rawPoints)` | `null` | `buildStreams(rawPoints)` |
+| `efforts` | Continuous raw GPS | Empty | Continuous raw GPS |
+
+`packages/gpx/src/efforts.ts` considers every sampled start and finish and interpolates the opposite boundary. Stationary time within a section counts. GPX track breaks, recorder pauses, unusable fixes, missing or non-increasing timestamps, gaps over 30 seconds and implausible speeds split a track. The distance offset refers to the original cumulative series. The algorithm never derives time from chart indices or pairs them with simplified map vertices. Manual and older entries are eligible for whole-activity records only.
 | `startTime`/`endTime` | from the file — **may be null** | `startTime ?? new Date()` | `new Date(startedAt/endedAt)` |
 
 > [!tip] The asymmetry is intentional
@@ -512,7 +519,7 @@ new XMLParser({
 > Without it `fast-xml-parser` returns a **bare object** for a single-element list, and `for…of`
 > over it throws. This one line is what makes single-point GPX files parse.
 
-**Other behaviours:** only `<trk>` is read (`<rte>`/`<wpt>` ignored). All tracks/segments are **flattened into one array** — segment boundaries (which imply pauses) are lost and distance runs straight through them. `<gpx><metadata><name>` is **not** read; the title always comes from the request body. `parseFloat(undefined)` yields `NaN` — which is exactly what `usablePoints()` filters out.
+Only tracks are read. Each new track or segment sets `segmentStart` on the next point. `usablePoints()` skips invalid coordinates and starts another segment after the gap. The title comes from the request body.
 
 ---
 
@@ -985,6 +992,7 @@ same response for each type.
 | `GET /api/profile` | ✅ 401 | No parameters | Owner's identity and lifetime activity count. |
 | `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
 | `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday or day, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
+| `GET /api/profile/records` | ✅ 401 | Time zone, optional activity UUID | Private personal records and ranks. |
 | `POST /api/activities` | ✅ 401 | ✅ Zod ×3 sources | 12 MB streamed body cap. Owner comes from the session. `201 {success, data}` |
 | `GET /api/activities/[activityId]` | ✅ 401 | — | Looks up the activity by ID and session owner. Returns `{ data: activity }` or 404. |
 | `DELETE /api/activities/[activityId]` | ✅ 401 | — | Deletes the activity by ID and session owner. Returns 404 on no match. |
@@ -1107,6 +1115,10 @@ Monday and sparse day groups to build twelve complete weeks in
 `lib/progress.ts`. The SVG plot, totals and seven-day log change sport and week
 locally. Tapping a week or day opens the virtualized Activities list with those
 filters. Opening a workout pushes the existing detail screen.
+Best efforts opens the winning workout directly on its ranked sections, with
+the start and finish shown in the athlete's preferred distance units.
+`apps/web/test/records.integration.mjs` checks independent interpolation,
+transactions, isolation and deletion in testdb with generated or supplied GPX.
 
 `useProfile.ts` scopes in-memory results by account and query, cancels stale
 reads and observes the feed revision after activity writes. A foreground
@@ -1512,7 +1524,7 @@ inlines them.
 3. **Every normalizer must return `NormalizedActivityData`**, and must use the `to*` coercion helpers so `NaN` / `Invalid Date` can never reach Postgres.
 4. **Any error other than `ZodError` / `NormalizationError` is a server bug** — rethrow it to get a 500. Do not launder server faults into user-facing validation errors.
 5. **Stats and streams come from RAW points; only the polyline is simplified.** Do not "optimize" by simplifying before computing.
-6. **Activity + streams are written in ONE transaction** (`CreateActivity`). The legacy `CreateActivityFromGpx` + `CreateActivityStreams` pair does not, and can leave an orphan.
+6. **Activity, streams and timed efforts are written in one transaction** (`CreateActivity`).
 7. **Polyline precision is 1e-5 and the format is Google Encoded Polyline v1.** Anything that changes it invalidates every stored `encoded_polyline`.
 8. **XP/coord conversion at the boundary only.** `ActivityPoint.latitude` → `RawTrackpoint.lat` happens in exactly one place per normalizer.
 9. **The active session in AsyncStorage is the source of truth**; the hook is a projection of it. Never compute distance in the hook.
@@ -1552,7 +1564,7 @@ inlines them.
 | `MetaDataSchema` exported, zero call sites | `packages/validation` |
 | `preferences.theme` collected, stored, never applied | see [[#14. `apps/web` — routes, data fetching, components]] |
 | The recorder's `3D` toggle only changes a button colour | `is3dMode` is never passed to `MapView` |
-| Segment comparisons and best efforts have no data source yet | Mobile `TabViews.tsx` shows empty states. |
+| Segment comparisons have no data source yet | Mobile `TabViews.tsx` still shows an empty state for segments. |
 | Three different `SPORTS` lists (recorder: 3, save: 4, manual: 5) | mobile |
 | Two different "default" preference objects | `useOnboarding.DEFAULT_PREFS` (`system`/`24h`) vs `ActivityFeed.DEFAULT_PREFERENCES` (`light`/`12h`) |
 | `ActivityPoint.speed`/`accuracy` are validated then discarded | mobile normalizer drops them |

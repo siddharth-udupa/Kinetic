@@ -230,10 +230,11 @@ export async function POST(req: NextRequest) {
       throw err
     }
 
-    // One transaction: a failed streams insert must not leave the activity row.
+    // A failed streams or timed effort insert rolls back the entire activity.
     const created = await CreateActivity(
       { ...toInsertPayload(userId, normalized), activityId },
-      normalized.streams ?? undefined
+      normalized.streams ?? undefined,
+      normalized.efforts,
     )
 
     return NextResponse.json({ success: true, data: created }, { status: 201 })

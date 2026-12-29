@@ -2,6 +2,8 @@ import { and, desc, eq } from "drizzle-orm"
 import { db } from "../db"
 import {
   activities,
+  activityEfforts,
+  type ActivityEffortInput,
   type activitiesInsertType,
   activityStreams,
   type activityStreamsInsertType,
@@ -62,12 +64,12 @@ export type ActivityStreamsInput = Omit<
 >
 
 /**
- * Inserts an activity and its streams atomically: a failed streams insert rolls back
- * the activity instead of leaving it with no track data.
+ * Store the summary, chart samples and timed sections in one transaction.
  */
 export async function CreateActivity(
   data: activitiesInsertType,
-  streams?: ActivityStreamsInput
+  streams?: ActivityStreamsInput,
+  efforts: ActivityEffortInput[] = [],
 ) {
   return db.transaction(async (tx) => {
     const insert = tx.insert(activities).values(data)
@@ -94,6 +96,10 @@ export async function CreateActivity(
         altitudeData: streams.altitudeData,
         speedData: streams.speedData,
       })
+    }
+
+    if (efforts.length) {
+      await tx.insert(activityEfforts).values(efforts.map(effort => ({ ...effort, activityId: activity.activityId })))
     }
 
     return activity

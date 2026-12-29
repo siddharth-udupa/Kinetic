@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm"
-import { index, pgTable, text, uuid, timestamp, integer, boolean, real, jsonb, pgEnum } from "drizzle-orm/pg-core"
+import { index, pgTable, primaryKey, text, uuid, timestamp, integer, boolean, real, jsonb, pgEnum } from "drizzle-orm/pg-core"
 
 
 export const ActivityType = pgEnum("activity_type", ["run", "walk", "ride", "hike", "swim"])
@@ -49,6 +49,17 @@ export const activityStreams = pgTable("activity_streams", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 
+
+// One fastest continuous section per distance and activity. The positions are
+// metres along the recorded track, independent of display polyline vertices.
+export const activityEfforts = pgTable("activity_efforts", {
+  activityId: uuid("activity_id").notNull().references(() => activities.activityId, { onDelete: "cascade" }),
+  distance: integer("distance").notNull(),
+  startDistance: integer("start_distance").notNull(),
+  duration: integer("duration").notNull(),
+}, table => [primaryKey({ columns: [table.activityId, table.distance] })])
+
+export type ActivityEffortInput = Omit<typeof activityEfforts.$inferInsert, "activityId">
 
 export const userPreferences = pgTable("user_preferences", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),

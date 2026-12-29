@@ -23,6 +23,7 @@ test("private profile handlers require the same session through reads and filter
   const { GET: header } = require("../app/api/profile/route.ts")
   const { GET: progress } = require("../app/api/profile/progress/route.ts")
   const { GET: activities } = require("../app/api/profile/activities/route.ts")
+  const { GET: records } = require("../app/api/profile/records/route.ts")
   const { GET: streak } = require("../app/api/activities/streak/route.ts")
   const email = `${randomUUID()}@example.invalid`
   try {
@@ -33,7 +34,7 @@ test("private profile handlers require the same session through reads and filter
     const { user } = await response.json()
     const cookie = response.headers.getSetCookie().map(value => value.split(";")[0]).join("; ")
     const request = (search = "", headers = { cookie }) => new NextRequest(`${base}/api/profile${search}`, { headers })
-    for (const read of [header, progress, activities, streak]) {
+    for (const read of [header, progress, activities, streak, records]) {
       assert.equal((await read(request("", {}))).status, 401)
       assert.equal((await read(request("", { cookie, "x-page-account": "different" }))).status, 403)
       const valid = await read(request())
@@ -56,6 +57,10 @@ test("private profile handlers require the same session through reads and filter
     assert.equal(history.items[0].id, row.activityId)
     assert.equal("encodedPolyline" in history.items[0], false)
     assert.equal((await (await activities(request("?sport=walk"))).json()).total, 0)
+    assert.equal((await records(request("?activityId=invalid"))).status, 400)
+    const own = await (await records(request(`?activityId=${row.activityId}`))).json()
+    assert.deepEqual(own.map(entry => entry.kind), ["longest", "climb"])
+    assert.deepEqual(await (await records(request(`?activityId=${randomUUID()}`))).json(), [])
   } finally {
     await db.$client.query('DELETE FROM "user" WHERE email = $1', [email])
   }

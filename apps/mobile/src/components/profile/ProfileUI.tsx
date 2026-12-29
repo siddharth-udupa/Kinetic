@@ -1,8 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons"
-import type { PreferencesType } from "@repo/types"
 import { type ReactElement, useState } from "react"
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native"
-import { metersToElevation } from "@repo/units"
 import { FeedText } from "@/components/FeedText"
 import { feedSport } from "@/components/feedSport"
 import { useTheme } from "@/hooks/useTheme"
@@ -17,10 +15,7 @@ export function formatTime(seconds: number) {
     .filter(Boolean).join(" ") || "0s"
 }
 
-export function formatGain(metres: number, preferences: PreferencesType) {
-  const unit = preferences.elevationUnit
-  return `${metersToElevation(metres, unit)} ${unit === "feet" ? "ft" : "m"}`
-}
+export { formatGain } from "@/lib/progress"
 
 export function TextAction({ label, onPress, disabled = false, chevron = false }: {
   label: string, onPress: () => void, disabled?: boolean, chevron?: boolean

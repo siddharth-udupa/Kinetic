@@ -57,6 +57,13 @@
       "when": 1797749476627,
       "tag": "0007_damp_quentin_quire",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798511767715,
+      "tag": "0008_personal_records",
+      "breakpoints": true
     }
   ]
 }

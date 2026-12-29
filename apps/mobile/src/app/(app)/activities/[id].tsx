@@ -67,19 +67,22 @@ async function loadActivity(id: string, signal: AbortSignal) {
 
 export default function ActivityDetailScreen() {
   const { data: session } = useSession()
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, tab } = useLocalSearchParams<{ id: string, tab?: string }>()
   if (!session) return <Redirect href="/(auth)/auth" />
 
   return (
     <FeedFonts>
-      <DetailLoader key={id} kind="activity" id={id} load={loadActivity}>
-        {data => <ActivityDetail id={id} userId={session.user.id} data={data} />}
+      <DetailLoader key={`${session.user.id}/${id}`} kind="activity" id={id} load={loadActivity}>
+        {data => <ActivityDetail id={id} userId={session.user.id} data={data}
+          initialTab={tab === "best_efforts" ? tab : "overview"} />}
       </DetailLoader>
     </FeedFonts>
   )
 }
 
-function ActivityDetail({ id, userId, data }: { id: string, userId: string, data: ActivityDetailsType }) {
+function ActivityDetail({ id, userId, data, initialTab }: {
+  id: string, userId: string, data: ActivityDetailsType, initialTab: TabType
+}) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const [isDeleting, setIsDeleting] = useState(false)
@@ -90,17 +93,18 @@ function ActivityDetail({ id, userId, data }: { id: string, userId: string, data
   const reduced = useReducedMotion()
   const { height: windowHeight } = useWindowDimensions()
   const [height, setHeight] = useState(windowHeight)
-  const [activeTab, setActiveTab] = useState<TabType>("overview")
+  const [activeTab, setActiveTab] = useState<TabType>(initialTab)
   const { providerId, selectProvider } = useMapProvider()
   const hasMap = !!data.encodedPolyline
   const metrics = activityMetrics(data)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [index, setIndex] = useState(hasMap ? 1 : 2)
+  const initialIndex = hasMap && initialTab === "overview" ? 1 : 2
+  const [index, setIndex] = useState(initialIndex)
   const full = index === 2
   const sheet = useRef<BottomSheet>(null)
   const scroll = useRef<BottomSheetScrollViewMethods>(null)
-  const sheetTop = useSharedValue(hasMap ? height / 2 : 0)
-  const sheetIndex = useSharedValue(hasMap ? 1 : 0)
+  const sheetTop = useSharedValue(initialIndex === 1 ? height / 2 : 0)
+  const sheetIndex = useSharedValue(hasMap ? initialIndex : 0)
   const spring = useBottomSheetSpringConfigs({
     damping: 30, stiffness: 280, mass: 0.85, overshootClamping: true,
   })
@@ -228,7 +232,7 @@ function ActivityDetail({ id, userId, data }: { id: string, userId: string, data
       <MapStyleModal visible={pickerOpen} currentProviderId={providerId}
         onSelectProvider={selectProvider} onClose={() => setPickerOpen(false)} />
 
-      <ActionModal visible presentation="docked" sheetRef={sheet} index={hasMap ? 1 : 0}
+      <ActionModal visible presentation="docked" sheetRef={sheet} index={hasMap ? initialIndex : 0}
         snapPoints={hasMap ? SNAP_POINTS : DETAILS_ONLY}
         handleComponent={hasMap ? ActivityHandle : null}
         animatedIndex={sheetIndex}
@@ -265,7 +269,7 @@ function ActivityDetail({ id, userId, data }: { id: string, userId: string, data
             {activeTab === "overview" ? (
               <ActivityOverviewTab data={data} metrics={metrics} />
             ) : (
-              <ActivityTabViews key={activeTab} activeTab={activeTab} streams={data.streams} preferences={data.user.preferences} />
+              <ActivityTabViews key={activeTab} activeTab={activeTab} data={data} userId={userId} />
             )}
           </Animated.View>
         </BottomSheetScrollView>

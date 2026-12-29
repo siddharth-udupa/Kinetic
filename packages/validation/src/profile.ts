@@ -20,6 +20,7 @@ const cursor = z.string().max(80)
   .transform(([started, id]) => ({ started, id }))
 
 export const ProgressQuery = z.strictObject({ timeZone: TimeZoneSchema })
+export const RecordsQuery = ProgressQuery.extend({ activityId: z.uuid().optional() })
 export const HistoryQuery = ProgressQuery.extend({
   sport: ActivityTypeSchema.optional(),
   day: date.optional(),

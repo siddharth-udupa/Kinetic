@@ -24,8 +24,9 @@ export function parserGPX(xmlString: string): RawTrackpoint[] {
     const segments = trk?.trkseg ?? []
     for (const seg of segments) {
       const points = seg?.trkpt ?? []
-      for (const pt of points) {
+      for (const [index, pt] of points.entries()) {
         trackPoints.push({
+          ...(index === 0 && trackPoints.length ? { segmentStart: true } : {}),
           lat: parseFloat(pt["@_lat"]),
           lng: parseFloat(pt["@_lon"]),
           // `0` is a valid elevation (sea level) but falsy; an empty tag parses to "".

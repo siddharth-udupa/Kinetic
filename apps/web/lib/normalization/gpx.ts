@@ -2,6 +2,7 @@ import { GpxActivitySchema } from "@repo/validation"
 import {
   parserGPX,
   computeStats,
+  computeBestEfforts,
   douglasPeucker,
   encodePolyline,
   buildStreams,
@@ -28,13 +29,18 @@ const MAX_TRACK_POINTS = 100_000
 /** Drops unusable trackpoints: `parseFloat` turns one malformed `<trkpt>` into a
  *  `NaN` coordinate, which would poison distance and elevation. */
 function usablePoints(points: RawTrackpoint[]): RawTrackpoint[] {
-  return points.filter(
-    (point) =>
-      Number.isFinite(point.lat) &&
-      Number.isFinite(point.lng) &&
-      Math.abs(point.lat) <= 90 &&
-      Math.abs(point.lng) <= 180
-  )
+  let gap = false
+  const usable: RawTrackpoint[] = []
+  for (const point of points) {
+    if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng) ||
+        Math.abs(point.lat) > 90 || Math.abs(point.lng) > 180) {
+      gap = true
+      continue
+    }
+    usable.push(gap ? { ...point, segmentStart: true } : point)
+    gap = false
+  }
+  return usable
 }
 
 export function normalizeGpxActivity(data: unknown): NormalizedActivityData {
@@ -89,5 +95,6 @@ export function normalizeGpxActivity(data: unknown): NormalizedActivityData {
     startTime: stats.startTime,
     endTime: stats.endTime,
     streams: buildStreams(rawPoints),
+    efforts: computeBestEfforts(rawPoints, parsed.type),
   }
 }

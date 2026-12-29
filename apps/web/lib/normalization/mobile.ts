@@ -4,6 +4,7 @@ import {
   encodePolyline,
   buildStreams,
   computeStats,
+  computeBestEfforts,
   type RawTrackpoint,
 } from "@repo/gpx"
 import {
@@ -31,6 +32,7 @@ export function normalizeMobileActivity(data: unknown): NormalizedActivityData {
 
   let encodedPolyline: string | null = null
   let streams: NormalizedActivityData["streams"] = null
+  let efforts: NormalizedActivityData["efforts"] = []
   let elevationGain = 0
   let elevationLoss = 0
   let maxSpeedMps = toNullableNumber(parsed.maxSpeedMps)
@@ -60,6 +62,9 @@ export function normalizeMobileActivity(data: unknown): NormalizedActivityData {
     }
 
     streams = buildStreams(rawPoints)
+    // A resumed segment cannot contribute time or distance to the preceding
+    // one. Use the original clock so a clamped timestamp never shortens a split.
+    efforts = computeBestEfforts(rawPoints, parsed.type, index => parsed.points[index].timestamp)
     elevationGain = toNonNegativeInt(stats.elevationGainMeters)
     elevationLoss = toNonNegativeInt(stats.elevationLossMeters)
     if (maxSpeedMps === null) {
@@ -81,5 +86,6 @@ export function normalizeMobileActivity(data: unknown): NormalizedActivityData {
     startTime,
     endTime,
     streams,
+    efforts,
   }
 }

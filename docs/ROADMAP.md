@@ -211,7 +211,7 @@ Build the underlying data model first.
 
 Optional later:
 
-- [ ] Personal records
+- [x] Personal records (mobile)
 - [ ] Yearly statistics
 - [ ] Monthly statistics
 - [ ] Training volume
@@ -296,10 +296,10 @@ Start with simple aggregation.
 
 Then:
 
-- [ ] Personal records
-- [ ] Best pace
-- [ ] Longest activity
-- [ ] Highest elevation
+- [x] Personal records (mobile)
+- [x] Best pace (continuous timed sections)
+- [x] Longest activity (per sport)
+- [x] Highest elevation gain (per sport)
 - [x] Training streaks (weekly, web and mobile dashboards)
 - [ ] Yearly summary
 

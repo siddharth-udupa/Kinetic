@@ -1,5 +1,5 @@
-import type { ActivityTypes, ProfileProgress } from "@repo/types"
-import { distanceUnitLabel, metersToDistance, type DistanceUnit } from "@repo/units"
+import type { ActivityTypes, PreferencesType, ProfileProgress } from "@repo/types"
+import { distanceUnitLabel, metersToDistance, metersToElevation, type DistanceUnit } from "@repo/units"
 
 export type SportFilter = ActivityTypes | "all"
 export type HistoryFilter = { sport: SportFilter, week?: string, day?: string }
@@ -39,6 +39,11 @@ export function countLabel(count: number, sport: SportFilter = "all") {
 export function distanceLabel(metres: number, unit: DistanceUnit) {
   const value = metersToDistance(metres, unit)
   return `${metres > 0 && !value ? "<0.01" : value} ${distanceUnitLabel(unit)}`
+}
+
+export function formatGain(metres: number, preferences: PreferencesType) {
+  const unit = preferences.elevationUnit
+  return `${metersToElevation(metres, unit)} ${unit === "feet" ? "ft" : "m"}`
 }
 
 function emptyTotals() {

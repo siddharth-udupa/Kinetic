@@ -11,6 +11,7 @@ import { useTheme } from "@/hooks/useTheme"
 import { countLabel, distanceLabel, type HistoryFilter, progressCalendar, type SportFilter, weekLabel } from "@/lib/progress"
 import { formatGain, formatTime, type ProfileChrome, ReadFailure, SportChips, Stats, TextAction } from "./ProfileUI"
 import { TrainingLog } from "./TrainingLog"
+import { BestEfforts } from "./BestEfforts"
 import { WeekChart } from "./WeekChart"
 
 export function Progress({ scope, chrome, preferences, openHistory, empty }: {
@@ -136,6 +137,7 @@ export function Progress({ scope, chrome, preferences, openHistory, empty }: {
           )}
           {hasSport && <TrainingLog week={week} unit={unit}
             onDay={day => openHistory({ sport, week: week.monday, day })} />}
+          {!empty && <BestEfforts scope={scope} sport={sport} preferences={preferences} />}
         </View>
       )}
       <ActionModal visible={info} onClose={() => setInfo(false)} title="How totals work" icon="analytics-outline"

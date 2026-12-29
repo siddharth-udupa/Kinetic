@@ -5,6 +5,7 @@ import type {
   getWeeklyStreak,
   getProfileHeader,
   getProfileActivities,
+  getPersonalRecords,
   getProgress,
 } from "@repo/db"
 
@@ -13,11 +14,12 @@ export type ActivityCardType = Awaited<ReturnType<typeof getActivitiesByUser>>[n
 export type WeeklyStreak = Awaited<ReturnType<typeof getWeeklyStreak>> & { now: number }
 export type ProfileHeader = NonNullable<Awaited<ReturnType<typeof getProfileHeader>>>
 export type ProfileHistory = Awaited<ReturnType<typeof getProfileActivities>>
+export type PersonalRecord = Awaited<ReturnType<typeof getPersonalRecords>>[number]
 export type ProfileProgress = Awaited<ReturnType<typeof getProgress>>
 
 export type ActivityStreams = Omit<activityStreamsInsertType, "id" | "activityId" | "createdAt">
 
-export type { ActivityDetailsType } from "@repo/db"
+export type { ActivityDetailsType, ActivityEffortInput } from "@repo/db"
 
 export type ActivityPoint = {
   latitude: number
