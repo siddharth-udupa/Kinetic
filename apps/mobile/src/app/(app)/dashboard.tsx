@@ -2,6 +2,7 @@ import { useState, Suspense, lazy, memo } from "react"
 import { View, Text } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { TabPanel } from "@/components/ui/shell/TabPanel"
+import { useAthlete } from "@/components/profile/AthleteProvider"
 import { useSession, type User } from "@/lib/auth-client"
 import { Redirect, useIsFocused, useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
@@ -21,6 +22,7 @@ const LazyProfile = lazy(() => import("@/components/profile/ProfileTab"))
 export default function DashboardScreen() {
   const { data: session } = useSession()
   const { colors } = useTheme()
+  const { user } = useAthlete()
 
   if (!session) {
     return <Redirect href="/(auth)/auth" />
@@ -31,7 +33,7 @@ export default function DashboardScreen() {
       {/* Follows the resolved theme: a pinned `dark-content` puts dark glyphs on a dark bar. */}
       <ThemeStatusBar />
 
-      <DashboardTabs key={session.user.id} user={session.user} />
+      <DashboardTabs key={session.user.id} user={user} />
     </View>
   )
 }

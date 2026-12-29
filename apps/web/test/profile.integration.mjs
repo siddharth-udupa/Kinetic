@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { randomBytes, randomUUID } from "node:crypto"
 import { createRequire } from "node:module"
 import test from "node:test"
+import sharp from "sharp"
 
 const require = createRequire(import.meta.url)
 const { NextRequest } = require("next/server")
@@ -20,7 +21,7 @@ test("private profile handlers require the same session through reads and filter
   const identity = await db.$client.query("SELECT current_database(), current_user")
   assert.deepEqual(identity.rows, [{ current_database: "testdb", current_user: "agent_test" }])
   const { auth } = require("../lib/auth.ts")
-  const { GET: header } = require("../app/api/profile/route.ts")
+  const { GET: header, PUT: edit } = require("../app/api/profile/route.ts")
   const { GET: progress } = require("../app/api/profile/progress/route.ts")
   const { GET: activities } = require("../app/api/profile/activities/route.ts")
   const { GET: records } = require("../app/api/profile/records/route.ts")
@@ -73,6 +74,36 @@ test("private profile handlers require the same session through reads and filter
       assert.equal((await handler(write("{"))).status, 400)
       assert.equal((await handler(write("x".repeat(8193)))).status, 413)
     }
+    const draft = {
+      name: "A new name", bio: "Morning runs", username: `test_${randomUUID().slice(0, 8)}`,
+      revision: 0, previousUsername: null,
+    }
+    assert.equal((await edit(write(draft, {}))).status, 401)
+    assert.equal((await edit(write(draft, { cookie, "x-page-account": "another" }))).status, 403)
+    assert.equal((await edit(write({ ...draft, userId: "another" }))).status, 400)
+    assert.equal((await edit(write({ ...draft, avatar: "not a photo" }))).status, 422)
+    assert.equal((await (await header(request())).json()).revision, 0)
+    const source = await sharp({ create: { width: 50, height: 40, channels: 3, background: "white" } })
+      .withMetadata().png().toBuffer()
+    const first = await edit(write({ ...draft, avatar: source.toString("base64") }))
+    assert.equal(first.status, 200)
+    const saved = await (await header(request())).json()
+    assert.equal(saved.name, draft.name)
+    assert.equal(saved.username, draft.username)
+    assert.equal(saved.bio, draft.bio)
+    assert.equal(saved.revision, 1)
+    assert.equal(saved.hasAvatar, true)
+    assert.match(saved.image, /^data:image\/jpeg;base64,/)
+    assert.equal((await edit(write(draft))).status, 409)
+    assert.equal((await edit(write({ ...draft, revision: 1 }))).status, 409)
+    const update = { ...draft, previousUsername: draft.username, bio: "", revision: 1 }
+    const concurrent = await Promise.all([edit(write(update)), edit(write(update))])
+    assert.deepEqual(concurrent.map(r => r.status).sort(), [200, 409])
+    const updated = await (await header(request())).json()
+    assert.equal(updated.image, saved.image)
+    assert.equal(updated.bio, "")
+    assert.equal((await edit(write({ ...update, revision: 2, avatar: null }))).status, 200)
+    assert.equal((await (await header(request())).json()).image, null)
     const activityId = row.activityId
     assert.equal((await rate(write({ activityId, rating: 11 }))).status, 400)
     assert.equal((await rate(write({ activityId, rating: 7, userId: user.id }))).status, 400)

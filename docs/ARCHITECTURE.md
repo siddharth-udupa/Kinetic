@@ -992,7 +992,8 @@ same response for each type.
 |---|---|---|---|
 | `GET /api/activities` | ✅ 401 | Integer page and limit | Returns the signed-in user's activities as a bare array. Defaults to page 0 and limit 5. Limit is 1–100. Legacy clients can still send `userId`. |
 | `GET /api/activities/streak` | ✅ 401 | Time zone | Full-history weekly streak and current workouts. |
-| `GET /api/profile` | ✅ 401 | No parameters | Owner's identity and lifetime activity count. |
+| `GET /api/profile` | ✅ 401 | No parameters | Owner's athlete identity, revision and lifetime activity count. |
+| `PUT /api/profile` | ✅ 401 | Name, username, previous username, bio, revision and optional avatar | Update the owner's profile. A stale edit or duplicate username returns 409. |
 | `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
 | `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday or day, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
 | `GET /api/profile/records` | ✅ 401 | Time zone, optional activity UUID | Private personal records and ranks. |
@@ -1114,6 +1115,15 @@ focus. Record pushes its own stack screen. The tab indicator animates a
 translation without moving the layout. Maps alone extends to the top of the
 screen with the dashboard actions floating over the map. The bottom tabs stay
 available while planning.
+
+The signed-in stack shares one owner header through `AthleteProvider`. Home,
+You, Account and workout details use the same display name. Athlete names,
+bios and photos live in `athlete_profiles` outside auth cookies. Settings
+and Edit profile share the account username. The editor checks its revision
+and the last known handle under an account row lock. It preserves the draft
+after errors. An omitted photo keeps the previous image, null hides it and
+a new upload replaces it. The API accepts still JPEG, PNG and WebP up to
+8 MiB and 25 megapixels, re-encoding a 224-pixel square without metadata.
 
 The You tab mounts `components/profile/ProfileTab.tsx` on first visit. Each
 profile tab keeps its own scroll position. Progress uses the server's first

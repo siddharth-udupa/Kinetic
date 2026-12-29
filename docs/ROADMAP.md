@@ -163,10 +163,10 @@ When this works reliably on both platforms, move on.
 
 Build the underlying data model first.
 
-- [ ] User profile
-- [ ] Profile page
-- [ ] Avatar/profile image
-- [ ] Bio/basic profile information
+- [x] User profile (mobile)
+- [x] Profile page (mobile You)
+- [x] Avatar/profile image (mobile)
+- [x] Bio/basic profile information (mobile)
 - [ ] Follow user
 - [ ] Unfollow user
 - [ ] Followers list
@@ -206,7 +206,7 @@ Build the underlying data model first.
 - [x] Activity totals (mobile)
 - [x] Basic charts/stat summaries (mobile)
 - [ ] Follow/follower counts
-- [ ] Edit profile
+- [x] Edit profile (mobile)
 - [ ] Privacy controls
 
 Optional later:

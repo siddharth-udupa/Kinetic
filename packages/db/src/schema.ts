@@ -116,6 +116,17 @@ export const user = pgTable("user", {
   updatedAt: timestamp("updated_at").notNull(),
 })
 
+// Athlete display fields stay out of Better Auth's compact session cookie.
+// An account photo can be hidden even when there is no uploaded replacement.
+export const athleteProfiles = pgTable("athlete_profiles", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  bio: text("bio").notNull().default(""),
+  avatar: text("avatar"),
+  hideAccountPhoto: boolean("hide_account_photo").notNull().default(false),
+  revision: integer("revision").notNull().default(1),
+})
+
 export const session = pgTable("session", {
   id: text("id").primaryKey(),
   expiresAt: timestamp("expires_at").notNull(),

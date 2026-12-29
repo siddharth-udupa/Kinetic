@@ -71,6 +71,13 @@
       "when": 1798512332014,
       "tag": "0009_weekly_training",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798531194015,
+      "tag": "0010_athlete_profiles",
+      "breakpoints": true
     }
   ]
 }

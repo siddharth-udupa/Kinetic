@@ -5,12 +5,14 @@ import { BackHandler, Keyboard, Platform, Pressable, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { FeedFonts, FeedText } from "@/components/FeedText"
 import { TabPanel } from "@/components/ui/shell/TabPanel"
-import { useProfileData, useProfileScope } from "@/hooks/useProfile"
+import { useProfileData } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import type { User } from "@/lib/auth-client"
 import { DEFAULT_PREFERENCES, usePreferences } from "@/lib/preferencesStore"
 import { loadStreak } from "@/lib/profileApi"
 import { allHistory, type HistoryFilter } from "@/lib/progress"
+import { useAthlete } from "./AthleteProvider"
+import { EditProfile } from "./EditProfile"
 import { History, type HistoryVisit } from "./History"
 import { Identity, StreakSheet } from "./Identity"
 import { Progress } from "./Progress"
@@ -46,9 +48,10 @@ export default function ProfileTab({ user, active, searchRequest }: {
   user: User, active: boolean, searchRequest: number
 }) {
   const insets = useSafeAreaInsets()
-  const scope = useProfileScope(user.id, active)
+  const { scope: sharedScope, profile } = useAthlete()
+  const scope = { ...sharedScope, active }
   const { preferences } = usePreferences()
-  const profile = useProfileData<ProfileHeader>(scope, "profile")
+  const [editing, setEditing] = useState<ProfileHeader>()
   const streak = useProfileData<WeeklyStreak>(scope, scope.zone, loadStreak)
   const [showStreak, setShowStreak] = useState(false)
   const [tab, setTab] = useState<Tab>("progress")
@@ -78,7 +81,7 @@ export default function ProfileTab({ user, active, searchRequest }: {
   }, [tab, active, select])
 
   const chrome = {
-    identity: <Identity user={user} profile={profile} streak={streak}
+    identity: <Identity user={user} profile={profile} streak={streak} edit={() => setEditing(profile.data)}
       openActivities={() => openHistory(allHistory)} openStreak={() => setShowStreak(true)} />,
     tabs: <ProfileTabs selected={tab} select={select} />,
   }
@@ -95,6 +98,10 @@ export default function ProfileTab({ user, active, searchRequest }: {
             visit={visit} back={() => select("progress")} />
         </TabPanel>
         <StreakSheet streak={showStreak ? streak.data : undefined} close={() => setShowStreak(false)} />
+        {editing && <EditProfile initial={editing} close={retry => {
+          setEditing(undefined)
+          if (retry) profile.retry()
+        }} />}
       </View>
     </FeedFonts>
   )

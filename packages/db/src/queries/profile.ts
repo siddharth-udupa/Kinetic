@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm"
 import { db } from "../db"
-import { activities, activityRatings, user, type WeeklyGoal, weeklyGoals } from "../schema"
+import { activities, activityRatings, athleteProfiles, user, type WeeklyGoal, weeklyGoals } from "../schema"
 import { workoutTime } from "./workoutTime"
 
 type Sport = typeof activities.$inferSelect.type
@@ -8,13 +8,48 @@ type Sport = typeof activities.$inferSelect.type
 export async function getProfileHeader(userId: string, now = new Date()) {
   const [profile] = await db.select({
     id: user.id,
-    name: user.name,
+    name: sql<string>`coalesce(${athleteProfiles.name}, ${user.name})`,
     username: user.username,
-    image: user.image,
+    bio: sql<string>`coalesce(${athleteProfiles.bio}, '')`,
+    image: sql<string | null>`CASE WHEN ${athleteProfiles.hideAccountPhoto} THEN ${athleteProfiles.avatar}
+      ELSE ${user.image} END`,
+    hasAvatar: sql<boolean>`${athleteProfiles.avatar} IS NOT NULL`,
+    revision: sql<number>`coalesce(${athleteProfiles.revision}, 0)`,
     activityCount: sql<number>`(SELECT count(*)::int FROM ${activities}
       WHERE ${activities.userId} = ${user.id} AND ${workoutTime} <= ${now.toISOString()}::timestamptz)`,
-  }).from(user).where(eq(user.id, userId))
+  }).from(user).leftJoin(athleteProfiles, eq(athleteProfiles.userId, user.id)).where(eq(user.id, userId))
   return profile ?? null
+}
+
+type ProfileEdit = {
+  name: string
+  username: string | null
+  previousUsername: string | null
+  bio: string
+  revision: number
+  avatar?: string | null
+}
+
+export async function editProfile(userId: string, edit: ProfileEdit) {
+  return db.transaction(async tx => {
+    // Lock the account first, including on the first edit when there is no
+    // profile row yet. Account settings can change the username independently.
+    const [owner] = await tx.select({ username: user.username }).from(user).where(eq(user.id, userId)).for("update")
+    if (!owner) return null
+    const [current] = await tx.select({ revision: athleteProfiles.revision }).from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, userId))
+    if ((current?.revision ?? 0) !== edit.revision || owner.username !== edit.previousUsername) return "stale"
+    if (edit.username !== owner.username) {
+      await tx.update(user).set({ username: edit.username, updatedAt: new Date() }).where(eq(user.id, userId))
+    }
+    const fields = {
+      name: edit.name, bio: edit.bio, revision: edit.revision + 1,
+      ...(edit.avatar === undefined ? {} : { avatar: edit.avatar, hideAccountPhoto: true }),
+    }
+    await tx.insert(athleteProfiles).values({ userId, ...fields })
+      .onConflictDoUpdate({ target: athleteProfiles.userId, set: fields })
+    return { revision: fields.revision }
+  })
 }
 
 type DayGroup = {

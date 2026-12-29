@@ -1,0 +1,26 @@
+import type { ProfileHeader } from "@repo/types"
+import { createContext, type ReactNode, useContext } from "react"
+import { useProfileData, useProfileScope } from "@/hooks/useProfile"
+import type { User } from "@/lib/auth-client"
+
+function useAthleteData(account: User) {
+  const scope = useProfileScope(account.id, true)
+  const profile = useProfileData<ProfileHeader>(scope, "profile")
+  const user = profile.data ? { ...account, name: profile.data.name, image: profile.data.image } : account
+  return { scope, profile, user }
+}
+
+const AthleteContext = createContext<ReturnType<typeof useAthleteData> | null>(null)
+
+// One in-memory header for the signed-in stack, including Home and activity
+// detail. The parent remounts this provider when the session owner changes.
+export function AthleteProvider({ account, children }: { account: User, children: ReactNode }) {
+  const athlete = useAthleteData(account)
+  return <AthleteContext.Provider value={athlete}>{children}</AthleteContext.Provider>
+}
+
+export function useAthlete() {
+  const athlete = useContext(AthleteContext)
+  if (!athlete) throw new Error("Missing athlete provider")
+  return athlete
+}

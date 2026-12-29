@@ -21,6 +21,19 @@ const cursor = z.string().max(80)
   .transform(([started, id]) => ({ started, id }))
 
 export const ProgressQuery = z.strictObject({ timeZone: TimeZoneSchema })
+export const MAX_PHOTO_BYTES = 8 * 1024 * 1024
+export const PHOTO_BODY_LIMIT = Math.ceil(MAX_PHOTO_BYTES / 3) * 4 + 8192
+export const PhotoInput = z.string().min(4).max(PHOTO_BODY_LIMIT - 8192)
+export const AthleteUsername = z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,20}$/)
+export const AthleteEdit = z.strictObject({
+  name: z.string().trim().min(1).max(60).regex(/^[^\p{Cc}\p{Cs}]+$/u),
+  bio: z.string().trim().max(160).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text.replaceAll("\n", ""))),
+  username: AthleteUsername.nullable(),
+  previousUsername: z.string().max(100).nullable(),
+  revision: z.int().nonnegative(),
+  avatar: PhotoInput.nullable().optional(),
+}).refine(edit => !edit.previousUsername || !!edit.username)
+
 export const RecordsQuery = ProgressQuery.extend({ activityId: z.uuid().optional() })
 export const HistoryQuery = ProgressQuery.extend({
   sport: ActivityTypeSchema.optional(),

@@ -3,6 +3,7 @@ import type { ActivityDetailsType } from "@repo/types"
 import { formatDateAndTime } from "@repo/units"
 import { View } from "react-native"
 import { FeedText } from "@/components/FeedText"
+import { useAthlete } from "@/components/profile/AthleteProvider"
 import { useTheme } from "@/hooks/useTheme"
 import type { ActivityMetrics } from "@/lib/activityMetrics"
 import ActivityAthleteHeader from "./AthleteHeader"
@@ -12,6 +13,7 @@ export type ActivityOverviewTabProps = { data: ActivityDetailsType, metrics: Act
 
 export default function ActivityOverviewTab({ data, metrics, userId }: ActivityOverviewTabProps) {
   const { colors } = useTheme()
+  const { user: athlete } = useAthlete()
   const { user, startTime, endTime, description, location } = data
   const timeFormat = user.preferences?.timeFormat
   const start = formatDateAndTime(startTime, timeFormat)
@@ -24,7 +26,7 @@ export default function ActivityOverviewTab({ data, metrics, userId }: ActivityO
 
   return (
     <View className="gap-5 pt-5">
-      <ActivityAthleteHeader userName={user.name} avatarUrl={user.image} date={startTime ?? data.createdAt} />
+      <ActivityAthleteHeader userName={athlete.name} avatarUrl={athlete.image} date={startTime ?? data.createdAt} />
       {data.duration > 0 && <EffortRating userId={userId} activityId={data.activityId} />}
       {description?.trim() && (
         <FeedText className="text-[15px] leading-[23px] text-activity-ink">{description.trim()}</FeedText>

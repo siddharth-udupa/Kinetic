@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons"
 import type { ProfileHeader, WeeklyStreak } from "@repo/types"
-import { Image } from "expo-image"
 import { useRouter } from "expo-router"
 import { Pressable, ScrollView, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
@@ -9,37 +8,24 @@ import { Skeleton } from "@/components/ui/loading/Skeleton"
 import { useTheme } from "@/hooks/useTheme"
 import type { User } from "@/lib/auth-client"
 import { countLabel, weekdays } from "@/lib/progress"
+import { AthleteBadge } from "./AthleteBadge"
 import { ReadFailure } from "./ProfileUI"
 
-export function Identity({ user, profile, streak, openActivities, openStreak }: {
+export function Identity({ user, profile, streak, openActivities, openStreak, edit }: {
   user: User
   profile: { data?: ProfileHeader, error?: boolean, updated?: number, retry: () => void }
   streak: { data?: WeeklyStreak, error?: boolean, updated?: number, retry: () => void }
   openActivities: () => void
   openStreak: () => void
+  edit: () => void
 }) {
-  const router = useRouter()
   const { colors } = useTheme()
-  const name = profile.data?.name || user.name || "Athlete"
-  const photo = profile.data ? profile.data.image : user.image
-  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()
   const weeks = streak.data?.weeks
   return (
     <View className="bg-surface pt-4">
-      <View className="flex-row items-center gap-3 px-4">
-        <View className="size-16 items-center justify-center overflow-hidden rounded-full bg-accent-soft">
-          <FeedText weight="800" className="text-xl text-accent-text">{initials}</FeedText>
-          {photo && <Image source={photo} style={{ position: "absolute", width: 64, height: 64 }} />}
-        </View>
-        <View className="flex-1">
-          <FeedText accessibilityRole="header" weight="800" className="text-[23px] tracking-tight text-ink">{name}</FeedText>
-          {!!profile.data?.username && <FeedText className="mt-0.5 text-sm text-ink-secondary">@{profile.data.username}</FeedText>}
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Edit username"
-          onPress={() => router.push("/(app)/settings/account")}
-          className="size-11 items-center justify-center rounded-full border border-line active:bg-surface-muted">
-          <Ionicons name="pencil-outline" size={19} color={colors.ink} />
-        </Pressable>
+      <View className="px-4">
+        <AthleteBadge name={user.name || "Athlete"} image={user.image} username={profile.data?.username} />
+        {!!profile.data?.bio && <FeedText className="mt-3 text-[15px] leading-[21px] text-ink">{profile.data.bio}</FeedText>}
       </View>
       <View className="mt-2 flex-row flex-wrap items-center gap-x-6 px-4">
         <Pressable accessibilityRole="button" onPress={openActivities} className="min-h-11 flex-row items-center gap-1 active:opacity-60">
@@ -53,6 +39,13 @@ export function Identity({ user, profile, streak, openActivities, openStreak }: 
             <FeedText weight="600" className="text-sm text-ink">{weeks ? `${weeks} week streak` : "Start a streak"}</FeedText>
           </Pressable>
         ) : !streak.error && <Skeleton className="h-4 w-24 rounded" />}
+      </View>
+      <View className="flex-row gap-2 px-4 pb-2 pt-1">
+        <Pressable accessibilityRole="button" disabled={!profile.data} onPress={edit}
+          className="min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full border border-line-strong px-2 active:bg-surface-muted">
+          <Ionicons name="pencil-outline" size={16} color={colors.ink} />
+          <FeedText weight="600" className="shrink text-center text-sm text-ink">Edit profile</FeedText>
+        </Pressable>
       </View>
       {profile.error && <ReadFailure label="your profile" {...profile} />}
       {streak.error && <ReadFailure label="your streak" {...streak} />}
