@@ -1,13 +1,15 @@
 import type { ProfileHeader } from "@repo/types"
-import { createContext, type ReactNode, useContext } from "react"
+import { createContext, type ReactNode, useContext, useReducer } from "react"
 import { useProfileData, useProfileScope } from "@/hooks/useProfile"
 import type { User } from "@/lib/auth-client"
 
 function useAthleteData(account: User) {
   const scope = useProfileScope(account.id, true)
   const profile = useProfileData<ProfileHeader>(scope, "profile")
+  const [photos, refreshPhotos] = useReducer((value: number) => value + 1, 0)
+  const photoScope = { ...scope, revision: `${scope.revision}/photos/${photos}` }
   const user = profile.data ? { ...account, name: profile.data.name, image: profile.data.image } : account
-  return { scope, profile, user }
+  return { scope, profile, user, photoScope, refreshPhotos }
 }
 
 const AthleteContext = createContext<ReturnType<typeof useAthleteData> | null>(null)

@@ -8,10 +8,13 @@ import { useTheme } from "@/hooks/useTheme"
 import type { ActivityMetrics } from "@/lib/activityMetrics"
 import ActivityAthleteHeader from "./AthleteHeader"
 import { EffortRating } from "./EffortRating"
+import { ActivityPhotos } from "./ActivityPhotos"
 
-export type ActivityOverviewTabProps = { data: ActivityDetailsType, metrics: ActivityMetrics, userId: string }
+export type ActivityOverviewTabProps = {
+  data: ActivityDetailsType, metrics: ActivityMetrics, userId: string, openPhoto: (id: string) => void
+}
 
-export default function ActivityOverviewTab({ data, metrics, userId }: ActivityOverviewTabProps) {
+export default function ActivityOverviewTab({ data, metrics, userId, openPhoto }: ActivityOverviewTabProps) {
   const { colors } = useTheme()
   const { user: athlete } = useAthlete()
   const { user, startTime, endTime, description, location } = data
@@ -37,6 +40,7 @@ export default function ActivityOverviewTab({ data, metrics, userId }: ActivityO
           <FeedText weight="500" className="flex-1 text-sm text-activity-ink-secondary">{location.trim()}</FeedText>
         </View>
       )}
+      <ActivityPhotos activityId={data.activityId} open={openPhoto} />
 
       {(start.time || finish.time) && (
         <View className="flex-row items-start gap-3 rounded-2xl bg-activity-page p-4">

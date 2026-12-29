@@ -203,6 +203,7 @@ Build the underlying data model first.
 - [x] Profile statistics (mobile weekly overview)
 - [x] Activity history (mobile search and filters)
 - [x] Recent activities (mobile)
+- [x] Private activity photos and gallery (mobile)
 - [x] Activity totals (mobile)
 - [x] Basic charts/stat summaries (mobile)
 - [x] Follow/follower counts (mobile)

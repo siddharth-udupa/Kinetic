@@ -14,6 +14,7 @@ import { allHistory, type HistoryFilter } from "@/lib/progress"
 import { useAthlete } from "./AthleteProvider"
 import { Connections, type ConnectionView } from "./Connections"
 import { EditProfile } from "./EditProfile"
+import { Gallery } from "./Gallery"
 import { History, type HistoryVisit } from "./History"
 import { Identity, StreakSheet } from "./Identity"
 import { Progress } from "./Progress"
@@ -21,6 +22,7 @@ import { Progress } from "./Progress"
 const tabs = [
   { key: "progress", label: "Progress", icon: "stats-chart" },
   { key: "activities", label: "Activities", icon: "pulse" },
+  { key: "gallery", label: "Gallery", icon: "grid" },
 ] as const
 type Tab = typeof tabs[number]["key"]
 
@@ -49,7 +51,7 @@ export default function ProfileTab({ user, active, searchRequest, sharedId, dism
   user: User, active: boolean, searchRequest: number, sharedId?: string, dismissLink: () => void
 }) {
   const insets = useSafeAreaInsets()
-  const { scope: sharedScope, profile } = useAthlete()
+  const { scope: sharedScope, photoScope, profile } = useAthlete()
   const scope = { ...sharedScope, active }
   const { preferences } = usePreferences()
   const [editing, setEditing] = useState<ProfileHeader>()
@@ -98,6 +100,10 @@ export default function ProfileTab({ user, active, searchRequest, sharedId, dism
         <TabPanel active={tab === "activities"}>
           <History key={visit.id} {...props} scope={{ ...scope, active: active && tab === "activities" }}
             visit={visit} back={() => select("progress")} />
+        </TabPanel>
+        <TabPanel active={tab === "gallery"}>
+          <Gallery chrome={chrome} scope={{ ...photoScope, active: active && tab === "gallery" }}
+            chooseActivity={() => openHistory(allHistory)} />
         </TabPanel>
         <StreakSheet streak={showStreak ? streak.data : undefined} close={() => setShowStreak(false)} />
         {editing && <EditProfile initial={editing} close={retry => {

@@ -37,10 +37,10 @@ export async function profileFixtures(t) {
     const { user } = await response.json()
     ids.push(user.id)
     const cookie = response.headers.getSetCookie().map(value => value.split(";")[0]).join("; ")
-    async function call(handler, input = "", status = 200, headers = { cookie }) {
+    async function call(handler, input = "", status = 200, headers = { cookie }, method = "PUT") {
       const query = typeof input === "string"
       const request = new NextRequest(`${base}/api/profile${query ? input : ""}`, {
-        headers, method: query ? "GET" : "PUT", body: query ? undefined : JSON.stringify(input),
+        headers, method: query ? "GET" : method, body: query ? undefined : JSON.stringify(input),
       })
       const result = await handler(request)
       assert.equal(result.status, status)

@@ -1,6 +1,6 @@
 import { MAX_PHOTO_BYTES } from "@repo/validation"
 import { requireOptionalNativeModule } from "expo"
-import { File as NativeFile } from "expo-file-system"
+import { Directory, File as NativeFile, Paths } from "expo-file-system"
 import { Platform } from "react-native"
 
 export type SelectedPhoto = { base64: string, uri: string }
@@ -24,8 +24,8 @@ export async function choosePhoto(): Promise<SelectedPhoto | undefined> {
   })
   const asset = result.assets?.[0]
   if (!asset) return
+  const file = asset.file ?? new NativeFile(asset.uri)
   try {
-    const file = asset.file ?? new NativeFile(asset.uri)
     if (file.size > MAX_PHOTO_BYTES) throw new Error("Choose a photo up to 8 MB.")
     const base64 = file instanceof NativeFile ? await file.base64() : await readBrowserPhoto(file)
     const mime = base64.startsWith("/9j/") ? "image/jpeg" : base64.startsWith("iVBORw0KGgo") ? "image/png"
@@ -34,5 +34,14 @@ export async function choosePhoto(): Promise<SelectedPhoto | undefined> {
     return { base64, uri: `data:${mime};base64,${base64}` }
   } finally {
     if (asset.file) URL.revokeObjectURL(asset.uri)
+    else if (file instanceof NativeFile) {
+      // Only discard the picker-created copy in this app's cache. It can
+      // still contain the original metadata even when an upload is rejected.
+      try {
+        if (file.parentDirectory.uri === new Directory(Paths.cache, "DocumentPicker").uri) file.delete()
+      } catch {
+        // A temporary file can already have been evicted by the OS.
+      }
+    }
   }
 }

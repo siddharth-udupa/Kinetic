@@ -1,7 +1,7 @@
 import { editProfile, getProfileHeader } from "@repo/db"
 import { AthleteEdit, PHOTO_BODY_LIMIT, z } from "@repo/validation"
 import { NextResponse } from "next/server"
-import { athletePhoto } from "@/lib/athlete-photo"
+import { athletePhoto, PHOTO_ERROR } from "@/lib/athlete-photo"
 import { profileRead, profileWrite } from "./request"
 
 export const GET = profileRead(z.strictObject({}), owner => getProfileHeader(owner))
@@ -9,7 +9,7 @@ export const GET = profileRead(z.strictObject({}), owner => getProfileHeader(own
 export const PUT = profileWrite(AthleteEdit, async (owner, input) => {
   const avatar = input.avatar ? await athletePhoto(input.avatar) : input.avatar
   if (input.avatar && !avatar) {
-    return NextResponse.json({ error: "Choose a still JPEG, PNG or WebP up to 8 MB and 25 megapixels." }, { status: 422 })
+    return NextResponse.json({ error: PHOTO_ERROR }, { status: 422 })
   }
   try {
     const result = await editProfile(owner, { ...input, avatar })

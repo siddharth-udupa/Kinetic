@@ -997,6 +997,9 @@ same response for each type.
 | `PUT /api/profile/sharing` | ✅ 401 | Preview name, username and revision to enable, current share UUID to disable | Generate or revoke an app link. A stale preview or link returns 409. |
 | `GET /api/profile/athlete` | ✅ 401 | Exact username or share UUID | Shared card and the viewer’s relationship to the athlete. Hidden or unknown profiles return 404. |
 | `GET`, `PUT /api/profile/follows` | ✅ 401 | List and optional cursor for reads, share UUID and action for writes | Page through the owner's connections, follow, unfollow or remove a follower. |
+| `GET /api/profile/photos` | ✅ 401 | Optional activity UUID and cursor | Twelve private thumbnails per page, ordered by workout date, upload time and photo ID. |
+| `POST /api/profile/photos` | ✅ 401 | Activity UUID and encoded photo | Re-encode and attach to the signed-in athlete's workout. Duplicate uploads return `added: false`. |
+| `GET /api/profile/photo`, `DELETE /api/profile/photos` | ✅ 401 | Activity and photo UUIDs | View or remove one image. A missing or mismatched pair returns 404. |
 | `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
 | `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday or day, keyword and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
 | `GET /api/profile/records` | ✅ 401 | Time zone, optional activity UUID | Private personal records and ranks. |
@@ -1138,6 +1141,15 @@ hides that athlete from searches, lists and their corresponding counts.
 Relationships persist so the athlete can still unfollow someone or remove
 a follower. Re-enabling sharing always creates a fresh UUID. See
 `apps/web/test/social.integration.mjs` for the two-account privacy checks.
+
+Gallery links each thumbnail to the workout's Overview and full-screen
+photo viewer. Add photo uses the same picker and input limits as the avatar
+editor. The server stores an oriented JPEG up to 1440 pixels on the long
+edge and a separate 288 × 384 thumbnail in `activity_photos`. Neither keeps
+the original metadata. The unique workout and image digest pair handles
+upload retries. Visibility follows the owning activity, and deleting the
+activity cascades to both image sizes. Profile sharing never grants access.
+The opt-in `apps/web/test/photos.integration.mjs` checks these boundaries.
 
 The You tab mounts `components/profile/ProfileTab.tsx` on first visit. Each
 profile tab keeps its own scroll position. Progress uses the server's first

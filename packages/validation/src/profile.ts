@@ -15,9 +15,10 @@ export const TimeZoneSchema = z.string().max(100).refine(zone => {
 
 const date = z.iso.date().refine(value => !value.startsWith("0000"))
 const monday = date.refine(value => new Date(value).getUTCDay() === 1, "Expected a Monday")
+const instant = z.iso.datetime({ precision: 6 }).refine(value => !value.startsWith("0000"))
 const cursor = z.string().max(80)
   .transform(value => value.split("_"))
-  .pipe(z.tuple([z.iso.datetime({ precision: 6 }).refine(value => !value.startsWith("0000")), z.uuid()]))
+  .pipe(z.tuple([instant, z.uuid()]))
   .transform(([started, id]) => ({ started, id }))
 
 export const ProgressQuery = z.strictObject({ timeZone: TimeZoneSchema })
@@ -60,6 +61,14 @@ export const HistoryQuery = ProgressQuery.extend({
 }).refine(filter => !(filter.day && filter.week), "Choose a day or a week")
 
 export const ProfileActivityQuery = z.strictObject({ activityId: z.uuid() })
+export const GalleryQuery = z.strictObject({
+  activityId: z.uuid().optional(),
+  cursor: z.string().max(100).transform(value => value.split("_"))
+    .pipe(z.tuple([instant, instant, z.uuid()]))
+    .transform(([started, uploaded, id]) => ({ started, uploaded, id })).optional(),
+})
+export const ActivityPhotoUpload = ProfileActivityQuery.extend({ photo: PhotoInput })
+export const ActivityPhotoQuery = ProfileActivityQuery.extend({ id: z.uuid() })
 export const RatingInput = ProfileActivityQuery.extend({ rating: z.int().min(1).max(10).nullable() })
 export const GoalInput = ProgressQuery.extend({
   sport: z.union([z.literal("all"), ActivityTypeSchema]),

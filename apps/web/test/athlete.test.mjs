@@ -5,7 +5,7 @@ import sharp from "sharp"
 
 const require = createRequire(import.meta.url)
 const { AthleteEdit, MAX_PHOTO_BYTES } = require("@repo/validation")
-const { athletePhoto } = require("../lib/athlete-photo.ts")
+const { athletePhoto, workoutPhoto } = require("../lib/athlete-photo.ts")
 
 test("profile drafts trim names and handles and refuse control characters or ownership fields", () => {
   const draft = { name: "  Léa 👟 ", username: "Early_Run", previousUsername: null, bio: "Hill runs\nAnd swims", revision: 0 }
@@ -40,4 +40,19 @@ test("photo uploads reject URLs, vector files, corrupt photos and noncanonical d
   }
   assert.equal(await athletePhoto("/9j/"), null)
   assert.equal(await athletePhoto("/9j/\n"), null)
+})
+
+test("workout photos auto-orient and keep the whole image, with a separate cropped thumbnail", async () => {
+  const source = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: "green" } })
+    .withMetadata({ orientation: 6, exif: { IFD0: { Artist: "Private reference" } } }).jpeg().toBuffer()
+  const { image, thumbnail } = await workoutPhoto(source.toString("base64"))
+  for (const [bytes, width, height] of [[image, 720, 1440], [thumbnail, 288, 384]]) {
+    const metadata = await sharp(bytes).metadata()
+    assert.deepEqual([metadata.width, metadata.height, metadata.format], [width, height, "jpeg"])
+    assert.equal(metadata.exif, undefined)
+    assert.equal(metadata.xmp, undefined)
+    assert.equal(metadata.orientation, undefined)
+    assert.equal(bytes.includes("Private reference"), false)
+  }
+  assert.equal(await workoutPhoto(Buffer.from("<svg/>").toString("base64")), null)
 })

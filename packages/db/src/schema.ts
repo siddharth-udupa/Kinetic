@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm"
-import { check, date, index, pgTable, primaryKey, text, uuid, timestamp, integer, boolean, real, jsonb, pgEnum } from "drizzle-orm/pg-core"
+import { check, customType, date, index, pgTable, primaryKey, text, uuid, timestamp, integer, boolean, real, jsonb, pgEnum, uniqueIndex } from "drizzle-orm/pg-core"
 
 
 export const ActivityType = pgEnum("activity_type", ["run", "walk", "ride", "hike", "swim"])
@@ -65,6 +65,17 @@ export const activityRatings = pgTable("activity_ratings", {
   activityId: uuid("activity_id").primaryKey().references(() => activities.activityId, { onDelete: "cascade" }),
   rating: integer("rating").notNull(),
 }, table => [check("rating_range", sql`${table.rating} BETWEEN 1 AND 10`)])
+
+// Store only re-encoded JPEGs. Ownership and lifetime come from the workout.
+const bytea = customType<{ data: Buffer, driverData: Buffer }>({ dataType: () => "bytea" })
+export const activityPhotos = pgTable("activity_photos", {
+  id: uuid("photo_id").defaultRandom().primaryKey(),
+  activityId: uuid("activity_id").notNull().references(() => activities.activityId, { onDelete: "cascade" }),
+  uploaded: timestamp("uploaded", { withTimezone: true }).notNull().defaultNow(),
+  digest: text("digest").notNull(),
+  thumbnail: bytea("thumbnail").notNull(),
+  image: bytea("image").notNull(),
+}, table => [uniqueIndex("activity_photos_content_idx").on(table.activityId, table.digest)])
 
 // A new Monday supersedes the previous target for this sport. A zero target
 // ends the recurrence without erasing prior weeks.

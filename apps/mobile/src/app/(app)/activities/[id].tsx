@@ -5,6 +5,7 @@ import {
   useBottomSheetSpringConfigs,
 } from "@gorhom/bottom-sheet"
 import type { ActivityDetailsType } from "@repo/types"
+import { ActivityPhotoQuery } from "@repo/validation"
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router"
 import { useRef, useState } from "react"
 import { StyleSheet, View, useWindowDimensions } from "react-native"
@@ -36,6 +37,7 @@ import {
   type TabType,
 } from "@/components/ui/activity"
 import { NAV_HEIGHT } from "@/components/ui/activity/HeaderOverlay"
+import { PhotoViewer } from "@/components/ui/activity/PhotoViewer"
 import { HeaderIconButton } from "@/components/ui/shell/Navigation"
 import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 import { removeActivityFromCache } from "@/hooks/useActivities"
@@ -67,21 +69,22 @@ async function loadActivity(id: string, signal: AbortSignal) {
 
 export default function ActivityDetailScreen() {
   const { data: session } = useSession()
-  const { id, tab } = useLocalSearchParams<{ id: string, tab?: string }>()
+  const { id, tab, photo } = useLocalSearchParams<{ id: string, tab?: string, photo?: string }>()
   if (!session) return <Redirect href="/(auth)/auth" />
+  const initialPhoto = photo ? ActivityPhotoQuery.safeParse({ id: photo, activityId: id }).data?.id : undefined
 
   return (
     <FeedFonts>
       <DetailLoader key={`${session.user.id}/${id}`} kind="activity" id={id} load={loadActivity}>
         {data => <ActivityDetail id={id} userId={session.user.id} data={data}
-          initialTab={tab === "best_efforts" ? tab : "overview"} />}
+          initialPhoto={initialPhoto} initialTab={tab === "best_efforts" ? tab : "overview"} />}
       </DetailLoader>
     </FeedFonts>
   )
 }
 
-function ActivityDetail({ id, userId, data, initialTab }: {
-  id: string, userId: string, data: ActivityDetailsType, initialTab: TabType
+function ActivityDetail({ id, userId, data, initialTab, initialPhoto }: {
+  id: string, userId: string, data: ActivityDetailsType, initialTab: TabType, initialPhoto?: string
 }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -94,11 +97,12 @@ function ActivityDetail({ id, userId, data, initialTab }: {
   const { height: windowHeight } = useWindowDimensions()
   const [height, setHeight] = useState(windowHeight)
   const [activeTab, setActiveTab] = useState<TabType>(initialTab)
+  const [photoId, setPhotoId] = useState(initialPhoto)
   const { providerId, selectProvider } = useMapProvider()
   const hasMap = !!data.encodedPolyline
   const metrics = activityMetrics(data)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const initialIndex = hasMap && initialTab === "overview" ? 1 : 2
+  const initialIndex = hasMap && initialTab === "overview" && !initialPhoto ? 1 : 2
   const [index, setIndex] = useState(initialIndex)
   const full = index === 2
   const sheet = useRef<BottomSheet>(null)
@@ -267,7 +271,7 @@ function ActivityDetail({ id, userId, data, initialTab }: {
           </View>
           <Animated.View style={[{ ...contentInsets, flexGrow: 1 }, tabStyle]}>
             {activeTab === "overview" ? (
-              <ActivityOverviewTab data={data} metrics={metrics} userId={userId} />
+              <ActivityOverviewTab data={data} metrics={metrics} userId={userId} openPhoto={setPhotoId} />
             ) : (
               <ActivityTabViews key={activeTab} activeTab={activeTab} data={data} userId={userId} />
             )}
@@ -288,7 +292,7 @@ function ActivityDetail({ id, userId, data, initialTab }: {
       <ActionModal
         visible={showDeleteConfirmation}
         title="Delete activity?"
-        description={deleteError ?? "This will permanently delete the activity."}
+        description={deleteError ?? "This will permanently delete the activity and its photos."}
         icon="trash-outline"
         iconVariant="danger"
         primaryText="Delete"
@@ -303,6 +307,7 @@ function ActivityDetail({ id, userId, data, initialTab }: {
         }}
         onClose={isDeleting ? undefined : () => setShowDeleteConfirmation(false)}
       />
+      {photoId && <PhotoViewer activityId={id} id={photoId} title={data.title} close={() => setPhotoId(undefined)} />}
     </View>
   )
 }

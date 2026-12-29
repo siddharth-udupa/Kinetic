@@ -6,6 +6,7 @@ import type {
   getProfileHeader,
   getSharedAthlete,
   getFollows,
+  getActivityPhotos,
   getProfileActivities,
   getPersonalRecords,
   getRecentRuns,
@@ -18,6 +19,7 @@ export type WeeklyStreak = Awaited<ReturnType<typeof getWeeklyStreak>> & { now: 
 export type ProfileHeader = NonNullable<Awaited<ReturnType<typeof getProfileHeader>>>
 export type SharedAthlete = NonNullable<Awaited<ReturnType<typeof getSharedAthlete>>>
 export type FollowListItem = Awaited<ReturnType<typeof getFollows>>["items"][number]
+export type ActivityThumbnail = Awaited<ReturnType<typeof getActivityPhotos>>["items"][number]
 export type ProfileHistory = Awaited<ReturnType<typeof getProfileActivities>>
 export type PersonalRecord = Awaited<ReturnType<typeof getPersonalRecords>>[number]
 export type RecentRun = Awaited<ReturnType<typeof getRecentRuns>>[number]
