@@ -26,6 +26,7 @@ import { FeedFonts } from "@/components/FeedText"
 import { feedSport } from "@/components/feedSport"
 import MapView, { hasNativeMap } from "@/components/map/Map"
 import { MapStyleModal } from "@/components/map/TileProviderPicker"
+import { useAthlete } from "@/components/profile/AthleteProvider"
 import ActionModal from "@/components/ui/ActionModal"
 import DetailLoader from "@/components/ui/DetailLoader"
 import {
@@ -97,6 +98,8 @@ function ActivityDetail({ id, userId, data, initialTab, initialPhoto }: {
   const { height: windowHeight } = useWindowDimensions()
   const [height, setHeight] = useState(windowHeight)
   const [activeTab, setActiveTab] = useState<TabType>(initialTab)
+  const { gearScope } = useAthlete()
+  const [initialGearRevision] = useState(gearScope.revision)
   const [photoId, setPhotoId] = useState(initialPhoto)
   const { providerId, selectProvider } = useMapProvider()
   const hasMap = !!data.encodedPolyline
@@ -271,7 +274,8 @@ function ActivityDetail({ id, userId, data, initialTab, initialPhoto }: {
           </View>
           <Animated.View style={[{ ...contentInsets, flexGrow: 1 }, tabStyle]}>
             {activeTab === "overview" ? (
-              <ActivityOverviewTab data={data} metrics={metrics} userId={userId} openPhoto={setPhotoId} />
+              <ActivityOverviewTab data={data} metrics={metrics} userId={userId} openPhoto={setPhotoId}
+                initialGearRevision={initialGearRevision} />
             ) : (
               <ActivityTabViews key={activeTab} activeTab={activeTab} data={data} userId={userId} />
             )}

@@ -1,5 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm"
 import { db } from "../db"
+import { assignedGear } from "./gear"
 import { storeTimedTrack, type TimedTrack } from "./segmentMatching"
 import { workoutTime } from "./workoutTime"
 import {
@@ -45,6 +46,7 @@ export async function getActivitiesByUser(userId: string, limit = 5, offset = 0)
 export async function getActivityDetails(activityId: string, userId: string) {
   const activity = await db.query.activities.findFirst({
     extras: {
+      gear: assignedGear.as("gear"),
       hasSegmentTrack: sql<boolean>`${workoutTime} <= now() AND EXISTS (
         SELECT 1 FROM ${activityTracks} t WHERE t.activity_id = ${activities.activityId}
       )`.as("has_segment_track"),

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm"
 import { db } from "../db"
-import { activities, personalSegments, plannedRoutes } from "../schema"
+import { activities, type athleteGear, personalSegments, plannedRoutes } from "../schema"
+import { recentGear } from "./gear"
 import { workoutTime } from "./workoutTime"
 
 type SportTotals = {
@@ -21,6 +22,7 @@ type Statistics = {
   lifetime: SportTotals[]
   routes: number
   segments: number
+  gear: (Pick<typeof athleteGear.$inferSelect, "kind" | "name" | "retired"> & { distance: number }) | null
 }
 
 export async function getProfileStatistics(
@@ -58,7 +60,8 @@ export async function getProfileStatistics(
         FROM totals WHERE month IS NULL), '[]') AS lifetime,
       (SELECT count(*)::int FROM ${plannedRoutes} WHERE user_id = ${userId}) AS routes,
       (SELECT count(*)::int FROM ${activities} JOIN ${personalSegments} ON source_id = activity_id
-        WHERE user_id = ${userId} AND ${workoutTime} <= ${instant}::timestamptz) AS segments
+        WHERE user_id = ${userId} AND ${workoutTime} <= ${instant}::timestamptz) AS segments,
+      ${recentGear(userId, instant)} AS gear
     FROM bounds
   `)
   return result.rows[0]

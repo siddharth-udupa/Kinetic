@@ -12,6 +12,7 @@ import type {
   getSegments,
   getSegmentAttempts,
   getSegmentTrack,
+  getGearItem,
   getPersonalRecords,
   getRecentRuns,
   getProgress,
@@ -29,6 +30,8 @@ export type ProfileStatistics = Awaited<ReturnType<typeof getProfileStatistics>>
 export type PersonalSegment = Awaited<ReturnType<typeof getSegments>>["items"][number]
 export type SegmentAttempt = NonNullable<Awaited<ReturnType<typeof getSegmentAttempts>>>["items"][number]
 export type SegmentTrack = NonNullable<Awaited<ReturnType<typeof getSegmentTrack>>>
+export type GearItem = NonNullable<Awaited<ReturnType<typeof getGearItem>>>
+export type GearKind = GearItem["kind"]
 export type PersonalRecord = Awaited<ReturnType<typeof getPersonalRecords>>[number]
 export type RecentRun = Awaited<ReturnType<typeof getRecentRuns>>[number]
 export type ProfileProgress = Awaited<ReturnType<typeof getProgress>>

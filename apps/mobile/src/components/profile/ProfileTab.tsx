@@ -117,7 +117,7 @@ export default function ProfileTab({ user, active, searchRequest, sharedId, dism
             chooseActivity={() => openHistory(allHistory)} />
         </TabPanel>
         <TabPanel active={tab === "more"}>
-          <More {...props} scope={{ ...scope, active: active && tab === "more" }}
+          <More {...props} scope={{ ...scope, active: active && tab === "more" && !sharedId }}
             showStatistics={showStatistics && !sharedId} setShowStatistics={setShowStatistics} openHistory={openHistory} />
         </TabPanel>
         <StreakSheet streak={showStreak ? streak.data : undefined} close={() => setShowStreak(false)} />

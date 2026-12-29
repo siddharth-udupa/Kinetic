@@ -9,12 +9,14 @@ import type { ActivityMetrics } from "@/lib/activityMetrics"
 import ActivityAthleteHeader from "./AthleteHeader"
 import { EffortRating } from "./EffortRating"
 import { ActivityPhotos } from "./ActivityPhotos"
+import { ActivityGear } from "./ActivityGear"
 
 export type ActivityOverviewTabProps = {
   data: ActivityDetailsType, metrics: ActivityMetrics, userId: string, openPhoto: (id: string) => void
+  initialGearRevision: string
 }
 
-export default function ActivityOverviewTab({ data, metrics, userId, openPhoto }: ActivityOverviewTabProps) {
+export default function ActivityOverviewTab({ data, metrics, userId, openPhoto, initialGearRevision }: ActivityOverviewTabProps) {
   const { colors } = useTheme()
   const { user: athlete } = useAthlete()
   const { user, startTime, endTime, description, location } = data
@@ -31,6 +33,7 @@ export default function ActivityOverviewTab({ data, metrics, userId, openPhoto }
     <View className="gap-5 pt-5">
       <ActivityAthleteHeader userName={athlete.name} avatarUrl={athlete.image} date={startTime ?? data.createdAt} />
       {data.duration > 0 && <EffortRating userId={userId} activityId={data.activityId} />}
+      <ActivityGear data={data} initialRevision={initialGearRevision} />
       {description?.trim() && (
         <FeedText className="text-[15px] leading-[23px] text-activity-ink">{description.trim()}</FeedText>
       )}

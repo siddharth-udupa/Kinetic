@@ -23,7 +23,7 @@ test("statistics reconcile to private monthly history through local year boundar
   const empty = await a.call(statistics)
   assert.deepEqual(empty, {
     year: empty.currentMonth.slice(0, 4), currentMonth: empty.currentMonth, previousYear: null,
-    nextYear: null, months: [], lifetime: [], routes: 0, segments: 0,
+    nextYear: null, months: [], lifetime: [], routes: 0, segments: 0, gear: null,
   })
   const timeZone = "Asia/Kolkata"
   const base = {

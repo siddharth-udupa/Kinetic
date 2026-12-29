@@ -10,6 +10,7 @@ import { type ProfileScope, useProfileData } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import { distanceLabel, type HistoryFilter } from "@/lib/progress"
 import { useAthlete } from "./AthleteProvider"
+import { GearLibrary } from "./GearLibrary"
 import { type ProfileChrome, ReadFailure } from "./ProfileUI"
 import { Segments } from "./Segments"
 import { Statistics } from "./Statistics"
@@ -39,11 +40,13 @@ export function More({ chrome, scope, preferences, showStatistics, setShowStatis
   const router = useRouter()
   const { colors } = useTheme()
   const { libraryVersion } = useRouteSession()
-  const [segments, setSegments] = useState(false)
-  const { segmentScope } = useAthlete()
+  const [panel, setPanel] = useState<"segments" | "gear">()
+  const { moreRevision } = useAthlete()
   const path = `profile/statistics?timeZone=${encodeURIComponent(scope.zone)}`
+  // Several gear edits can happen in one visit. Refresh the summary once
+  // when its rows become visible again.
   const current = useProfileData<ProfileStatistics>({
-    ...scope, revision: `${segmentScope.revision}/routes/${libraryVersion.current}`,
+    ...scope, active: scope.active && !panel, revision: `${moreRevision}/routes/${libraryVersion.current}`,
   }, path)
   const { data, loading } = current
   const metres = data?.months.reduce((total, row) => total + row.distance, 0)
@@ -59,13 +62,19 @@ export function More({ chrome, scope, preferences, showStatistics, setShowStatis
             detail={metres === undefined ? undefined : `${distanceLabel(metres, preferences.distanceUnit)} this year`} />
           <Destination icon="trail-sign-outline" title="Routes" onPress={() => router.push("/routes")} loading={loading}
             detail={data && `${data.routes} saved ${data.routes === 1 ? "route" : "routes"}`} />
-          <Destination icon="git-commit-outline" title="Segments" onPress={() => setSegments(true)} loading={loading}
+          <Destination icon="git-commit-outline" title="Segments" onPress={() => setPanel("segments")} loading={loading}
             detail={data && `${data.segments} private ${data.segments === 1 ? "segment" : "segments"}`} />
+          <Destination icon={data?.gear?.kind === "bike" ? "bicycle-outline" : data?.gear?.kind === "other" ? "bag-outline" : "footsteps-outline"}
+            title="Gear" onPress={() => setPanel("gear")} loading={loading}
+            detail={data && (data.gear
+              ? `${data.gear.name} · ${distanceLabel(data.gear.distance, preferences.distanceUnit)}${data.gear.retired ? " · Retired" : ""}`
+              : "Track shoes, bikes and other equipment")} />
         </View>
       </ScrollView>
       <Statistics visible={scope.active && showStatistics} close={() => setShowStatistics(false)} current={current}
         scope={scope} path={path} preferences={preferences} openHistory={openHistory} />
-      {scope.active && segments && <Segments unit={preferences.distanceUnit} close={() => setSegments(false)} />}
+      {scope.active && panel === "segments" && <Segments unit={preferences.distanceUnit} close={() => setPanel(undefined)} />}
+      {scope.active && panel === "gear" && <GearLibrary unit={preferences.distanceUnit} close={() => setPanel(undefined)} />}
     </>
   )
 }

@@ -27,9 +27,9 @@ export const MAX_PHOTO_BYTES = 8 * 1024 * 1024
 export const PHOTO_BODY_LIMIT = Math.ceil(MAX_PHOTO_BYTES / 3) * 4 + 8192
 export const PhotoInput = z.string().min(4).max(PHOTO_BODY_LIMIT - 8192)
 export const AthleteUsername = z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,20}$/)
-const AthleteName = z.string().trim().min(1).max(60).regex(/^[^\p{Cc}\p{Cs}]+$/u)
+const DisplayName = z.string().trim().min(1).max(60).regex(/^[^\p{Cc}\p{Cs}]+$/u)
 export const AthleteEdit = z.strictObject({
-  name: AthleteName,
+  name: DisplayName,
   bio: z.string().trim().max(160).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text.replaceAll("\n", ""))),
   username: AthleteUsername.nullable(),
   previousUsername: z.string().max(100).nullable(),
@@ -40,7 +40,7 @@ export const AthleteEdit = z.strictObject({
 export const ShareId = z.uuidv4().toLowerCase()
 export const ProfileSharing = z.discriminatedUnion("enabled", [
   z.strictObject({
-    enabled: z.literal(true), revision: z.int().nonnegative(), name: AthleteName, username: AthleteUsername.nullable(),
+    enabled: z.literal(true), revision: z.int().nonnegative(), name: DisplayName, username: AthleteUsername.nullable(),
   }),
   z.strictObject({ enabled: z.literal(false), shareId: ShareId }),
 ])
@@ -61,18 +61,33 @@ export const HistoryQuery = ProgressQuery.extend({
   week: monday.optional(),
   month: z.string().regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/).optional(),
   segmentReady: z.literal("1").optional(),
+  gearId: z.union([z.literal("none"), z.uuidv4()]).optional(),
   q: z.string().trim().max(100).regex(/^[^\0]*$/).optional(),
   cursor: cursor.optional(),
 }).refine(({ day, week, month }) => [day, week, month].filter(Boolean).length <= 1, "Choose one date range")
 
 export const ProfileActivityQuery = z.strictObject({ activityId: z.uuid() })
+export const GearId = z.strictObject({ id: z.uuidv4().toLowerCase() })
+export const GearQuery = z.strictObject({
+  retired: z.enum(["0", "1"]).optional().transform(value => value === "1"),
+  cursor: cursor.optional(),
+})
+const GearFields = GearId.extend({
+  name: DisplayName,
+  kind: z.enum(["shoes", "bike", "other"]),
+})
+const PreviousGear = ProfileActivityQuery.extend({ previousId: z.uuidv4().toLowerCase().nullable() })
+export const GearAssignment = PreviousGear.extend({ gearId: z.uuidv4().toLowerCase().nullable() })
+export const NewGear = GearFields.extend({ assignment: PreviousGear.optional() })
+export const GearVersion = GearId.extend({ revision: z.int().positive().max(2147483646) })
+export const GearEdit = GearFields.extend({ revision: GearVersion.shape.revision, retired: z.boolean() })
 export const SegmentId = z.strictObject({ id: z.uuid() })
 export const SegmentsQuery = z.strictObject({ activityId: z.uuid().optional(), cursor: cursor.optional() })
 export const SegmentTrackQuery = ProfileActivityQuery.extend({
   part: z.string().regex(/^\d{1,5}$/).transform(Number).default(0),
 })
 export const SegmentSelection = ProfileActivityQuery.extend({
-  name: z.string().trim().min(1).max(60).regex(/^[^\p{Cc}\p{Cs}]+$/u),
+  name: DisplayName,
   startDistance: z.int().nonnegative().max(2147483647),
   endDistance: z.int().positive().max(2147483647),
 }).refine(({ startDistance, endDistance }) =>

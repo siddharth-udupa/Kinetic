@@ -246,6 +246,9 @@ erDiagram
   activity_tracks ||--o{ personal_segments : "defines"
   activity_tracks ||--o{ segment_attempts : "matches"
   personal_segments ||--|{ segment_attempts : "ranks"
+  user ||--o{ athlete_gear : "owns"
+  athlete_gear ||--o{ activity_gear : "used on"
+  activities ||--o| activity_gear : "assigns"
   activities ||--o| activity_ratings : "has (cascade)"
   user ||--o{ weekly_goals : "sets"
   activities }o--|| user_preferences : "read for display units"
@@ -1022,7 +1025,10 @@ same response for each type.
 | `GET /api/profile/photo`, `DELETE /api/profile/photos` | ✅ 401 | Activity and photo UUIDs | View or remove one image. A missing or mismatched pair returns 404. |
 | `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
 | `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday, day or month, keyword, `segmentReady=1` and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
-| `GET /api/profile/statistics` | ✅ 401 | Time zone and optional four-digit year | Monthly totals by sport for one year, adjacent years with history, lifetime totals, route and segment counts. Defaults to the current local year. |
+| `GET /api/profile/statistics` | ✅ 401 | Time zone and optional four-digit year | Monthly and lifetime totals, adjacent years, route and segment counts and recent gear. |
+| `GET`, `POST`, `PUT`, `DELETE /api/profile/gear` | ✅ 401 | Active or retired page, new item or revision-checked edit or deletion | Owner-only gear. Creation may include a workout assignment in the same transaction. |
+| `GET /api/profile/gear/item` | ✅ 401 | Gear UUID | Distance and activity count from linked workouts. |
+| `GET`, `PUT /api/profile/gear/activity` | ✅ 401 | Workout UUID, previous and next gear UUIDs for writes | Read, replace or clear an assignment. Stale changes and new links to retired items return 409. |
 | `GET /api/profile/segments` | ✅ 401 | Optional workout and cursor | Private segments, records, relative outlines and optional workout ranks. |
 | `POST`, `DELETE /api/profile/segments` | ✅ 401 | Source workout, name and start/end metres to create, segment UUID to remove | Define a 200 m to 10 km segment or remove it without deleting workouts. |
 | `GET /api/profile/segments/track` | ✅ 401 | Workout and zero-based part | One relative route preview with distance markers. |
@@ -1183,7 +1189,7 @@ Monday and sparse day groups to build twelve complete weeks in
 locally. Tapping a week or day opens the virtualized Activities list with those
 filters. Opening a workout pushes the existing detail screen.
 
-More opens Statistics, the existing My routes library and Segments. The first visit
+More opens Statistics, the existing My routes library, Segments and Gear. The first visit
 loads one private summary. Selecting a past year loads that year only,
 and sport changes use the same data. The month list includes gaps through
 the current local month. Selecting a populated month opens Activities with
@@ -1197,6 +1203,14 @@ part. The server verifies both endpoints against the private timed fixes.
 Selecting a result opens the workout on Segments. The opt-in
 `apps/web/test/segments.integration.mjs` covers matching, ownership,
 concurrent saves, paging, rollback and deletion in testdb.
+
+Each activity can link to one private gear item. The workout detail includes
+the assignment. Gear uses the activity history filter `gearId` with the item
+UUID or `none` for unassigned workouts. Mileage sums linked workouts through
+the current instant. More prefers the most recently used active item. Retiring
+an item preserves the links. Deleting an item removes its links and leaves the
+workouts intact. `apps/web/test/gear.integration.mjs` verifies owner isolation,
+competing assignments, retries, retirement, totals and deletion.
 
 Best efforts opens the winning workout directly on its ranked sections, with
 the start and finish shown in the athlete's preferred distance units.

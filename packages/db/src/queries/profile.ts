@@ -1,6 +1,9 @@
 import { eq, sql } from "drizzle-orm"
 import { db } from "../db"
-import { activities, activityRatings, activityTracks, athleteFollows, athleteProfiles, user, type WeeklyGoal, weeklyGoals } from "../schema"
+import {
+  activities, activityGear, activityRatings, activityTracks, athleteFollows, athleteGear, athleteProfiles,
+  user, type WeeklyGoal, weeklyGoals,
+} from "../schema"
 import { workoutTime } from "./workoutTime"
 
 type Sport = typeof activities.$inferSelect.type
@@ -112,6 +115,7 @@ type HistoryFilters = {
   day?: string
   month?: string
   segmentReady?: "1"
+  gearId?: string
   q?: string
   cursor?: { started: string, id: string }
 }
@@ -133,6 +137,7 @@ const pageSize = 12
 export async function getProfileActivities(userId: string, filters: HistoryFilters, now = new Date()) {
   const { timeZone, sport, week, day, month, q, cursor } = filters
   const date = sql`(${workoutTime} AT TIME ZONE ${timeZone})::date`
+  const gear = filters.gearId
   const results = await db.execute<HistoryRow>(sql`
     SELECT activity_id AS id, title, type, start_time IS NULL AS "uploadDate",
       to_char(${workoutTime} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS started,
@@ -144,6 +149,12 @@ export async function getProfileActivities(userId: string, filters: HistoryFilte
       ${filters.segmentReady ? sql`AND EXISTS (
         SELECT 1 FROM ${activityTracks} t WHERE t.activity_id = ${activities.activityId}
       )` : sql.empty()}
+      ${!gear ? sql.empty() : gear === "none" ? sql`AND NOT EXISTS (
+        SELECT 1 FROM ${activityGear} l WHERE l.activity_id = ${activities.activityId}
+      )` : sql`AND EXISTS (
+        SELECT 1 FROM ${activityGear} l JOIN ${athleteGear} g USING (gear_id)
+        WHERE l.activity_id = ${activities.activityId} AND g.gear_id = ${gear}::uuid AND g.user_id = ${userId}
+      )`}
       ${week ? sql`AND ${date} BETWEEN ${week}::date AND ${week}::date + 6` : sql.empty()}
       ${day ? sql`AND ${date} = ${day}::date` : sql.empty()}
       ${month ? sql`AND date_trunc('month', ${date}::timestamp) = ${`${month}-01`}::date` : sql.empty()}

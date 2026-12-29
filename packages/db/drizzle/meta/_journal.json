@@ -99,6 +99,13 @@
       "when": 1798550675847,
       "tag": "0013_personal_segments",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798551846418,
+      "tag": "0014_athlete_gear",
+      "breakpoints": true
     }
   ]
 }

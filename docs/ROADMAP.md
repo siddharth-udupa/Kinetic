@@ -637,7 +637,7 @@ Possible later features:
 - [ ] Segment exploration
 - [ ] Advanced leaderboards
 - [ ] Training plans
-- [ ] Gear tracking
+- [x] Gear tracking (mobile, private workout assignments and mileage)
 - [ ] Personal records
 - [ ] Advanced statistics
 - [ ] Challenges

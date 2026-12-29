@@ -7,17 +7,9 @@ import { feedSport } from "@/components/feedSport"
 import { type ProfileScope, useProfilePages } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import { countLabel, dayLabel, distanceLabel } from "@/lib/progress"
-import { ReadFailure, Stats, TextAction } from "./ProfileUI"
+import { ReadFailure, Stats } from "./ProfileUI"
 import { SegmentTrace } from "./SegmentTrace"
-
-export function MoreRows({ result }: { result: {
-  data?: { next: string | null }, loadingMore?: boolean, moreError?: boolean, loadMore: () => void
-} }) {
-  const { colors } = useTheme()
-  if (!result.data?.next) return null
-  return result.loadingMore ? <ActivityIndicator color={colors.accent} /> :
-    <TextAction label={result.moreError ? "Retry loading more" : "Load more"} onPress={result.loadMore} />
-}
+import { MoreRows } from "./WorkoutList"
 
 export function SegmentRow({ item, unit, open }: {
   item: PersonalSegment, unit: DistanceUnit, open: () => void,

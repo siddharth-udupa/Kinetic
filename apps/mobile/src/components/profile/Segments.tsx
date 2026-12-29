@@ -1,56 +1,22 @@
 import { Ionicons } from "@expo/vector-icons"
-import type { PersonalSegment, ProfileHistory } from "@repo/types"
+import type { PersonalSegment } from "@repo/types"
 import type { DistanceUnit } from "@repo/units"
 import { useIsFocused, useRouter } from "expo-router"
 import { useState } from "react"
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
-import { feedSport } from "@/components/feedSport"
 import { ActionModal } from "@/components/ui/ActionModal"
-import { type ProfileScope, useProfilePages, useProfileWrite } from "@/hooks/useProfile"
+import { useProfilePages, useProfileWrite } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
-import { distanceLabel } from "@/lib/progress"
 import { useAthlete } from "./AthleteProvider"
 import { FormMessage, SaveButton } from "./FormControls"
 import { ReadFailure, TextAction } from "./ProfileUI"
 import { SegmentEditor } from "./SegmentEditor"
-import { MoreRows, SegmentResults, SegmentRow } from "./SegmentResults"
+import { SegmentResults, SegmentRow } from "./SegmentResults"
+import { MoreRows, WorkoutList } from "./WorkoutList"
 
 type Screen = { kind: "list" } | { kind: "choose" } | { kind: "create", id: string }
   | { kind: "results" | "delete", item: PersonalSegment }
-
-function ChooseWorkout({ scope, unit, choose }: {
-  scope: ProfileScope, unit: DistanceUnit, choose: (id: string) => void
-}) {
-  const { colors } = useTheme()
-  const result = useProfilePages<ProfileHistory["items"][number]>(scope, "profile/activities?segmentReady=1")
-  return (
-    <View className="gap-2">
-      <FeedText className="pb-2 text-sm leading-5 text-ink-secondary">
-        Choose a workout with at least 200 m of continuous, timed GPS. Manual entries and older saves are excluded.
-      </FeedText>
-      {result.error && <ReadFailure label="eligible workouts" {...result} />}
-      {result.loading && !result.data && <ActivityIndicator color={colors.accent} />}
-      {result.data?.items.length === 0 && <FeedText weight="600" className="pb-5 text-base leading-6 text-ink">
-        Record a new activity or import a timed GPX file to get started.
-      </FeedText>}
-      {result.data?.items.map(row => (
-        <Pressable key={row.id} accessibilityRole="button" onPress={() => choose(row.id)}
-          className="flex-row items-center gap-3 border-t border-line py-3 active:opacity-60">
-          <View className="flex-1 gap-1">
-            <FeedText weight="600" className="text-base text-ink">{row.title}</FeedText>
-            <FeedText className="text-sm text-ink-secondary">
-              {feedSport(row.type).label} · {distanceLabel(row.distance, unit)} · {row.uploadDate && "Uploaded "}
-              {new Date(`${row.started.slice(0, 23)}Z`).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })}
-            </FeedText>
-          </View>
-          <Ionicons name="chevron-forward" color={colors.inkMuted} size={17} />
-        </Pressable>
-      ))}
-      <MoreRows result={result} />
-    </View>
-  )
-}
 
 // More opens the library in a sheet. The workout's Segments tab shows its
 // matching rows inline and shares the same editor and comparison screens.
@@ -135,7 +101,10 @@ export function Segments({ activityId, unit, close }: { unit: DistanceUnit } & (
         {!activityId && screen.kind !== "list" && screen.kind !== "delete" &&
           <TextAction label="Back to segments" onPress={back} />}
         {screen.kind === "list" && list}
-        {screen.kind === "choose" && <ChooseWorkout scope={scope} unit={unit} choose={id => show({ kind: "create", id })} />}
+        {screen.kind === "choose" && <WorkoutList scope={scope} unit={unit} query="segmentReady=1"
+          message="Choose a workout with at least 200 m of continuous, timed GPS. Manual entries and older saves are excluded."
+          empty="Record a new activity or import a timed GPX file to get started."
+          choose={id => show({ kind: "create", id })} />}
         {(screen.kind === "results" || screen.kind === "delete") &&
           <SegmentResults scope={scope} segment={screen.item} activityId={activityId} unit={unit}
             confirming={screen.kind === "delete"} open={open} remove={() => show({ kind: "delete", item: screen.item })} />}

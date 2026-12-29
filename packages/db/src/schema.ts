@@ -103,6 +103,26 @@ export const segmentAttempts = pgTable("segment_attempts", {
 
 export type SegmentMatch = Omit<typeof segmentAttempts.$inferInsert, "activityId" | "segmentId">
 
+export const athleteGear = pgTable("athlete_gear", {
+  id: uuid("gear_id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  kind: text("kind").notNull().$type<"shoes" | "bike" | "other">(),
+  retired: boolean("retired").notNull().default(false),
+  revision: integer("revision").notNull().default(1),
+  created: timestamp("created", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  index("athlete_gear_library_idx").on(table.userId, table.retired, table.created, table.id),
+  check("gear_kind", sql`${table.kind} IN ('shoes', 'bike', 'other')`),
+])
+
+// One optional item per workout. The links are the mileage ledger, so a
+// reassignment or deletion never needs to update a second distance counter.
+export const activityGear = pgTable("activity_gear", {
+  activityId: uuid("activity_id").primaryKey().references(() => activities.activityId, { onDelete: "cascade" }),
+  gearId: uuid("gear_id").notNull().references(() => athleteGear.id, { onDelete: "cascade" }),
+}, table => [index("activity_gear_gear_idx").on(table.gearId)])
+
 export const activityRatings = pgTable("activity_ratings", {
   activityId: uuid("activity_id").primaryKey().references(() => activities.activityId, { onDelete: "cascade" }),
   rating: integer("rating").notNull(),
