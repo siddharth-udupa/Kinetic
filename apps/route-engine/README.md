@@ -41,7 +41,24 @@ pnpm --filter route-engine start
 | `VALHALLA_URL` | `http://localhost:8002` | Valhalla base URL |
 
 Copy `.env.example` to `.env` to change a value. Keep `VALHALLA_URL` pointed at
-a local graph; the engine has no public fallback.
+your own graph. The engine has no public fallback.
+
+## Vercel
+
+Set the project root to `apps/route-engine` and include workspace files outside
+that directory. The Express configuration in `vercel.json` runs `pnpm run build`.
+This bundles the shared TypeScript packages into `dist/app.mjs` so Node can
+load the function without a TypeScript loader.
+
+For preview and production, set `VALHALLA_URL` on the engine to a graph
+reachable from the function. Set `ROUTE_ENGINE_URL` on the web project to
+the engine's base URL. Omit endpoint names such as `/route` and `/loop`.
+Bare hostnames use HTTPS. Keep both services private and allow requests
+from their respective callers.
+
+Redeploy after changing these settings. Check that `GET /health` returns
+200 with the expected Valhalla version. A 503 means the function started
+but could not confirm graph availability.
 
 ## Endpoints
 

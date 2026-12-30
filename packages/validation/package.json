@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./upload": "./src/upload.ts",
-    "./read-json": "./src/read-json.ts"
+    "./read-json": "./src/read-json.ts",
+    "./routing-url": "./src/routing-url.ts"
   },
   "dependencies": {
     "@repo/types": "workspace:*",

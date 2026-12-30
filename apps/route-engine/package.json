@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "esbuild src/app.ts --bundle --platform=node --target=node22 --format=esm --external:express --external:compression --external:dotenv --outfile=dist/app.mjs",
     "dev": "tsx watch src/index.ts",
     "start": "node --import tsx src/index.ts",
     "triangle": "tsx src/scripts/triangle.ts",
-    "test": "node --import tsx --test src/loop/*.test.ts src/server/*.test.ts",
+    "test": "pnpm run build && node --test test/deployment.test.mjs && node --import tsx --test src/loop/*.test.ts src/server/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
     "@types/node": "^22.10.0",
+    "esbuild": "0.28.1",
     "typescript": "^5.9.3"
   }
 }

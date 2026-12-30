@@ -1513,7 +1513,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | `BETTER_AUTH_URL` | Better Auth implicitly | Canonical origin → cookie domain/secure | ✅ |
 | `NEXT_PUBLIC_PMTILES_URL` | `apps/web/components/map/MapClient.tsx` | Archive path or absolute URL for both South India palettes, set at build time | ✅ |
 | `NEXT_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` | Base URL of the tile service | ✅ |
-| `ROUTE_ENGINE_URL` | `app/api/routes/engine.ts` | Private routing service, defaults to `http://localhost:8003` | ✅ |
+| `ROUTE_ENGINE_URL` | `app/api/routes/engine.ts` | Private routing service, defaults locally to `http://localhost:8003`. Required on Vercel preview and production | ✅ |
 | `CLIENT_ID` | `lib/auth.ts` | Google OAuth client id — ⚠️ **misspelled** | ✅ |
 | `CLIENT_SECRET` | `lib/auth.ts` | Google OAuth client secret — ⚠️ **misspelled** | ✅ |
 | `EXPO_PUBLIC_API_URL` | `lib/auth.ts` `trustedOrigins` | Expo app's API base. **Must match the mobile client's `baseURL` or mobile auth fails cross-origin.** | ❌ |
@@ -1530,8 +1530,10 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 ### `apps/route-engine/.env`
 
 `HOST` defaults to loopback, `PORT` to `8003` and `VALHALLA_URL` to
-`http://localhost:8002`. Keep these services private. The engine has no
-public fallback.
+`http://localhost:8002` locally. On Vercel, the Express function uses
+`dist/app.mjs`, which bundles workspace TypeScript at the app level.
+Preview and production require a reachable `VALHALLA_URL`. Keep these
+services private. The engine has no public fallback.
 
 ### `apps/tile-provider/.env`
 

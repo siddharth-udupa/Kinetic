@@ -6,6 +6,28 @@ const { guardDraft } = createRequire(import.meta.url)("../components/map/editor/
 const { requestRoute } = createRequire(import.meta.url)("../app/api/routes/engine.ts")
 const editor = "https://example.test/maps/routes/new"
 
+test("the web API normalizes the engine URL and rejects invalid Vercel settings before fetch", async t => {
+  const original = process.env
+  process.env = { ...original, VERCEL_ENV: "preview", ROUTE_ENGINE_URL: "  engine.example.test/api/ " }
+  t.after(() => { process.env = original })
+  t.mock.method(console, "error", () => {})
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({}))
+  const send = () => requestRoute("loop", {}, new AbortController().signal)
+  await send()
+  assert.equal(fetch.mock.calls[0].arguments[0], "https://engine.example.test/api/loop")
+  for (const value of ["", "http://localhost:8003", "ftp://invalid.test", "https://private.test/?secret"]) {
+    process.env.ROUTE_ENGINE_URL = value
+    const response = await send()
+    assert.equal(response.status, 502)
+    assert.doesNotMatch(await response.text(), /private|secret/)
+  }
+  assert.equal(fetch.mock.callCount(), 1)
+  process.env.VERCEL_ENV = "development"
+  delete process.env.ROUTE_ENGINE_URL
+  await send()
+  assert.equal(fetch.mock.calls[1].arguments[0], "http://localhost:8003/loop")
+})
+
 test("abandoning a loop or preview cancels the engine request while receiving its body", async t => {
   for (const endpoint of ["loop", "path"]) {
     const controller = new AbortController()

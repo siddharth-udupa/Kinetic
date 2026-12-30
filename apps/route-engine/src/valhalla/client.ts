@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { readJson } from "@repo/validation/read-json"
-import { env } from "../env.js"
+import { valhallaUrl } from "../env.js"
 import { ValhallaError } from "./errors.js"
 import type { CallOptions } from "./types.js"
 
@@ -34,6 +34,9 @@ export async function requestJson(
   options: CallOptions
 ): Promise<{ data: unknown; requestId: string; durationMs: number }> {
   const requestId = options.requestId ?? randomUUID()
+  if (!valhallaUrl) {
+    throw new ValhallaError("Valhalla is not configured", { code: "unreachable", requestId })
+  }
   const requestedTimeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   // Node's AbortSignal.timeout rejects fractional delays. The loop budget is
   // measured in floating-point milliseconds, so round down here, once.
@@ -45,7 +48,7 @@ export async function requestJson(
   let response: Response
   let body: unknown
   try {
-    response = await fetch(`${env.valhallaUrl}${path}`, {
+    response = await fetch(`${valhallaUrl}${path}`, {
       ...init,
       redirect: "error",
       headers: {

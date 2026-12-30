@@ -1,5 +1,6 @@
 import type { LoopRequest, PathPreview } from "@repo/validation"
 import { readJson } from "@repo/validation/read-json"
+import { routingUrl } from "@repo/validation/routing-url"
 
 // Leave time to receive the body after a 3 s path or 25 s loop search.
 // A loop response contains up to six polylines.
@@ -13,12 +14,16 @@ export async function requestRoute(
   input: PathPreview | LoopRequest,
   signal: AbortSignal
 ) {
-  const engine = (process.env.ROUTE_ENGINE_URL ?? "http://localhost:8003").replace(/\/+$/, "")
+  const engine = routingUrl("ROUTE_ENGINE_URL", process.env)
   const requestId = crypto.randomUUID()
   const deadline = AbortSignal.timeout(limits[endpoint].timeout)
   const body = JSON.stringify(input)
   const headers = new Headers({ "x-request-id": requestId, "cache-control": "no-store" })
   const failure = (error: string, status: number) => Response.json({ error, requestId }, { status, headers })
+  if (!engine) {
+    console.error(`[routes] ${requestId} Set ROUTE_ENGINE_URL to a reachable route engine HTTP(S) base URL.`)
+    return failure("Routing unavailable. Try again.", 502)
+  }
 
   let response: Response
   let data: unknown
