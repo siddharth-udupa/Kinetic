@@ -6,7 +6,7 @@ import { Pressable, RefreshControl, ScrollView, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
 import { useRouteSession } from "@/components/map/RouteSession"
 import { Skeleton } from "@/components/ui/loading/Skeleton"
-import { type ProfileScope, useProfileData } from "@/hooks/useProfile"
+import { type ProfileScope, useProfileData, useProfileRefresh } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import { distanceLabel, type HistoryFilter } from "@/lib/progress"
 import { useAthlete } from "./AthleteProvider"
@@ -49,11 +49,12 @@ export function More({ chrome, scope, preferences, showStatistics, setShowStatis
     ...scope, active: scope.active && !panel, revision: `${moreRevision}/routes/${libraryVersion.current}`,
   }, path)
   const { data, loading } = current
+  const refresh = useProfileRefresh(scope, loading && !panel)
   const metres = data?.months.reduce((total, row) => total + row.distance, 0)
   return (
     <>
       <ScrollView stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={!!data && loading} onRefresh={scope.refresh} tintColor={colors.accent} />}>
+        refreshControl={<RefreshControl {...refresh} tintColor={colors.accent} />}>
         {chrome.identity}
         {chrome.tabs}
         <View className="border-b border-line bg-surface">

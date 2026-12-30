@@ -59,6 +59,21 @@ export function useProfileScope(userId: string, active: boolean) {
 
 export type ProfileScope = ReturnType<typeof useProfileScope>
 
+// Background invalidations can stay pending while a sheet covers the list.
+// Only a pull on this particular list should show Android's refresh overlay.
+export function useProfileRefresh(scope: ProfileScope, loading: boolean) {
+  const [pulled, setPulled] = useState(false)
+  const refreshing = scope.active && loading && pulled
+  useEffect(() => {
+    if (!scope.active || !loading) setPulled(false)
+  }, [scope.active, loading])
+  const onRefresh = useCallback(() => {
+    setPulled(true)
+    scope.refresh()
+  }, [scope.refresh])
+  return { refreshing, onRefresh }
+}
+
 // Forms keep their own drafts. Only a confirmed mutation publishes a refresh.
 export function useProfileWrite(userId: string, onSaved = invalidateProfile) {
   const [pending, setPending] = useState(false)

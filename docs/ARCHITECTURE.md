@@ -1201,6 +1201,10 @@ profile tab keeps its own scroll position. The sticky headers share a single
 Reanimated position so the underline can move between independently mounted
 lists. `components/ui/PressFeedback.tsx` scales button content inside a stable
 touch area. Reduced motion skips the slide and press animations.
+Each list uses `useProfileRefresh` to show its native spinner only during a
+pull on that list. Saving in a sheet can invalidate the summary while the
+request is deferred until the sheet closes. In Gear and Segments, Android
+Back steps through the sheet history and × dismisses the entire sheet.
 
 Progress uses the server's first Monday and sparse day groups to build
 twelve complete weeks in

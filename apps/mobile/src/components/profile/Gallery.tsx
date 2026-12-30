@@ -5,7 +5,7 @@ import { useRouter } from "expo-router"
 import { ActivityIndicator, FlatList, Pressable, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
 import { Loading } from "@/components/ui/loading/Skeleton"
-import { type ProfileScope, useProfilePages } from "@/hooks/useProfile"
+import { type ProfileScope, useProfilePages, useProfileRefresh } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import { type ProfileChrome, ReadFailure, TextAction } from "./ProfileUI"
 
@@ -47,6 +47,7 @@ export function Gallery({ chrome, scope, chooseActivity }: {
   const { colors } = useTheme()
   const result = useProfilePages<ActivityThumbnail>(scope, "profile/photos")
   const { loading, error, data } = result
+  const refresh = useProfileRefresh(scope, loading)
   const rows: GalleryItem[] = ["tabs", ...(!loading && !error && data ? photoRows(data.items) : [])]
   function open(photo: ActivityThumbnail) {
     router.push({ pathname: "/activities/[id]", params: { id: photo.activityId, photo: photo.id } })
@@ -54,7 +55,7 @@ export function Gallery({ chrome, scope, chooseActivity }: {
 
   return (
     <FlatList<GalleryItem> data={rows} ListHeaderComponent={chrome.identity} stickyHeaderIndices={[1]}
-      contentContainerStyle={{ paddingBottom: 28 }} refreshing={!!data && loading} onRefresh={scope.refresh}
+      contentContainerStyle={{ paddingBottom: 28 }} {...refresh}
       keyExtractor={row => row === "tabs" ? row : row[0].id}
       renderItem={({ item, index }) => item === "tabs" ? chrome.tabs :
         <PhotoRow row={item} offset={(index - 1) * 3} open={open} />}

@@ -6,7 +6,7 @@ import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from
 import { FeedText } from "@/components/FeedText"
 import { ActionModal } from "@/components/ui/ActionModal"
 import { Loading, Metrics, Skeleton } from "@/components/ui/loading/Skeleton"
-import { type ProfileScope, useProfileData } from "@/hooks/useProfile"
+import { type ProfileScope, useProfileData, useProfileRefresh } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import { countLabel, distanceLabel, type HistoryFilter, progressCalendar, type SportFilter, weekLabel } from "@/lib/progress"
 import { formatGain, formatTime, type ProfileChrome, ReadFailure, SportChips, Stats, TextAction } from "./ProfileUI"
@@ -22,6 +22,7 @@ export function Progress({ scope, chrome, preferences, openHistory, empty }: {
   openHistory: (filter: HistoryFilter) => void, empty: boolean
 }) {
   const summary = useProfileData<ProfileProgress>(scope, `profile/progress?timeZone=${encodeURIComponent(scope.zone)}`)
+  const refresh = useProfileRefresh(scope, summary.loading)
   const { colors } = useTheme()
   const { fontScale } = useWindowDimensions()
   const router = useRouter()
@@ -50,7 +51,7 @@ export function Progress({ scope, chrome, preferences, openHistory, empty }: {
 
   return (
     <ScrollView stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={!!summary.data && summary.loading} onRefresh={scope.refresh} tintColor={colors.accent} />}>
+      refreshControl={<RefreshControl {...refresh} tintColor={colors.accent} />}>
       {chrome.identity}
       {chrome.tabs}
       {summary.error && <ReadFailure label="progress" {...summary} />}

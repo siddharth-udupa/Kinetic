@@ -36,11 +36,16 @@ export function GearLibrary({ unit, close }: { unit: DistanceUnit, close: () => 
     setNotice(message)
     setScreen(next)
   }
-  function back() {
+  function dismiss() {
     if (write.pending) return
     if (write.error) refreshGear()
-    if (screen.kind === "list") close()
-    else if (screen.kind === "detail" || !selected) show({ kind: "list" })
+    close()
+  }
+  function back() {
+    if (screen.kind === "list") return dismiss()
+    if (write.pending) return
+    if (write.error) refreshGear()
+    if (screen.kind === "detail" || !selected) show({ kind: "list" })
     else show({ kind: "detail", id: selected })
   }
   async function toggle(gear: GearItem) {
@@ -69,7 +74,7 @@ export function GearLibrary({ unit, close }: { unit: DistanceUnit, close: () => 
     screen.kind === "link" ? "Link an activity" : screen.kind === "delete" ? "Delete gear?" : "Gear details"
 
   return (
-    <ActionModal visible presentation="sheet" title={title} onClose={back}>
+    <ActionModal visible presentation="sheet" title={title} onClose={back} onCloseButton={dismiss}>
       <ScrollView key={screen.kind} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
         pointerEvents={write.pending ? "none" : "auto"} contentContainerStyle={{ paddingBottom: 6, gap: 8 }}>
         {screen.kind !== "list" && screen.kind !== "delete" &&

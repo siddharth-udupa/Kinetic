@@ -7,7 +7,7 @@ import { ActivityIndicator, FlatList, Pressable, TextInput, View } from "react-n
 import { FeedText } from "@/components/FeedText"
 import { feedSport } from "@/components/feedSport"
 import { Loading, Metrics, Skeleton } from "@/components/ui/loading/Skeleton"
-import { type ProfileScope, useProfilePages } from "@/hooks/useProfile"
+import { type ProfileScope, useProfilePages, useProfileRefresh } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import {
   allHistory, countLabel, dayLabel, distanceLabel, type HistoryFilter, historyParams, monthLabel, weekLabel,
@@ -68,6 +68,7 @@ export function History({ scope, preferences, chrome, visit, back }: {
   const params = historyParams(filter, keyword, scope.zone)
   const results = useProfilePages<Activity>({ ...scope, active: scope.active && !pending }, `profile/activities?${params}`)
   const { data, loading, error } = results
+  const refresh = useProfileRefresh(scope, loading && !pending)
   const filtered = filter.week || filter.day || filter.month || filter.sport !== "all" || draft
 
   useEffect(() => {
@@ -88,7 +89,7 @@ export function History({ scope, preferences, chrome, visit, back }: {
       ListHeaderComponent={chrome.identity} keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 28 }}
       keyExtractor={item => typeof item === "string" ? item : item.id}
-      refreshing={!!data && loading && !pending} onRefresh={scope.refresh}
+      {...refresh}
       renderItem={({ item }) => {
         if (item === "tabs") return <>{chrome.tabs}</>
         if (item !== "filters") return <ActivityRow activity={item} preferences={preferences} />

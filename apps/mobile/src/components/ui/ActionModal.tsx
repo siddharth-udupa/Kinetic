@@ -72,6 +72,8 @@ type CardProps = {
 }
 
 type SheetProps = {
+  // Nested sheets may step back on system Back but exit entirely via ×.
+  onCloseButton?: () => void
   presentation: "sheet"
   visible: boolean
   title: string
@@ -183,7 +185,7 @@ export function ActionModal(props: ActionModalProps) {
               <SheetSurface reduced={reduced} bottom={insets.bottom} surface={colors.surface}>
                 <View className="flex-row items-center gap-3 pb-2">
                   <Text accessibilityRole="header" className="flex-1 text-lg font-bold text-ink">{props.title}</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={props.onClose}
+                  <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={props.onCloseButton ?? props.onClose}
                     style={styles.close}>
                     {renderModalIcon("close", 22, colors.ink)}
                   </Pressable>

@@ -40,6 +40,11 @@ export function Segments({ activityId, unit, close }: { unit: DistanceUnit } & (
     setNotice(message)
     setScreen(next)
   }
+  function dismiss() {
+    if (write.pending) return
+    if (close) close()
+    else show({ kind: "list" })
+  }
   function back() {
     if (write.pending) return
     if (screen.kind === "list") close?.()
@@ -85,7 +90,7 @@ export function Segments({ activityId, unit, close }: { unit: DistanceUnit } & (
   )
   if (activityId && screen.kind === "list") return list
   if (screen.kind === "create") return (
-    <ActionModal presentation="sheet" title="New segment" visible={focused} onClose={back}>
+    <ActionModal presentation="sheet" title="New segment" visible={focused} onClose={back} onCloseButton={dismiss}>
       {!activityId && <TextAction label="Change activity" onPress={back} disabled={write.pending} />}
       <SegmentEditor activityId={screen.id} unit={unit} scope={scope} write={write}
         saved={() => show({ kind: "list" }, "Segment saved.")} />
@@ -94,7 +99,7 @@ export function Segments({ activityId, unit, close }: { unit: DistanceUnit } & (
   const title = screen.kind === "list" ? "Segments" : screen.kind === "choose" ? "Choose an activity" :
     screen.kind === "delete" ? "Delete segment?" : screen.item.name
   return (
-    <ActionModal presentation="sheet" title={title} visible={focused} onClose={back}>
+    <ActionModal presentation="sheet" title={title} visible={focused} onClose={back} onCloseButton={dismiss}>
       <ScrollView key={screen.kind === "delete" ? "results" : screen.kind} keyboardShouldPersistTaps="handled"
         pointerEvents={write.pending ? "none" : "auto"} showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 6 }}>
