@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons"
 import { useState } from "react"
 import { Pressable, ScrollView, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
+import { useAthlete } from "@/components/profile/AthleteProvider"
 import { FormMessage, SaveButton } from "@/components/profile/FormControls"
 import { ReadFailure, TextAction } from "@/components/profile/ProfileUI"
 import { ActionModal } from "@/components/ui/ActionModal"
@@ -18,10 +19,15 @@ export function EffortRating({ activityId, userId }: { activityId: string, userI
   const result = useProfileData<{ rating: number | null }>(scope, `profile/effort?activityId=${encodeURIComponent(activityId)}`)
   const current = result.data?.rating
   const [draft, setDraft] = useState<number | null | undefined>()
-  const write = useProfileWrite(userId)
+  const { refreshProgress } = useAthlete()
+  const write = useProfileWrite(userId, refreshProgress)
 
   async function save(rating: number | null) {
-    if (await write.send("profile/effort", { activityId, rating })) setDraft(undefined)
+    const saved = await write.send<{ rating: number | null }>("profile/effort", { activityId, rating })
+    if (saved) {
+      result.replaceData(saved)
+      setDraft(undefined)
+    }
   }
   if (result.error && !result.data) return <ReadFailure label="effort rating" {...result} />
   if (current === undefined) return null

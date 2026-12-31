@@ -33,7 +33,7 @@ export default function RecorderScreen() {
   const { data: session } = useSession()
   const { preferences } = usePreferences()
   const { distanceUnit, elevationUnit, speedUnit, paceUnit } = preferences ?? DEFAULT_PREFERENCES
-  const recorder = useActivityRecorder(session?.user.id, selectedSport)
+  const recorder = useActivityRecorder(session?.user.id, selectedSport, focused)
   const { activityType, points, distanceMeters, elapsedSeconds, status, errorMsg, requestLocationPermissions } = recorder
   const ride = activityType === "ride"
   const pace = useStablePace(elapsedSeconds, distanceMeters, paceUnit, !ride && status !== "idle")
@@ -62,7 +62,7 @@ export default function RecorderScreen() {
       <View className="flex-1 bg-surface">
         <ThemeStatusBar translucent backgroundColor="transparent" />
         <View className="flex-1 overflow-hidden" onLayout={event => setSheetHeight(event.nativeEvent.layout.height)}>
-          {recorder.isReady && <RecorderMap points={points} currentPoint={recorder.currentPoint} permitted={recorder.hasPermission}
+          {recorder.isReady && <RecorderMap points={points} currentPoint={recorder.currentPoint} permitted={focused && recorder.hasPermission}
             hidden={expanded} onRetry={requestLocationPermissions} />}
           <View aria-hidden={expanded} className="absolute rounded-full bg-surface shadow-md"
             style={{ top: insets.top + 8, left: insets.left + 16 }}>

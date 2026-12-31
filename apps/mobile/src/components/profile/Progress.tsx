@@ -9,6 +9,7 @@ import { Loading, Metrics, Skeleton } from "@/components/ui/loading/Skeleton"
 import { type ProfileScope, useProfileData, useProfileRefresh } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import { countLabel, distanceLabel, type HistoryFilter, progressCalendar, type SportFilter, weekLabel } from "@/lib/progress"
+import { useAthlete } from "./AthleteProvider"
 import { formatGain, formatTime, type ProfileChrome, ReadFailure, SportChips, Stats, TextAction } from "./ProfileUI"
 import { TrainingLog } from "./TrainingLog"
 import { BestEfforts } from "./BestEfforts"
@@ -21,7 +22,9 @@ export function Progress({ scope, chrome, preferences, openHistory, empty }: {
   scope: ProfileScope, chrome: ProfileChrome, preferences: PreferencesType,
   openHistory: (filter: HistoryFilter) => void, empty: boolean
 }) {
-  const summary = useProfileData<ProfileProgress>(scope, `profile/progress?timeZone=${encodeURIComponent(scope.zone)}`)
+  const { progress } = useAthlete()
+  const progressScope = { ...scope, revision: `${scope.revision}/progress/${progress}` }
+  const summary = useProfileData<ProfileProgress>(progressScope, `profile/progress?timeZone=${encodeURIComponent(scope.zone)}`)
   const refresh = useProfileRefresh(scope, summary.loading)
   const { colors } = useTheme()
   const { fontScale } = useWindowDimensions()

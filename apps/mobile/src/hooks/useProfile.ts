@@ -74,8 +74,8 @@ export function useProfileRefresh(scope: ProfileScope, loading: boolean) {
   return { refreshing, onRefresh }
 }
 
-// Forms keep their own drafts. Only a confirmed mutation publishes a refresh.
-export function useProfileWrite(userId: string, onSaved = invalidateProfile) {
+// Forms keep their own drafts. Sharing also rechecks ambiguous failures.
+export function useProfileWrite(userId: string, onSaved = invalidateProfile, onFailure?: () => void) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const request = useRef<{ userId: string, controller: AbortController } | null>(null)
@@ -101,7 +101,10 @@ export function useProfileWrite(userId: string, onSaved = invalidateProfile) {
       onSaved()
       return data
     } catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof ProfileError ? error.message : "Try again later.")
+      if (!controller.signal.aborted) {
+        onFailure?.()
+        setError(error instanceof ProfileError ? error.message : "Try again later.")
+      }
     } finally {
       if (request.current?.controller === controller) {
         request.current = null
@@ -137,6 +140,7 @@ export function useProfileData<T>(
   const token = `${revision}/${attempt}`
   const [state, setState] = useState<Result<T>>()
   const last = useRef<Result<T> | undefined>(undefined)
+  const read = useRef<{ key: string, token: string, controller: AbortController } | null>(null)
   useEffect(() => {
     if (!active) return
     const previous = last.current?.key === key ? last.current : undefined
@@ -145,6 +149,7 @@ export function useProfileData<T>(
       return
     }
     const controller = new AbortController()
+    read.current = { key, token, controller }
     setState({ ...previous, key, revision: token, loading: true })
     load(userId, path, controller.signal).then(data => {
       if (controller.signal.aborted) return
@@ -156,9 +161,19 @@ export function useProfileData<T>(
     return () => controller.abort()
   }, [active, key, load, path, token, userId])
 
+  const retry = useCallback(() => setAttempt(value => value + 1), [])
+  function replaceData(data: T) {
+    // A foreground refresh can race a save. Never let an older GET overwrite
+    // the PUT response or publish it into a different query.
+    if (read.current?.key !== key) return
+    if (read.current.token !== token) return retry()
+    read.current.controller.abort()
+    last.current = { key, revision: token, data, updated: Date.now(), loading: false }
+    setState(last.current)
+  }
   const result = state?.key === key ? state : undefined
   return { data: result?.data, error: result?.error, updated: result?.updated,
-    loading: result?.revision !== token || result.loading, retry: () => setAttempt(value => value + 1) }
+    loading: result?.revision !== token || result.loading, retry, replaceData }
 }
 
 type Page<Row> = { items: Row[], next: string | null, total: number | null }

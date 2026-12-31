@@ -21,13 +21,23 @@ function profileResult(result: unknown) {
     : privateJson(result)
 }
 
+// Drizzle error messages and causes can include bound profile and image data.
+// Keep expected API responses intact and give Next only a safe server error.
+async function profileOperation(operation: () => Promise<unknown>) {
+  try {
+    return profileResult(await operation())
+  } catch {
+    throw new Error("Profile operation failed")
+  }
+}
+
 export function profileRead<T>(schema: z.ZodType<T>, read: (owner: string, query: T) => Promise<unknown>) {
   return async (request: NextRequest) => {
     const owner = await profileOwner(request)
     if (typeof owner !== "string") return owner
     const query = schema.safeParse(Object.fromEntries(request.nextUrl.searchParams))
     if (!query.success) return NextResponse.json({ error: "Invalid profile filters" }, { status: 400 })
-    return profileResult(await read(owner, query.data))
+    return profileOperation(() => read(owner, query.data))
   }
 }
 
@@ -47,6 +57,6 @@ export function profileWrite<T>(
     }
     const input = schema.safeParse(body)
     if (!input.success) return NextResponse.json({ error: "Check your entries and try again." }, { status: 400 })
-    return profileResult(await write(owner, input.data))
+    return profileOperation(() => write(owner, input.data))
   }
 }

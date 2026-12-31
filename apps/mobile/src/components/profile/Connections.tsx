@@ -31,7 +31,7 @@ export function Connections({ initial, sharedId, close }: {
   const [draft, setDraft] = useState("")
   const [selected, setSelected] = useState<Lookup | undefined>(sharedId ? { id: sharedId } : undefined)
   const [sharing, setSharing] = useState(!sharedId && initial === "share")
-  const write = useProfileWrite(scope.userId, profile.retry)
+  const write = useProfileWrite(scope.userId, profile.retry, sharing ? profile.retry : undefined)
   function back() {
     if (write.pending) return
     write.clearError()

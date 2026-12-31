@@ -4,7 +4,7 @@ import {
 
 type Fix = TimedSection[number]
 type Point = SegmentPath[number]
-type Gate = { metres: number, error: number }
+type Gate = { metres: number, error: number, dx: number, dy: number }
 
 const metresPerUnit = Math.PI * 6371000 / 180e5
 const longitudeDelta = (delta: number) => (delta + 540e5) % 360e5 - 180e5
@@ -74,9 +74,11 @@ function crossings(section: TimedSection, [lat, lng]: Point, start: boolean) {
     y = (b[2] - lat) * metresPerUnit
     if (error > 12 ** 2) continue
     const metres = Math.round(a[0] + t * (b[0] - a[0]))
-    const hit = { metres, error }
+    const hit = { metres, error, dx, dy }
     const previous = hits[hits.length - 1]
-    if (!previous || metres - previous.metres > 30) hits.push(hit)
+    // Opposite passes through a gate can be only metres apart at a U-turn.
+    if (!previous || metres - previous.metres > 30 ||
+        (metres !== previous.metres && previous.dx * dx + previous.dy * dy < 0)) hits.push(hit)
     else if (error < previous.error || (start && error === previous.error)) hits[hits.length - 1] = hit
   }
   return hits
@@ -85,6 +87,19 @@ function crossings(section: TimedSection, [lat, lng]: Point, start: boolean) {
 // Compare ordered checkpoints along the whole course. Merely passing both
 // ends, travelling the reverse direction or skipping a bend is insufficient.
 function follows(section: TimedSection, path: SegmentPath, from: number, length: number) {
+  // Check the direction just inside both gates. The wider checkpoint
+  // tolerance alone can admit a reversed start or an early finish.
+  const spacing = length / (path.length - 1)
+  for (const start of [true, false]) {
+    const gate = start ? path[0] : path[path.length - 1]
+    const next = start ? path[1] : path[path.length - 2]
+    const a = interpolate(section, start ? from : from + length)
+    const b = interpolate(section, start ? from + spacing : from + length - spacing)
+    const east = eastScale(gate[0])
+    const dot = (next[0] - gate[0]) * (b[2] - a[2]) * metresPerUnit ** 2 +
+      longitudeDelta(next[1] - gate[1]) * longitudeDelta(b[3] - a[3]) * east ** 2
+    if (dot < 0) return false
+  }
   for (let i = 1; i < path.length - 1; i++) {
     const point = interpolate(section, from + length * i / (path.length - 1))
     if (separation(path[i], [point[2], point[3]]) > 22) return false

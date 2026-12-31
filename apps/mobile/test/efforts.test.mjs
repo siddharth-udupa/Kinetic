@@ -85,3 +85,14 @@ test("highlights keep sports and event ranks separate and use the selected units
   assert.equal(recordValue(longest, { distanceUnit: "imperial" }), "1 mi")
   assert.equal(eventName(21098), "Half marathon")
 })
+
+test("mobile GPS jitter cannot extend the recording or earn a 400 m record", () => {
+  const points = Array.from({ length: 120 }, (_, i) => ({
+    latitude: lat(i <= 20 ? i * 0.4 : 8 + (i - 20) * 4), longitude: 0, timestamp: epoch + i * 1000,
+  }))
+  const activity = normalizeMobileActivity({ title: "Run", type: "run", distanceMeters: 396,
+    durationSeconds: 119, startedAt: epoch, points })
+  assert.deepEqual(activity.efforts, [])
+  assert.equal(activity.sections[0].at(-1)[0], activity.distance)
+  assert.equal(activity.streams.distanceData.at(-1), activity.distance)
+})

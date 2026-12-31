@@ -68,6 +68,13 @@ test("private profile handlers require the same session through reads and filter
     const write = (body, headers = { cookie }) => new NextRequest(`${base}/api/profile`, {
       method: "PUT", headers, body: typeof body === "string" ? body : JSON.stringify(body),
     })
+    const { profileWrite, profileRead } = require("../app/api/profile/request.ts")
+    const { z } = require("@repo/validation")
+    const fail = async () => { throw new Error("query params: private biography") }
+    const schema = z.object({})
+    for (const operation of [profileRead(schema, fail)(request()), profileWrite(schema, fail)(write({}))]) {
+      await assert.rejects(operation, error => error.message === "Profile operation failed" && !error.cause)
+    }
     for (const handler of [rate, goal]) {
       assert.equal((await handler(write({}, {}))).status, 401)
       assert.equal((await handler(write({}, { cookie, "x-page-account": "another" }))).status, 403)

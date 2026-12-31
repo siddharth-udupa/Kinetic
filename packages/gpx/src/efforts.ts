@@ -77,6 +77,7 @@ function collectSections(samples: Sample[], sections: TimedSection[]) {
 export function analyzeTimedTrack(
   points: RawTrackpoint[], sport: ActivityTypes,
   timestamp: (index: number) => number | undefined = index => points[index].time?.getTime(),
+  measure = haversineDistance,
 ): { efforts: ActivityEffortInput[], sections: TimedSection[] } {
   const { maxSpeed, distances } = sports[sport]
   const winners = new Map<number, Window>()
@@ -99,7 +100,7 @@ export function analyzeTimedTrack(
     const point = points[index]
     const previous = points[index - 1]
     const step = !previous || point.segmentStart ? 0 :
-      haversineDistance(previous.lat, previous.lng, point.lat, point.lng)
+      measure(previous.lat, previous.lng, point.lat, point.lng)
     const ms = timestamp(index)
     if (!Number.isFinite(step)) return { efforts: [], sections: [] }
     metres += step

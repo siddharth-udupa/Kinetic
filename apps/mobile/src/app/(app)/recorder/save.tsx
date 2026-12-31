@@ -144,7 +144,7 @@ export default function SaveActivityScreen() {
     setIsDiscardModalVisible(false)
     try {
       await clearActiveSession(session)
-      router.replace("/(app)/dashboard")
+      router.dismissTo("/(app)/dashboard")
     } catch (err) {
       console.warn("Could not discard recording:", err)
       setError("Could not discard your recording. Please try again.")
@@ -397,7 +397,7 @@ export default function SaveActivityScreen() {
         icon="checkmark-circle"
         iconVariant="success"
         primaryText="Go to Dashboard"
-        onPrimaryPress={() => router.replace("/(app)/dashboard")}
+        onPrimaryPress={() => router.dismissTo("/(app)/dashboard")}
         closeOnBackdropPress={false}
       />
 

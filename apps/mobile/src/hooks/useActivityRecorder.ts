@@ -59,7 +59,7 @@ const INITIAL_DATA: RecorderData = {
 const hasExpoLocation = Platform.OS !== "web" && !!Location
 const hasWebGeolocation = typeof navigator !== "undefined" && !!navigator.geolocation
 
-export function useActivityRecorder(userId: string | undefined, activityType: ActivityTypes) {
+export function useActivityRecorder(userId: string | undefined, activityType: ActivityTypes, focused: boolean) {
   const [data, setData] = useState<RecorderData>(INITIAL_DATA)
   const [isReady, setIsReady] = useState(false)
   const sessionRef = useRef<ActiveSession | null>(null)
@@ -113,7 +113,7 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
             setData((prev) => ({
               ...prev,
               locationStatus: "acquired",
-              currentPoint: prev.status === "recording" ? prev.currentPoint ?? point : point,
+              currentPoint: prev.status === "recording" ? prev.currentPoint : point,
             }))
             setHasPermission(true)
             resolve(true)
@@ -159,14 +159,14 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
 
   const syncFromSession = useCallback((session: ActiveSession | null) => {
     sessionRef.current = session
-    const lastPoint = session?.points.at(-1)
+    const lastPoint = session?.segmentPending ? undefined : session?.points.at(-1)
     setData((prev) => ({
       ...prev,
       status: session?.status ?? "idle",
       activityType: session?.type ?? null,
       locationStatus: lastPoint && session?.status === "recording" &&
         prev.locationStatus !== "denied" && prev.locationStatus !== "disabled" ? "acquired" : prev.locationStatus,
-      currentPoint: lastPoint ?? prev.currentPoint,
+      currentPoint: session ? lastPoint ?? null : prev.currentPoint,
       points: session?.points ?? INITIAL_DATA.points,
       distanceMeters: session?.distanceMeters ?? 0,
       currentSpeedMps: session?.currentSpeedMps ?? 0,
@@ -233,11 +233,12 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
     return () => clearInterval(timer)
   }, [data.status])
 
+  const previewEnabled = focused && hasExpoLocation && data.status === "idle"
   useEffect(() => {
     const recording = sessionRef.current
     if (!isReady || !hasPermission || data.status === "paused" || data.isBackgroundActive) return
     const preview = data.status === "idle"
-    if (preview && !hasExpoLocation) return
+    if (preview && !previewEnabled) return
 
     let cancelled = false
     let subscription: { remove: () => void } | undefined
@@ -290,7 +291,7 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
       subscription?.remove()
       if (webWatch !== undefined) navigator.geolocation.clearWatch(webWatch)
     }
-  }, [data.status, data.isBackgroundActive, isReady, hasPermission])
+  }, [data.status, data.isBackgroundActive, isReady, hasPermission, previewEnabled])
 
   async function runTransition<T>(action: () => Promise<T>, message: string) {
     if (!isReady || transitioning.current) return
@@ -344,7 +345,7 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
   return {
     ...data,
     activityType: data.activityType ?? activityType,
-    locationStatus: data.locationStatus === "acquired" ? gpsSignal(data.currentPoint) : data.locationStatus,
+    locationStatus: data.locationStatus === "acquired" ? gpsSignal(data.currentPoint, Date.now()) : data.locationStatus,
     isReady,
     hasPermission,
     isTransitioning,

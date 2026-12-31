@@ -101,3 +101,13 @@ test("a closed loop must follow its bends in order, including across the antimer
   assert.deepEqual(matchSegment([loop], path, 800), attempt)
   assert.equal(matchSegment([loop.map(([m, s, lat, lng]) => [m, s, lat, -lng])], path, 800), null)
 })
+
+test("a turnaround ten metres after the start cannot shorten or hide a segment", () => {
+  const sections = timed(fixes(141, 5).map((fix, i) => ({
+    ...fix, lat: degrees(110 - Math.abs(i * 5 - 110)), time: new Date(epoch + i * 2000),
+  })))
+  for (const end of [300, 600]) {
+    const { path, attempt } = defineSegment(sections, 100, end)
+    assert.deepEqual(matchSegment(sections, path, end - 100), attempt)
+  }
+})

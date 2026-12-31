@@ -39,8 +39,9 @@ export function computeElevationGainMeters(points: ActivityPoint[]): number {
 
 // Warn about street-scale uncertainty before the storage filter rejects a fix.
 // A missing accuracy estimate is not evidence of a precise lock.
-export function gpsSignal(point: Pick<ActivityPoint, "accuracy"> | null): "acquiring" | "acquired" | "weak" {
+export function gpsSignal(point: Pick<ActivityPoint, "accuracy" | "timestamp"> | null, now: number): "acquiring" | "acquired" | "weak" {
   if (!point) return "acquiring"
+  if (now - point.timestamp > 30_000) return "weak"
   return point.accuracy !== null && point.accuracy >= 0 && point.accuracy <= 35 ? "acquired" : "weak"
 }
 

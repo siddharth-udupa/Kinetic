@@ -11,6 +11,7 @@ import { type ProfileScope, useProfileWrite } from "@/hooks/useProfile"
 import { useTheme } from "@/hooks/useTheme"
 import { dayLabel, type HistoryFilter, progressCalendar, shiftDay, type SportFilter, weekLabel } from "@/lib/progress"
 import { activeGoal, type GoalMetric, goalProgress, goalValue, parseGoal } from "@/lib/training"
+import { useAthlete } from "./AthleteProvider"
 import { ChoiceRow, FormMessage, SaveButton } from "./FormControls"
 import { SportChips, TextAction } from "./ProfileUI"
 
@@ -69,7 +70,8 @@ function GoalForm({ scope, sport, unit, monday, goals, close, write }: GoalProps
 }
 
 function GoalEditor(props: GoalProps & { close: () => void }) {
-  const write = useProfileWrite(props.scope.userId)
+  const { refreshProgress } = useAthlete()
+  const write = useProfileWrite(props.scope.userId, refreshProgress)
   const [sport, setSport] = useState(props.sport)
   const [when, setWhen] = useState<"now" | "next">("now")
   const monday = shiftDay(props.monday, when === "now" ? 0 : 7)

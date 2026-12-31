@@ -26,15 +26,19 @@ elevation_path="$custom_files/elevation_data"
 default_speeds_config="$custom_files/default_speeds.json"
 
 mkdir -p "$tile_dir" "$elevation_path"
+# Stage beside the live artifacts so each rename stays on the same filesystem.
+stage=$(mktemp -d "$custom_files/.build.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
 
 # The scripted image downloaded this for us; the plain image does not.
 if [ ! -f "$default_speeds_config" ]; then
   echo "Downloading default_speeds.json"
-  curl -fsSL -o "$default_speeds_config" \
+  curl -fsSL -o "$stage/speeds.json" \
     "https://raw.githubusercontent.com/OpenStreetMapSpeeds/schema/master/default_speeds.json"
+  mv "$stage/speeds.json" "$default_speeds_config"
 fi
 
-if [ ! -f "$config_file" ]; then
+if [ ! -s "$config_file" ] || ! python3 -m json.tool "$config_file" >/dev/null; then
   valhalla_build_config \
     --mjolnir-tile-dir "$tile_dir" \
     --mjolnir-tile-extract "$tile_tar" \
@@ -43,11 +47,12 @@ if [ ! -f "$config_file" ]; then
     --mjolnir-concurrency "$threads" \
     --mjolnir-default-speeds-config "$default_speeds_config" \
     --additional-data-elevation "$elevation_path" \
-    > "$config_file"
+    > "$stage/config.json"
 else
   # Re-pin our paths/concurrency on an existing config. The plain image has
   # no jq/sponge, but it does ship python3.
-  python3 - "$config_file" "$tile_dir" "$tile_tar" "$admin_db" "$timezone_db" \
+  cp "$config_file" "$stage/config.json"
+  python3 - "$stage/config.json" "$tile_dir" "$tile_tar" "$admin_db" "$timezone_db" \
     "$elevation_path" "$default_speeds_config" "$threads" <<'PY'
 import json, sys
 
@@ -70,6 +75,8 @@ with open(path, "w") as f:
 PY
 fi
 
+mv "$stage/config.json" "$config_file"
+
 do_build="False"
 do_admins="False"
 do_timezones="False"
@@ -77,10 +84,10 @@ do_timezones="False"
 if [ "$force" = "True" ] || [ ! -f "$admin_db" ]; then
   do_admins="True"
 fi
-if [ "$force" = "True" ] || [ ! -f "$timezone_db" ]; then
+if [ "$force" = "True" ] || [ ! -s "$timezone_db" ]; then
   do_timezones="True"
 fi
-if [ "$force" = "True" ] || [ ! -f "$tile_tar" ] \
+if [ "$force" = "True" ] || ! python3 /check-graph.py "$config_file" "$tile_tar" \
   || [ -z "$(ls -A "$tile_dir" 2>/dev/null)" ] \
   || [ "$do_admins" = "True" ] || [ "$do_timezones" = "True" ] \
   || [ -z "$(ls -A "$elevation_path" 2>/dev/null)" ]; then
@@ -93,7 +100,14 @@ if [ "$do_admins" = "True" ]; then
 fi
 if [ "$do_timezones" = "True" ]; then
   echo "= Building timezone db ="
-  valhalla_build_timezones > "$timezone_db"
+  valhalla_build_timezones > "$stage/timezones.sqlite"
+  python3 - "$stage/timezones.sqlite" <<'PYSQL'
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone() or db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+        sys.exit("Invalid timezone database")
+PYSQL
+  mv "$stage/timezones.sqlite" "$timezone_db"
 fi
 
 if [ "$do_build" = "True" ]; then
@@ -114,11 +128,17 @@ if [ "$do_build" = "True" ]; then
   valhalla_build_tiles -c "$config_file" -s enhance "$pbf"
 fi
 
-if [ "$do_build" = "True" ] || [ ! -f "$tile_tar" ]; then
-  extract_options="-c $config_file -v"
-  if [ "$force" = "True" ] && [ -f "$tile_tar" ]; then
-    extract_options="$extract_options --overwrite"
-  fi
-  # shellcheck disable=SC2086 # options word-split by design
-  valhalla_build_extract $extract_options
+if [ "$do_build" = "True" ]; then
+  python3 - "$config_file" "$stage" <<'PYEXTRACT'
+import json, sys
+config, stage = sys.argv[1:]
+with open(config) as source:
+    cfg = json.load(source)
+cfg["mjolnir"]["tile_extract"] = stage + "/tiles.tar"
+with open(stage + "/extract.json", "w") as target:
+    json.dump(cfg, target)
+PYEXTRACT
+  valhalla_build_extract -c "$stage/extract.json" -v
+  python3 /check-graph.py "$config_file" "$stage/tiles.tar"
+  mv "$stage/tiles.tar" "$tile_tar"
 fi

@@ -26,8 +26,8 @@ docker info >/dev/null 2>&1 || {
   exit 1
 }
 
-if [ ! -f "$tar" ] || [ ! -f "$config" ]; then
-  echo "Valhalla graph not built: $tar and/or $config is missing." >&2
+if ! python3 "$here/check-graph.py" "$config" "$tar"; then
+  echo "Valhalla needs a valid graph archive and configuration." >&2
   echo "Build it once (~15-30 min), then retry:" >&2
   echo "  ./services/valhalla/build.sh" >&2
   exit 1

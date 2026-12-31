@@ -30,7 +30,10 @@ export default function AppLayout() {
   // Android when this is unset (or "auto"), which vanishes on a light screen.
   return <RouteSession key={session.user.id}>
     <AthleteProvider account={session.user}>
-      <Stack screenOptions={{ headerShown: false, statusBarStyle }} />
+      <Stack screenOptions={{ headerShown: false, statusBarStyle }}>
+        <Stack.Screen name="dashboard" />
+        <Stack.Screen name="activities/[id]" dangerouslySingular />
+      </Stack>
     </AthleteProvider>
   </RouteSession>
 }

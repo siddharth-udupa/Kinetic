@@ -430,7 +430,7 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 | `elevationGain/Loss` | `computeStats()` w/ **2 m noise threshold** | `elevationToMeters(input, unit)` | **server-recomputed** from points |
 | `maxSpeedMps` | `computeStats().maxSpeedMps` | `null` | client value, else recomputed |
 | `encodedPolyline` | `encodePolyline(douglasPeucker(pts, 0.0001))` | `null` | same, from `points[]` |
-| `streams` | `buildStreams(rawPoints)` | `null` | `buildStreams(rawPoints)` |
+| `streams` | `buildStreams(rawPoints)` | `null` | `buildStreams(rawPoints, recordedDistance)` |
 | `efforts` | Continuous raw GPS | Empty | Continuous raw GPS |
 | `sections` | Continuous timed fixes | Empty | Original clocks split at pauses |
 | `startTime`/`endTime` | from the file — **may be null** | `startTime ?? new Date()` | `new Date(startedAt/endedAt)` |
@@ -611,7 +611,11 @@ walk and hike show average pace. The recorder and review share the sport list.
 MapLibre tracks device heading natively. The location control switches to
 north-up or restores heading after a pan. The camera keeps the athlete centered
 without fitting the route on each GPS update. The preview watcher checks signal
-quality before Start. Preview fixes never enter storage. Starting requires
+quality before Start while the recorder is focused. Preview fixes never enter
+storage. Starting or resuming waits for a new fix before reporting a lock.
+The signal indicator warns after 30 seconds without an accepted recording fix.
+Mobile distance, streams, efforts and segment positions all ignore movements
+of 0.5 metres or less. Starting requires
 location permission and can start the timer while GPS is still searching.
 
 ### Session ownership and GPS collection
@@ -1210,7 +1214,9 @@ Progress uses the server's first Monday and sparse day groups to build
 twelve complete weeks in
 `lib/progress.ts`. The SVG plot, totals and seven-day log change sport and week
 locally. Tapping a week or day opens the virtualized Activities list with those
-filters. Opening a workout pushes the existing detail screen.
+filters. The app stack keeps one detail screen per workout ID. Effort ratings
+and weekly goals invalidate the progress summary separately so that history
+pagination and photo and gear queries survive a rating change.
 
 More opens Statistics, the existing My routes library, Segments and Gear. The first visit
 loads one private summary. Selecting a past year loads that year only,
@@ -1572,7 +1578,7 @@ services private. The engine has no public fallback.
 ### Local dev order
 
 1. `pnpm dbm` (or `dbp`) — apply migrations to Postgres
-2. Build the local graph once with `./services/valhalla/build.sh`. Run `pnpm dev` to start Valhalla and all four apps.
+2. Build the local graph once with `./services/valhalla/build.sh`. The build stages the timezone database and graph archive before replacing each file. Both build and startup use Python 3 to check the configuration and indexed archive. Run `pnpm dev` to start Valhalla and all four apps.
 3. `pnpm app:android` — the mobile app needs `EXPO_PUBLIC_API_URL` pointing at your **LAN** IP, not `localhost`
 
 ### Linting

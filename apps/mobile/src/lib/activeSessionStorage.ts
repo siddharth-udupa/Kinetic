@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
-import { haversineDistance } from "@repo/gpx"
+import { recordedDistance } from "@repo/gpx"
 import type { ActivityPoint, ActivityTypes } from "@repo/types"
 
 export type RecordingRef = { userId: string; id: string }
@@ -137,10 +137,9 @@ export function appendPointsToActiveSession(
         : fix
 
       if (lastPoint && !segmentPending) {
-        const distance = haversineDistance(
+        distanceMeters += recordedDistance(
           lastPoint.latitude, lastPoint.longitude, point.latitude, point.longitude,
         )
-        if (distance > 0.5) distanceMeters += distance
       }
       segmentPending = false
 

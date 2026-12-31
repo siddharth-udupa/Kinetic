@@ -5,6 +5,7 @@ import {
   buildStreams,
   computeStats,
   analyzeTimedTrack,
+  recordedDistance,
   type RawTrackpoint,
 } from "@repo/gpx"
 import {
@@ -61,10 +62,10 @@ export function normalizeMobileActivity(data: unknown): NormalizedActivityData {
       encodedPolyline = encodePolyline(simplified) || null
     }
 
-    streams = buildStreams(rawPoints)
+    streams = buildStreams(rawPoints, recordedDistance)
     // A resumed segment cannot contribute time or distance to the preceding
     // one. Use the original clock so a clamped timestamp never shortens a split.
-    timed = analyzeTimedTrack(rawPoints, parsed.type, index => parsed.points[index].timestamp)
+    timed = analyzeTimedTrack(rawPoints, parsed.type, index => parsed.points[index].timestamp, recordedDistance)
     elevationGain = toNonNegativeInt(stats.elevationGainMeters)
     elevationLoss = toNonNegativeInt(stats.elevationLossMeters)
     if (maxSpeedMps === null) {

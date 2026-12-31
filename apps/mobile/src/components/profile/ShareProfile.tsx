@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons"
 import { ProfileSharing } from "@repo/validation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Pressable, ScrollView, Share, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
 import type { useProfileWrite } from "@/hooks/useProfile"
@@ -16,12 +16,21 @@ export function ShareProfile({ write, back }: { write: ReturnType<typeof useProf
   const { profile } = useAthlete()
   const [revoking, setRevoking] = useState<string>()
   const [shareError, setShareError] = useState("")
+  const [checking, setChecking] = useState(true)
+  const retry = profile.retry
+  useEffect(() => {
+    retry()
+    setChecking(false)
+  }, [retry])
+  if (checking || profile.loading) {
+    return <FeedText className="py-4 text-ink-secondary">Checking sharing status…</FeedText>
+  }
   if (profile.error) return <ReadFailure label="the preview" retry={profile.retry} />
   if (!profile.data) return <FeedText className="py-4 text-ink-secondary">Loading preview…</FeedText>
   const { shareId, name, username, image, hasAvatar, bio, revision } = profile.data
   const confirming = !!shareId && shareId === revoking
   const preview = ProfileSharing.safeParse({ enabled: true, name, username, revision })
-  const busy = write.pending || profile.loading
+  const busy = write.pending
   const message = shareId ? shareMessage(shareId, username) : ""
 
   async function share() {
@@ -83,7 +92,7 @@ export function ShareProfile({ write, back }: { write: ReturnType<typeof useProf
       ) : (
         <>
           {!preview.success && <FormMessage message="Update your display name or username in Edit profile first." />}
-          <SaveButton label="Turn on sharing" disabled={!preview.success || profile.loading} pending={write.pending}
+          <SaveButton label="Turn on sharing" disabled={!preview.success || busy} pending={write.pending}
             onPress={() => { if (preview.success) void write.send("profile/sharing", preview.data) }} />
         </>
       )}

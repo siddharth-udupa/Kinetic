@@ -31,9 +31,10 @@ test("a long track stays in order and a resumed segment starts with its own firs
 })
 
 test("GPS needs a fix and a usable accuracy estimate before it shows ready", () => {
-  assert.equal(gpsSignal(null), "acquiring")
+  assert.equal(gpsSignal(null, 0), "acquiring")
+  assert.equal(gpsSignal({ accuracy: 5, timestamp: 0 }, 30001), "weak")
   for (const accuracy of [null, -1, NaN, 36, 100]) {
-    assert.equal(gpsSignal({ accuracy }), "weak")
+    assert.equal(gpsSignal({ accuracy, timestamp: 0 }, 1000), "weak")
   }
-  for (const accuracy of [0, 10, 35]) assert.equal(gpsSignal({ accuracy }), "acquired")
+  for (const accuracy of [0, 10, 35]) assert.equal(gpsSignal({ accuracy, timestamp: 0 }, 1000), "acquired")
 })
