@@ -17,3 +17,9 @@ export function haversineDistance(
 
   return EARTH_RADIUS_METERS * c
 }
+
+// Ignore sub-metre GPS jitter consistently across recording, streams and awards.
+export function recordedDistance(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const distance = haversineDistance(lat1, lng1, lat2, lng2)
+  return distance <= 0.5 ? 0 : distance
+}

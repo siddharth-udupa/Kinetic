@@ -1,9 +1,15 @@
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 import { db } from "../db"
+import { assignedGear } from "./gear"
+import { storeTimedTrack, type TimedTrack } from "./segmentMatching"
+import { workoutTime } from "./workoutTime"
 import {
   activities,
+  activityEfforts,
+  type ActivityEffortInput,
   type activitiesInsertType,
   activityStreams,
+  activityTracks,
   type activityStreamsInsertType,
 } from "../schema"
 
@@ -39,6 +45,12 @@ export async function getActivitiesByUser(userId: string, limit = 5, offset = 0)
 
 export async function getActivityDetails(activityId: string, userId: string) {
   const activity = await db.query.activities.findFirst({
+    extras: {
+      gear: assignedGear.as("gear"),
+      hasSegmentTrack: sql<boolean>`${workoutTime} <= now() AND EXISTS (
+        SELECT 1 FROM ${activityTracks} t WHERE t.activity_id = ${activities.activityId}
+      )`.as("has_segment_track"),
+    },
     where: and(
       eq(activities.activityId, activityId),
       eq(activities.userId, userId)
@@ -62,12 +74,13 @@ export type ActivityStreamsInput = Omit<
 >
 
 /**
- * Inserts an activity and its streams atomically: a failed streams insert rolls back
- * the activity instead of leaving it with no track data.
+ * Store the summary, chart samples and timed sections in one transaction.
  */
 export async function CreateActivity(
   data: activitiesInsertType,
-  streams?: ActivityStreamsInput
+  streams?: ActivityStreamsInput,
+  efforts: ActivityEffortInput[] = [],
+  track?: TimedTrack,
 ) {
   return db.transaction(async (tx) => {
     const insert = tx.insert(activities).values(data)
@@ -95,6 +108,12 @@ export async function CreateActivity(
         speedData: streams.speedData,
       })
     }
+
+    if (efforts.length) {
+      await tx.insert(activityEfforts).values(efforts.map(effort => ({ ...effort, activityId: activity.activityId })))
+    }
+
+    if (track) await storeTimedTrack(tx, activity, track)
 
     return activity
   })

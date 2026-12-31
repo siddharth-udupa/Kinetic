@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { AppState, Platform } from "react-native"
+import { AppState, Linking, Platform } from "react-native"
 import {
   cleanupStaleLocationTasks,
   coordsToPoint,
-  getCurrentPosition,
   hasBackgroundLocationTask,
   startBackgroundLocationTask,
   stopBackgroundLocationTask,
@@ -18,6 +17,7 @@ import {
   subscribeToActiveSession,
   computeElapsedSeconds,
 } from "../lib/activeSessionStorage"
+import { gpsSignal } from "../lib/recorderStats"
 import type { ActivityPoint, ActivityTypes } from "@repo/types"
 
 let Location: typeof import("expo-location") | null = null
@@ -28,7 +28,7 @@ try {
 }
 
 export type RecorderState = "idle" | ActiveSession["status"]
-export type LocationStatus = "acquiring" | "acquired" | "disabled" | "denied"
+export type LocationStatus = ReturnType<typeof gpsSignal> | "disabled" | "denied"
 
 type RecorderData = {
   status: RecorderState
@@ -59,50 +59,42 @@ const INITIAL_DATA: RecorderData = {
 const hasExpoLocation = Platform.OS !== "web" && !!Location
 const hasWebGeolocation = typeof navigator !== "undefined" && !!navigator.geolocation
 
-export function useActivityRecorder(userId: string | undefined, activityType: ActivityTypes) {
+export function useActivityRecorder(userId: string | undefined, activityType: ActivityTypes, focused: boolean) {
   const [data, setData] = useState<RecorderData>(INITIAL_DATA)
   const [isReady, setIsReady] = useState(false)
   const sessionRef = useRef<ActiveSession | null>(null)
   const mounted = useRef(false)
   const transitioning = useRef(false)
+  const [isTransitioning, setIsTransitioning] = useState(false)
+  const [hasPermission, setHasPermission] = useState(false)
 
-  const requestLocationPermissions = useCallback(async (): Promise<boolean> => {
-    setData((prev) => ({ ...prev, locationStatus: "acquiring", errorMsg: null }))
+  const canAskAgain = useRef(true)
+  const checkLocation = useCallback(async (prompt: boolean): Promise<boolean> => {
+    setData(prev => prev.locationStatus === "denied" || prev.locationStatus === "disabled"
+      ? { ...prev, locationStatus: "acquiring", errorMsg: null }
+      : prev)
 
     if (hasExpoLocation && Location) {
       try {
-        const checkEnabled = Location.hasServicesEnabledAsync ||
-          ("isLocationEnabledAsync" in Location && Location.isLocationEnabledAsync)
-        if (typeof checkEnabled === "function") {
-          const isEnabled = await checkEnabled.call(Location)
-          if (!isEnabled) {
-            setData((prev) => ({
-              ...prev,
-              locationStatus: "disabled",
-              errorMsg: "Location services are turned off on your device.",
-            }))
-            return false
-          }
-        }
-
-        const fgPerm = await Location.requestForegroundPermissionsAsync()
-        if (fgPerm.status !== "granted") {
-          setData((prev) => ({
-            ...prev,
-            locationStatus: "denied",
-            errorMsg: "Foreground location permission is required.",
-          }))
+        if (!await Location.hasServicesEnabledAsync()) {
+          setHasPermission(false)
+          setData(prev => ({ ...prev, locationStatus: "disabled" }))
           return false
         }
-
-        const initialPos = await getCurrentPosition()
-        setData((prev) => ({
-          ...prev,
-          locationStatus: "acquired",
-          currentPoint: prev.status === "recording" ? prev.currentPoint ?? initialPos : initialPos ?? prev.currentPoint,
-        }))
+        const permission = prompt
+          ? await Location.requestForegroundPermissionsAsync()
+          : await Location.getForegroundPermissionsAsync()
+        canAskAgain.current = permission.canAskAgain
+        setHasPermission(permission.granted)
+        if (!permission.granted) {
+          setData(prev => ({ ...prev, locationStatus: "denied" }))
+          return false
+        }
+        // The preview watcher warms up GPS independently. Starting the clock
+        // never waits on a second, potentially slow position request.
         return true
       } catch (err) {
+        setHasPermission(false)
         console.error("Location permission error:", err)
         const message = err && typeof err === "object" && "message" in err &&
           typeof err.message === "string" ? err.message : ""
@@ -121,11 +113,13 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
             setData((prev) => ({
               ...prev,
               locationStatus: "acquired",
-              currentPoint: prev.status === "recording" ? prev.currentPoint ?? point : point,
+              currentPoint: prev.status === "recording" ? prev.currentPoint : point,
             }))
+            setHasPermission(true)
             resolve(true)
           },
           (err) => {
+            setHasPermission(false)
             const isDenied = err.code === err.PERMISSION_DENIED
             setData((prev) => ({
               ...prev,
@@ -149,19 +143,30 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
     }
   }, [])
 
+  const requestLocationPermissions = useCallback(async () => {
+    if (!canAskAgain.current) {
+      await Linking.openSettings().catch(() => {
+        setData(prev => ({ ...prev, errorMsg: "Allow location access in your device settings." }))
+      })
+      return false
+    }
+    return checkLocation(true)
+  }, [checkLocation])
+
   useEffect(() => {
-    requestLocationPermissions()
-  }, [requestLocationPermissions])
+    void checkLocation(true)
+  }, [checkLocation])
 
   const syncFromSession = useCallback((session: ActiveSession | null) => {
     sessionRef.current = session
-    const lastPoint = session?.points.at(-1)
+    const lastPoint = session?.segmentPending ? undefined : session?.points.at(-1)
     setData((prev) => ({
       ...prev,
       status: session?.status ?? "idle",
       activityType: session?.type ?? null,
-      locationStatus: lastPoint && session?.status === "recording" ? "acquired" : prev.locationStatus,
-      currentPoint: lastPoint ?? prev.currentPoint,
+      locationStatus: lastPoint && session?.status === "recording" &&
+        prev.locationStatus !== "denied" && prev.locationStatus !== "disabled" ? "acquired" : prev.locationStatus,
+      currentPoint: session ? lastPoint ?? null : prev.currentPoint,
       points: session?.points ?? INITIAL_DATA.points,
       distanceMeters: session?.distanceMeters ?? 0,
       currentSpeedMps: session?.currentSpeedMps ?? 0,
@@ -204,7 +209,10 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
     const unsubscribe = subscribeToActiveSession(userId, syncFromSession)
     refresh()
     const appState = AppState.addEventListener("change", (state) => {
-      if (state === "active") refresh()
+      if (state === "active") {
+        refresh()
+        if (hasExpoLocation) void checkLocation(false)
+      }
     })
     return () => {
       cancelled = true
@@ -212,7 +220,7 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
       unsubscribe()
       appState.remove()
     }
-  }, [userId, syncFromSession])
+  }, [userId, syncFromSession, checkLocation])
 
   useEffect(() => {
     if (data.status !== "recording") return
@@ -225,9 +233,12 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
     return () => clearInterval(timer)
   }, [data.status])
 
+  const previewEnabled = focused && hasExpoLocation && data.status === "idle"
   useEffect(() => {
     const recording = sessionRef.current
-    if (!isReady || !recording || data.status !== "recording" || data.isBackgroundActive) return
+    if (!isReady || !hasPermission || data.status === "paused" || data.isBackgroundActive) return
+    const preview = data.status === "idle"
+    if (preview && !previewEnabled) return
 
     let cancelled = false
     let subscription: { remove: () => void } | undefined
@@ -235,18 +246,32 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
 
     const reportLocationError = (error: unknown) => {
       if (cancelled) return
+      if (preview) {
+        setHasPermission(false)
+        setData(prev => ({ ...prev, locationStatus: "disabled" }))
+        return
+      }
       console.warn("Recording GPS error:", error)
       setData((prev) => ({ ...prev, errorMsg: "GPS tracking failed. Check location access and try pausing and resuming." }))
     }
 
     const append = (point: ActivityPoint) => {
       if (cancelled) return
-      void appendPointsToActiveSession([point], recording).catch(reportLocationError)
+      if (preview) {
+        // Preview fixes are never persisted or counted towards the route.
+        setData(prev => prev.status === "idle"
+          ? { ...prev, currentPoint: point, locationStatus: "acquired" }
+          : prev)
+      } else if (recording) {
+        void appendPointsToActiveSession([point], recording).catch(reportLocationError)
+      }
     }
 
     if (hasExpoLocation && Location) {
       Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 1 },
+        preview
+          ? { accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 0 }
+          : { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 1 },
         (loc) => append(coordsToPoint(loc.coords, loc.timestamp)),
         reportLocationError,
       ).then((sub) => {
@@ -266,11 +291,12 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
       subscription?.remove()
       if (webWatch !== undefined) navigator.geolocation.clearWatch(webWatch)
     }
-  }, [data.status, data.isBackgroundActive, isReady])
+  }, [data.status, data.isBackgroundActive, isReady, hasPermission, previewEnabled])
 
   async function runTransition<T>(action: () => Promise<T>, message: string) {
     if (!isReady || transitioning.current) return
     transitioning.current = true
+    setIsTransitioning(true)
     setData((prev) => ({ ...prev, errorMsg: null }))
     try {
       return await action()
@@ -279,6 +305,7 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
       setData((prev) => ({ ...prev, errorMsg: message }))
     } finally {
       transitioning.current = false
+      setIsTransitioning(false)
     }
   }
 
@@ -292,7 +319,7 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
 
   const startRecording = () => runTransition(async () => {
     if (!userId || sessionRef.current) return
-    const granted = await requestLocationPermissions()
+    const granted = hasPermission || await requestLocationPermissions()
     if (!granted || !mounted.current) return
     const session = await createActiveSession(userId, activityType)
     if (mounted.current && !sessionRef.current) syncFromSession(session)
@@ -310,6 +337,7 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
   const resumeRecording = () => runTransition(async () => {
     const recording = sessionRef.current
     if (!recording) return
+    if (!hasPermission && !(await requestLocationPermissions())) return
     const resumed = await resumeActiveSession(recording)
     if (resumed) await startTracking(resumed, false)
   }, "Could not resume the recording.")
@@ -317,7 +345,10 @@ export function useActivityRecorder(userId: string | undefined, activityType: Ac
   return {
     ...data,
     activityType: data.activityType ?? activityType,
+    locationStatus: data.locationStatus === "acquired" ? gpsSignal(data.currentPoint, Date.now()) : data.locationStatus,
     isReady,
+    hasPermission,
+    isTransitioning,
     requestLocationPermissions,
     startRecording,
     pauseRecording,

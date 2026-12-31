@@ -14,6 +14,7 @@ set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd -- "$here/../.." && pwd)"
 tar="$here/custom_files/valhalla_tiles.tar"
+config="$here/custom_files/valhalla.json"
 
 command -v docker >/dev/null 2>&1 || {
   echo "docker is required to run Valhalla." >&2
@@ -25,8 +26,8 @@ docker info >/dev/null 2>&1 || {
   exit 1
 }
 
-if [ ! -f "$tar" ]; then
-  echo "Valhalla graph not built: $tar is missing." >&2
+if ! python3 "$here/check-graph.py" "$config" "$tar"; then
+  echo "Valhalla needs a valid graph archive and configuration." >&2
   echo "Build it once (~15-30 min), then retry:" >&2
   echo "  ./services/valhalla/build.sh" >&2
   exit 1

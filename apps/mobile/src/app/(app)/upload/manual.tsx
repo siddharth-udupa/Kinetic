@@ -1,649 +1,198 @@
-import PageHeader from "@/components/ui/shell/PageHeader"
-import { type ReactNode, useRef, useState } from "react"
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-} from "react-native"
+import { useEffect, useRef, useState } from "react"
+import { ActivityIndicator, Keyboard, Pressable, Text, View } from "react-native"
+import { KeyboardAwareScrollView, KeyboardProvider, KeyboardStickyView, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller"
+import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
-import { Ionicons } from "@expo/vector-icons"
-import type { DistanceUnit, ElevationUnit } from "@repo/units"
-import { durationToSeconds } from "@repo/units"
 import type { ManualActivityInput } from "@repo/validation"
+import { emptyEntry, formatUploadError, gpxTitle, localMinute, validateEntry, type Units } from "@repo/validation/upload"
 import ActionModal from "@/components/ui/ActionModal"
+import PageHeader from "@/components/ui/shell/PageHeader"
+import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
+import { Field, Input, Pair } from "@/components/upload/Controls"
+import FileField from "@/components/upload/FileField"
+import ManualFields from "@/components/upload/ManualFields"
 import { authClient, useSession } from "@/lib/auth-client"
 import { API_URL } from "@/lib/env"
+import { gpxUpload, type TrackFile } from "@/lib/gpxUpload"
 import { invalidateActivitiesCache } from "@/hooks/useActivities"
 import { useTheme } from "@/hooks/useTheme"
-import { ThemeStatusBar } from "@/components/ui/shell/ThemeStatusBar"
 
-// Must match the `activity_type` pgEnum, which has no "other" value.
-const SPORTS: ManualActivityInput["type"][] = ["run", "ride", "swim", "walk", "hike"]
+const messages = ["Uploading GPX…", "Processing your track…", "Preparing your activity…"]
 
-const DISTANCE_UNITS: DistanceUnit[] = ["metric", "imperial"]
-const ELEVATION_UNITS: ElevationUnit[] = ["meters", "feet"]
-
-// The object branch of ManualActivityInput["duration"].
-type DurationObj = Extract<ManualActivityInput["duration"], { hr: number }>
-
-// MetaData sub-shape from ManualActivityInput
-type MetaData = NonNullable<ManualActivityInput["metaData"]>
-
-interface FormState {
-  distance: string          // held as string for TextInput, parsed on submit
-  duration: DurationObj
-  elevationGain: string
-  elevationLoss: string
-  type: ManualActivityInput["type"]
-  startTime: string         // "YYYY-MM-DDTHH:mm" local string
-  endTime: string
-  title: string
-  description: string
-}
-
-/** Local "YYYY-MM-DDTHH:mm" string for the default start time. */
-function getLocalDateTimeString(): string {
-  return formatLocalDateTime(new Date())
-}
-
-function formatLocalDateTime(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0")
-  return `${String(date.getFullYear()).padStart(4, "0")}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-function parseLocalDateTime(value: string, label: string): string | undefined {
-  const local = value.trim()
-  if (!local) return undefined
-
-  const date = new Date(local)
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) ||
-      !Number.isFinite(date.getTime()) || formatLocalDateTime(date) !== local) {
-    throw new Error(`${label} must be a valid local date and time in YYYY-MM-DDTHH:mm format.`)
-  }
-  return date.toISOString()
-}
-
-/** Formats a server error response into a readable string. */
-function formatErrorMessage(resData: unknown): string {
-  if (!resData) return "An unexpected error occurred while saving."
-  if (typeof resData !== "object") return "Failed to save activity."
-
-  if ("detailedError" in resData) {
-    const errs = resData.detailedError
-    if (typeof errs === "string" && errs) return errs
-    if (Array.isArray(errs)) {
-      const messages = errs
-        .flatMap((issue: unknown) => {
-          if (issue === null || typeof issue !== "object") return []
-          const field =
-            "path" in issue && Array.isArray(issue.path)
-              ? issue.path
-                  .filter((part: unknown) => typeof part === "string" || typeof part === "number")
-                  .map((part) => {
-                    const label = String(part)
-                    return label.charAt(0).toUpperCase() + label.slice(1)
-                  })
-                  .join(" > ")
-              : ""
-          let msg = "message" in issue && typeof issue.message === "string" && issue.message
-            ? issue.message
-            : "Invalid value"
-          if ("code" in issue) {
-            if (issue.code === "too_small") {
-              if ("minimum" in issue && typeof issue.minimum === "number") {
-                msg = issue.minimum ? `must be at least ${issue.minimum} character(s)` : "is required"
-              }
-            } else if (issue.code === "too_big" && "maximum" in issue && typeof issue.maximum === "number") {
-              msg = `must be at most ${issue.maximum} character(s)`
-            } else if (issue.code === "invalid_type") {
-              msg = "is invalid"
-            }
-          }
-          return field ? `${field} ${msg}` : msg
-        })
-      if (messages.length > 0) return messages.join(". ")
-    }
-  }
-
-  if ("error" in resData && resData.error) {
-    return typeof resData.error === "string" ? resData.error : "Validation failed on the server."
-  }
-
-  return "Failed to save activity."
-}
-
-function SectionCard({ children }: { children: ReactNode }) {
-  return (
-    <View
-      className="bg-surface mx-4 mb-4 p-4 rounded-2xl"
-    >
-      {children}
-    </View>
-  )
-}
-
-function FieldLabel({ label, required }: { label: string; required?: boolean }) {
-  return (
-    <Text className="text-sm font-semibold text-ink-secondary mb-2">
-      {label}
-      {required && <Text className="text-accent"> *</Text>}
-    </Text>
-  )
-}
-
-function NumericInput({
-  value,
-  onChangeText,
-  placeholder,
-}: {
-  value: string
-  onChangeText: (v: string) => void
-  placeholder?: string
-}) {
-  const { colors } = useTheme()
-
-  return (
-    <View className="flex-row items-center bg-surface-muted-hover border border-line-strong rounded-xl px-3 h-11 flex-1">
-      <TextInput
-        keyboardType="decimal-pad"
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder ?? "0"}
-        placeholderTextColor={colors.inkDisabled}
-        className="flex-1 text-base text-ink font-medium"
-        style={{ paddingVertical: 0 }}
-      />
-    </View>
-  )
-}
-
-function SegmentedControl<T extends string>({
-  options,
-  value,
-  onChange,
-  labels,
-}: {
-  options: T[]
-  value: T
-  onChange: (v: T) => void
-  labels?: Partial<Record<T, string>>
-}) {
-  return (
-    <View className="flex-row bg-surface-muted rounded-xl p-1 mt-1">
-      {options.map((opt) => {
-        const isActive = opt === value
-        return (
-          <TouchableOpacity
-            key={opt}
-            onPress={() => onChange(opt)}
-            className={`flex-1 py-3 rounded-lg items-center ${
-              isActive ? "bg-raised shadow-xs" : ""
-            }`}
-            activeOpacity={0.7}
-          >
-            <Text
-              className={`text-xs font-semibold capitalize ${
-                isActive ? "text-accent" : "text-ink-muted"
-              }`}
-            >
-              {labels?.[opt] ?? opt}
-            </Text>
-          </TouchableOpacity>
-        )
-      })}
-    </View>
-  )
-}
-
-function SportSelector({
-  value,
-  onChange,
-}: {
-  value: ManualActivityInput["type"]
-  onChange: (v: ManualActivityInput["type"]) => void
-}) {
-  const { colors } = useTheme()
-
-  const SPORT_ICONS: Record<ManualActivityInput["type"], React.ComponentProps<typeof Ionicons>["name"]> = {
-    run: "walk",
-    ride: "bicycle",
-    swim: "water",
-    walk: "footsteps",
-    hike: "trail-sign",
-  }
-
-  return (
-    <View className="flex-row flex-wrap gap-2 mt-1">
-      {SPORTS.map((sport) => {
-        const isActive = sport === value
-        return (
-          <TouchableOpacity
-            key={sport}
-            onPress={() => onChange(sport)}
-            activeOpacity={0.75}
-            className={`flex-row items-center gap-1.5 px-3 py-3 rounded-full border ${
-              isActive
-                ? "bg-accent border-accent"
-                : "bg-surface-muted-hover border-line-strong"
-            }`}
-          >
-            <Ionicons name={SPORT_ICONS[sport]} size={14} color={isActive ? colors.onAccent : colors.inkDisabled} />
-            <Text
-              className={`text-xs font-semibold ${isActive ? "text-on-accent" : "text-ink-secondary"}`}
-            >
-              {sport.charAt(0).toUpperCase() + sport.slice(1)}
-            </Text>
-          </TouchableOpacity>
-        )
-      })}
-    </View>
-  )
-}
-
-function DurationInput({
-  value,
-  onChange,
-}: {
-  value: DurationObj
-  onChange: (key: keyof DurationObj, v: number) => void
-}) {
-  const fields: { key: keyof DurationObj; label: string; max?: number }[] = [
-    { key: "hr", label: "hr" },
-    { key: "min", label: "min", max: 59 },
-    { key: "sec", label: "sec", max: 59 },
-  ]
-
-  return (
-    <View className="flex-row gap-2 mt-1">
-      {fields.map(({ key, label, max }) => (
-        <View key={key} className="flex-1 items-center">
-          <View className="bg-surface-muted-hover border border-line-strong rounded-xl h-11 w-full justify-center items-center">
-            <TextInput
-              keyboardType="number-pad"
-              value={String(value[key])}
-              onChangeText={(v) => {
-                const parsed = parseInt(v, 10) || 0
-                onChange(key, max !== undefined ? Math.min(parsed, max) : parsed)
-              }}
-              maxLength={2}
-              className="text-base font-bold text-ink text-center w-full"
-              style={{ paddingVertical: 0 }}
-            />
-          </View>
-          <Text className="text-xs text-ink-disabled mt-1 font-medium">{label}</Text>
-        </View>
-      ))}
-    </View>
-  )
-}
-
-function DateTimeInput({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string
-  onChange: (v: string) => void
-  placeholder?: string
-}) {
-  const { colors } = useTheme()
-
-  return (
-    <View className="bg-surface-muted-hover border border-line-strong rounded-xl px-3 h-11 flex-row items-center mt-1">
-      <Ionicons name="calendar-outline" size={16} color={colors.inkDisabled} style={{ marginRight: 6 }} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={placeholder ?? "YYYY-MM-DDTHH:mm"}
-        placeholderTextColor={colors.inkDisabled}
-        className="flex-1 text-sm text-ink"
-        style={{ paddingVertical: 0 }}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-    </View>
-  )
-}
-
-// A manual entry carries no polyline, so the distance is typed in by hand.
-export default function ManualUploadScreen() {
+export default function UploadScreen() {
   const router = useRouter()
   const { data: session } = useSession()
   const insets = useSafeAreaInsets()
   const { colors } = useTheme()
+  const reduced = useReducedMotion()
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null)
+  const positions = useRef<Record<string, number>>({})
+  const [gpx, setGpx] = useState(false)
+  const [entry, setEntry] = useState(() => ({ ...emptyEntry, startTime: localMinute(new Date()), description: "" }))
+  const [sport, setSport] = useState<ManualActivityInput["type"]>("run")
+  const [units, setUnits] = useState<Units>({ distanceUnit: "metric", elevUnitGain: "meters", elevUnitLoss: "meters" })
+  const [track, setTrack] = useState({ title: "", description: "" })
+  const [file, setFile] = useState<TrackFile | null>(null)
+  const [fileError, setFileError] = useState("")
+  const [attempted, setAttempted] = useState(false)
+  const [error, setError] = useState("")
+  const [pending, setPending] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [stage, setStage] = useState(0)
+  const lock = useRef(false)
+  const [footerHeight, setFooterHeight] = useState(0)
+  const opacity = useSharedValue(1)
+  const formStyle = useAnimatedStyle(() => ({ opacity: opacity.value }))
+  const { errors, start, end, ...metrics } = validateEntry(entry, units, new Date())
+  const titleError = attempted ? errors.title : undefined
 
-  const [formState, setFormState] = useState<FormState>({
-    distance: "",
-    duration: { hr: 0, min: 30, sec: 0 },
-    elevationGain: "",
-    elevationLoss: "",
-    type: "run",
-    startTime: getLocalDateTimeString(),
+  useEffect(() => {
+    if (!pending || !gpx) return
+    const timer = setInterval(() => setStage(i => (i + 1) % messages.length), 3500)
+    return () => clearInterval(timer)
+  }, [pending, gpx])
 
-    endTime: "",
-    title: "",
-    description: "",
-  })
+  function change(isTrack: boolean, key: "title" | "description", value: string) {
+    setError("")
+    if (isTrack) setTrack({ ...track, [key]: value })
+    else setEntry({ ...entry, [key]: value })
+  }
 
-  const [metaData, setMetaData] = useState<MetaData>({
-    distanceUnit: "metric",
-    elevUnitGain: "meters",
-    elevUnitLoss: "meters",
-  })
-
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [submitted, setSubmitted] = useState(false)
-  const [submitError, setSubmitError] = useState<string | null>(null)
-  const submitLock = useRef(false)
-
-  // Use durationToSeconds from @repo/units to validate duration > 0
-  const isTitleValid = (formState.title || "").trim().length > 0
-  const isDistanceValid = parseFloat(formState.distance || "0") > 0
-  const isDurationValid = durationToSeconds(formState.duration) > 0
-  const isFormValid = isTitleValid && isDistanceValid && isDurationValid
-
-  const updateField = <K extends keyof FormState>(key: K, value: FormState[K]) =>
-    setFormState((prev) => ({ ...prev, [key]: value }))
-
-  const updateMeta = <K extends keyof MetaData>(key: K, value: MetaData[K]) =>
-    setMetaData((prev) => ({ ...prev, [key]: value }))
-
-  const updateDuration = (key: keyof DurationObj, value: number) =>
-    setFormState((prev) => ({ ...prev, duration: { ...prev.duration, [key]: value } }))
-
-  const handleSubmit = async () => {
+  async function submit() {
     const userId = session?.user.id
-    if (!isFormValid || !userId || submitLock.current) return
-
-    setSubmitError(null)
-    let startTime: string | undefined
-    let endTime: string | undefined
-    try {
-      startTime = parseLocalDateTime(formState.startTime, "Start time")
-      endTime = parseLocalDateTime(formState.endTime, "End time")
-      if (startTime && endTime && Date.parse(endTime) < Date.parse(startTime)) {
-        throw new Error("End time must be at or after start time.")
-      }
-    } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Check your activity dates.")
+    if (!userId || lock.current) return
+    Keyboard.dismiss()
+    setError("")
+    if (gpx && !file) {
+      setFileError(fileError || "Choose a GPX file to upload.")
+      scroll.current?.scrollTo({ y: 0, animated: !reduced })
       return
     }
-
-    submitLock.current = true
-    setIsSubmitting(true)
-    try {
-      // The same envelope the web page posts: { source: "manual", data }.
-      const payload: { source: "manual"; data: ManualActivityInput } = {
-        source: "manual",
-        data: {
-          title: (formState.title || "").trim(),
-          description: (formState.description || "").trim() || undefined,
-          type: formState.type,
-          distance: parseFloat(formState.distance) || 0,
-          duration: formState.duration,           // { hr, min, sec } — accepted as-is
-          elevationGain: parseFloat(formState.elevationGain) || 0,
-          elevationLoss: parseFloat(formState.elevationLoss) || 0,
-          startTime,
-          endTime,
-          metaData,
-        },
-      }
-
-      const res = await authClient.$fetch<{ success: boolean }>(`${API_URL}/api/activities`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
-
-      if (res.error || !res.data?.success) {
-        setSubmitError(formatErrorMessage(res.error))
-        submitLock.current = false
+    if (!gpx) {
+      setAttempted(true)
+      const first = Object.keys(errors)[0]
+      if (first) {
+        const field = first === "min" || first === "sec" ? "hr" : first
+        scroll.current?.scrollTo({ y: positions.current[field] ?? 0, animated: !reduced })
         return
       }
+    }
 
+    lock.current = true
+    setStage(0)
+    setPending(true)
+    try {
+      let payload: Awaited<ReturnType<typeof gpxUpload>> | { source: "manual"; data: ManualActivityInput }
+      if (gpx && file) {
+        try {
+          payload = await gpxUpload(file, track.title, track.description)
+        } catch (issue) {
+          setFileError(issue instanceof Error ? issue.message : "Choose another GPX file.")
+          scroll.current?.scrollTo({ y: 0, animated: !reduced })
+          return
+        }
+      } else {
+        payload = {
+          source: "manual",
+          data: {
+            ...metrics, title: entry.title.trim(), description: entry.description.trim(), type: sport,
+            startTime: start.toISOString(), endTime: entry.endTime ? end.toISOString() : undefined, metaData: units,
+          },
+        }
+      }
+      const result = await authClient.$fetch<{ success: boolean }>(`${API_URL}/api/activities`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-page-account": userId },
+        body: JSON.stringify(payload),
+      })
+      if (!result.data?.success) {
+        const fallback = "Couldn’t save your activity. Try again in a moment."
+        const status = result.error?.status
+        setError(status === 400 ? formatUploadError(result.error, fallback)
+          : status === 413 ? "This upload is too large. Choose a smaller GPX file."
+            : status === 401 || status === 403 ? "Sign back in to your account to save this activity." : fallback)
+        return
+      }
       invalidateActivitiesCache(userId)
-      setSubmitted(true)
-    } catch (error) {
-      console.warn("Could not submit manual activity:", error)
-      setSubmitError("Could not connect to the server. Please check your connection and try again.")
-      submitLock.current = false
+      setSaved(true)
+    } catch {
+      setError("Couldn’t connect. Check your internet connection and try again.")
     } finally {
-      setIsSubmitting(false)
+      lock.current = false
+      setPending(false)
     }
   }
 
-  const handleGoBack = () => {
-    if (router.canGoBack()) {
-      router.back()
-    } else {
-      router.replace("/(app)/dashboard")
-    }
-  }
-
+  const label = pending ? (gpx ? messages[stage] : "Saving…") : gpx ? "Upload activity" : "Save activity"
   return (
     <View className="flex-1 bg-page">
       <ThemeStatusBar translucent backgroundColor="transparent" />
-
-      <PageHeader title="Log activity" onBack={handleGoBack} disabled={isSubmitting} />
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 80 }}
-        className="flex-1"
-      >
-        <View className="pt-4">
-
-          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
-            Distance and time
-          </Text>
-
-          <SectionCard>
-            <FieldLabel label="Distance" required />
-            <View className="flex-row gap-2 items-end">
-              <NumericInput
-                value={formState.distance}
-                onChangeText={(v) => updateField("distance", v)}
-                placeholder="0.00"
-              />
-              <View className="w-28">
-                <SegmentedControl<DistanceUnit>
-                  options={DISTANCE_UNITS}
-                  value={metaData.distanceUnit}
-                  onChange={(v) => updateMeta("distanceUnit", v)}
-                  labels={{ metric: "km", imperial: "mi" }}
-                />
-              </View>
-            </View>
-
-            <View className="h-px bg-line-muted my-4" />
-
-            <FieldLabel label="Duration" required />
-            <DurationInput value={formState.duration} onChange={updateDuration} />
-          </SectionCard>
-
-          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
-            Elevation
-          </Text>
-
-          <SectionCard>
-            <View className="flex-row gap-4">
-              <View className="flex-1">
-                <FieldLabel label="Gain" />
-                <NumericInput
-                  value={formState.elevationGain}
-                  onChangeText={(v) => updateField("elevationGain", v)}
-                  placeholder="0"
-                />
-                <SegmentedControl<ElevationUnit>
-                  options={ELEVATION_UNITS}
-                  value={metaData.elevUnitGain}
-                  onChange={(v) => updateMeta("elevUnitGain", v)}
-                  labels={{ meters: "m", feet: "ft" }}
-                />
-              </View>
-              <View className="flex-1">
-                <FieldLabel label="Loss" />
-                <NumericInput
-                  value={formState.elevationLoss}
-                  onChangeText={(v) => updateField("elevationLoss", v)}
-                  placeholder="0"
-                />
-                <SegmentedControl<ElevationUnit>
-                  options={ELEVATION_UNITS}
-                  value={metaData.elevUnitLoss}
-                  onChange={(v) => updateMeta("elevUnitLoss", v)}
-                  labels={{ meters: "m", feet: "ft" }}
-                />
-              </View>
-            </View>
-          </SectionCard>
-
-          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
-            Sport
-          </Text>
-
-          <SectionCard>
-            <SportSelector value={formState.type} onChange={(v) => updateField("type", v)} />
-          </SectionCard>
-
-          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
-            Timing
-          </Text>
-
-          <SectionCard>
-            <FieldLabel label="Start time" />
-            <DateTimeInput
-              value={formState.startTime}
-              onChange={(v) => updateField("startTime", v)}
-              placeholder="YYYY-MM-DDTHH:mm"
-            />
-
-            <View className="h-px bg-line-muted my-4" />
-
-            <FieldLabel label="End time" />
-            <DateTimeInput
-              value={formState.endTime}
-              onChange={(v) => updateField("endTime", v)}
-              placeholder="YYYY-MM-DDTHH:mm (optional)"
-            />
-          </SectionCard>
-
-          <Text className="px-5 pt-2 pb-3 text-xl font-extrabold tracking-tight text-ink">
-            Details
-          </Text>
-
-          <SectionCard>
-            <FieldLabel label="Title" required />
-            <View className="bg-surface-muted-hover border border-line-strong rounded-xl px-3 h-11 flex-row items-center">
-              <TextInput
-                value={formState.title}
-                onChangeText={(v) => updateField("title", v)}
-                placeholder="e.g. Morning Run"
-                placeholderTextColor={colors.inkDisabled}
-                className="flex-1 text-base text-ink"
-                style={{ paddingVertical: 0 }}
-                maxLength={100}
-              />
-            </View>
-
-            <View className="h-px bg-line-muted my-4" />
-
-            <FieldLabel label="Description" />
-            <View className="bg-surface-muted-hover border border-line-strong rounded-xl px-3 py-2.5">
-              <TextInput
-                value={formState.description}
-                onChangeText={(v) => updateField("description", v)}
-                placeholder="How'd it go? Share more about your activity..."
-                placeholderTextColor={colors.inkDisabled}
-                className="text-sm text-ink"
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
-                style={{ minHeight: 90 }}
-                maxLength={500}
-              />
-            </View>
-            {(formState.description || "").length > 400 && (
-              <Text className="text-right text-xs text-ink-disabled mt-1">
-                {(formState.description || "").length}/500
-              </Text>
-            )}
-          </SectionCard>
-
-        </View>
-      </ScrollView>
-
-      <View
-        style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-        className="absolute bottom-0 left-0 right-0 bg-surface border-t border-line px-4 pt-3"
-      >
-        {submitError && (
-          <Text accessibilityRole="alert" className="mb-2 text-center text-sm text-danger-text">{submitError}</Text>
-        )}
-        {!isFormValid && (
-          <Text className="text-xs text-ink-disabled text-center mb-2 italic">
-            Title, distance, and duration are required.
-          </Text>
-        )}
-        <TouchableOpacity
-          onPress={handleSubmit}
-          disabled={!isFormValid || isSubmitting || submitted}
-          activeOpacity={0.85}
-          style={
-            isFormValid && !isSubmitting
-              ? {
-                  shadowColor: colors.accent,
-                  shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.3,
-                  shadowRadius: 8,
-                  elevation: 4,
-                }
-              : undefined
-          }
-          className={`h-12 rounded-2xl items-center justify-center flex-row gap-2 ${
-            isFormValid && !isSubmitting
-              ? "bg-accent"
-              : "bg-disabled"
-          }`}
-        >
-          {isSubmitting ? (
-            <>
-              <ActivityIndicator size="small" color={colors.onAccent} />
-              <Text className="text-on-accent font-bold text-sm">Saving...</Text>
-            </>
-          ) : (
-            <>
-              <Ionicons
-                name="checkmark-circle"
-                size={18}
-                color={isFormValid ? colors.onAccent : colors.inkDisabled}
-              />
-              <Text
-                className={`font-bold text-sm ${
-                  isFormValid ? "text-on-accent" : "text-ink-disabled"
-                }`}
-              >
-                Save activity
-              </Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
-      <ActionModal
-        visible={submitted}
-        title="Activity saved"
-        description="Your activity has been published to your feed."
-        icon="checkmark-circle"
-        iconVariant="success"
-        primaryText="Go to Dashboard"
-        onPrimaryPress={() => router.replace("/(app)/dashboard")}
-        closeOnBackdropPress={false}
-      />
+      <PageHeader title="Log activity" disabled={pending} onBack={() => router.canGoBack() ? router.back() : router.replace("/(app)/dashboard")} />
+      <KeyboardProvider>
+        <KeyboardAwareScrollView ref={scroll} bottomOffset={Math.max(0, footerHeight - insets.bottom) + 24} keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 16, paddingBottom: 16 }}>
+          <View className="w-full max-w-xl self-center gap-4" pointerEvents={pending ? "none" : "auto"}>
+            <Pair tabs labels={["Manual entry", "GPX file"]} second={gpx} select={value => {
+              if (value === gpx) return
+              Keyboard.dismiss()
+              if (!reduced) {
+                opacity.value = 0.65
+                opacity.value = withTiming(1, { duration: 210 })
+              }
+              setError("")
+              setGpx(value)
+            }} />
+            <Animated.View style={formStyle}>
+              {(["manual", "gpx"] as const).map(kind => {
+                const isTrack = kind === "gpx"
+                const draft = isTrack ? track : entry
+                const fieldError = isTrack ? undefined : titleError
+                return (
+                  <View key={kind} style={{ display: isTrack === gpx ? "flex" : "none" }}
+                    className="bg-surface rounded-2xl border border-line p-4 gap-4">
+                    {isTrack && <FileField file={file} error={fileError} select={(next, message) => {
+                      setFile(next)
+                      setFileError(message)
+                      setError("")
+                    }} />}
+                    <Field label="Title" optional={isTrack} error={fieldError}>
+                      <Input accessibilityLabel="Title" invalid={!!fieldError} value={draft.title} maxLength={100}
+                        placeholder={isTrack ? file ? gpxTitle(file.name) : "Defaults to file name" : "Morning run"}
+                        onChangeText={text => change(isTrack, "title", text)} />
+                    </Field>
+                    {!isTrack && <ManualFields entry={entry} sport={sport} units={units}
+                      position={(key, y) => { positions.current[key] = y }}
+                      change={(key, value) => { setEntry({ ...entry, [key]: value }); setError("") }}
+                      setSport={value => { setSport(value); setError("") }}
+                      setUnits={value => { setUnits(value); setError("") }}
+                      errors={attempted ? errors : { min: errors.min, sec: errors.sec, endTime: errors.endTime }} />}
+                    <Field label="Description" optional>
+                      <Input accessibilityLabel="Description" multiline textAlignVertical="top" maxLength={1000}
+                        value={draft.description} placeholder="How did it go?" onChangeText={text => change(isTrack, "description", text)} />
+                    </Field>
+                  </View>
+                )
+              })}
+            </Animated.View>
+          </View>
+        </KeyboardAwareScrollView>
+        <KeyboardStickyView offset={{ opened: insets.bottom }}>
+          <View onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}
+            className="border-t border-line bg-surface px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
+            {error && <Text accessibilityRole="alert" className="mb-3 rounded-xl p-3 bg-danger-soft text-danger-text">{error}</Text>}
+            <Pressable accessibilityRole="button" onPress={submit} disabled={pending || saved}
+              className="w-full max-w-xl self-center rounded-xl bg-accent active:bg-accent-pressed min-h-12 flex-row items-center justify-center gap-2 py-3">
+              {pending && <ActivityIndicator color={colors.onAccent} />}
+              <Animated.Text key={label} accessibilityLiveRegion="polite" entering={FadeIn.duration(150)}
+                style={{ color: colors.onAccent, fontSize: 17, fontWeight: "700" }}>{label}</Animated.Text>
+            </Pressable>
+          </View>
+        </KeyboardStickyView>
+      </KeyboardProvider>
+      <ActionModal visible={saved} title="Activity saved" description="Your activity is in your feed."
+        icon="checkmark-circle" iconVariant="success" primaryText="Go to dashboard"
+        onPrimaryPress={() => router.replace("/(app)/dashboard")} closeOnBackdropPress={false} />
     </View>
   )
 }

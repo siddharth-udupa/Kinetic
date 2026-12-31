@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm"
 import { db } from "../db"
 import { activities } from "../schema"
+import { workoutTime } from "./workoutTime"
 
 type Workout = { id: string, title: string, type: typeof activities.$inferSelect.type, day: number }
 
@@ -9,8 +10,7 @@ export async function getWeeklyStreak(userId: string, timeZone: string, now = ne
   // local creation timestamp. Compare calendar dates so DST cannot shorten a week.
   const result = await db.execute<{ weeksAgo: number, workouts: Workout[] | null }>(sql`
     WITH local_times AS (
-      SELECT activity_id, title, type,
-        coalesce(start_time AT TIME ZONE 'UTC', created_at::timestamptz) AS started
+      SELECT activity_id, title, type, ${workoutTime} AS started
       FROM ${activities}
       WHERE user_id = ${userId}
     ), dates AS (

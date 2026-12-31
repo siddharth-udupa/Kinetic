@@ -20,6 +20,7 @@ import { COLORS } from "@repo/shared"
 import { hitLegs, type Waypoint } from "@repo/validation"
 import WaypointBadge, { pointLabel } from "./editor/WaypointBadge"
 import RouteTrace from "./RouteTrace"
+import { recordingSegments } from "@/lib/recorderStats"
 import { useTheme } from "@/hooks/useTheme"
 
 const archiveUrl = resolveArchiveUrl(process.env.EXPO_PUBLIC_PMTILES_URL)
@@ -69,8 +70,16 @@ export type MapProps = {
   style?: StyleProp<ViewStyle>
   boundsPadding?: { top: number; bottom: number; left: number; right: number }
   userLocation?: { latitude: number; longitude: number } | null
-  livePoints?: Array<{ latitude: number; longitude: number }>
-  recenterTrigger?: number
+  livePoints?: Array<{ latitude: number; longitude: number; pausedDurationMs?: number }>
+  recorder?: {
+    showLocation: boolean
+    follow: "heading" | "default" | undefined
+    onDismissFollow: () => void
+    pitch: number
+    compassPosition: { top: number; right: number }
+    duration: number
+    northUp: boolean
+  }
   /** Forward map taps to the active placement tool. */
   isPicking?: boolean
   onPickLocation?: (fix: { lat: number; lng: number }) => void
@@ -177,7 +186,7 @@ export default function MapView({
   boundsPadding,
   userLocation,
   livePoints,
-  recenterTrigger,
+  recorder,
   isPicking = false,
   onPickLocation,
 }: MapProps) {
@@ -187,8 +196,10 @@ export default function MapView({
   // Feed previews have no picker. Explicit providers already account for map overrides.
   const providerId = selectedProviderId ?? getTileProviderForScheme(DEFAULT_TILE_PROVIDER, isDark ? "dark" : "light")
 
+  const recording = !!recorder
   const decodedRoutes = useMemo(() => {
-    if (livePoints && livePoints.length > 0) {
+    if (recording) return []
+    if (livePoints?.length) {
       return [
         {
           id: "live",
@@ -210,7 +221,7 @@ export default function MapView({
         points: decodePolyline(route.polyline),
       }))
       .filter((route) => route.points.length >= 2)
-  }, [livePoints, routes, encodedPolyline])
+  }, [livePoints, routes, encodedPolyline, recording])
 
   /* A response with no selection yet (the first route is the best one) and an
      id that no longer exists both fall back to the first route. */
@@ -226,6 +237,18 @@ export default function MapView({
     GeoJSON.LineString,
     RouteProperties
   > | null = useMemo(() => {
+    if (livePoints) {
+      const segments = recordingSegments(livePoints)
+      if (!segments.length) return null
+      return {
+        type: "FeatureCollection",
+        features: segments.map(coordinates => ({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates },
+          properties: { id: "live", active: true },
+        })),
+      }
+    }
     if (decodedRoutes.length === 0) return null
 
     const features = decodedRoutes.map<
@@ -252,7 +275,7 @@ export default function MapView({
         ...features.filter((feature) => feature.properties.active),
       ],
     }
-  }, [decodedRoutes, activeId, editing])
+  }, [decodedRoutes, activeId, editing, livePoints])
 
   // GeoJSONSource stringifies objects on each render, including unrelated
   // edits such as typing a name. Serialize a long route only when it changes.
@@ -348,7 +371,7 @@ export default function MapView({
 
   const activeProvider = tileProviders[providerId] || tileProviders[DEFAULT_TILE_PROVIDER]
 
-  const pointCount = decodedRoutes.reduce(
+  const pointCount = livePoints?.length ?? decodedRoutes.reduce(
     (total, route) => total + route.points.length,
     0,
   )
@@ -421,7 +444,9 @@ export default function MapView({
         touchPitch={false}
         attribution={false}
         logo={false}
-        compass={false}
+        compass={!!recorder}
+        compassPosition={recorder?.compassPosition}
+        compassHiddenFacingNorth={!recorder}
         /* Only armed while picking, so ordinary taps keep their normal meaning. */
         onPress={
           isPicking && onPickLocation
@@ -439,17 +464,25 @@ export default function MapView({
           minZoom={Math.max(2, providerMinZoom)}
           maxZoom={providerMaxZoom}
           initialViewState={editor.initialView ?? defaultView}
-        /> : <Camera
-          key={recenterTrigger ? `recenter-${recenterTrigger}` : undefined}
+        /> : recorder ? (
+          <Camera
+            initialViewState={{ ...defaultView, zoom: Math.min(16, providerMaxZoom) }}
+            maxZoom={providerMaxZoom}
+            minZoom={Math.max(2, providerMinZoom)}
+            trackUserLocation={recorder.showLocation ? recorder.follow : undefined}
+            onTrackUserLocationChange={({ nativeEvent: { trackUserLocation: mode } }) => {
+              if (recorder.showLocation && !mode) recorder.onDismissFollow()
+            }}
+            pitch={recorder.pitch}
+            bearing={recorder.northUp ? 0 : undefined}
+            duration={recorder.duration}
+            easing="ease"
+          />
+        ) : <Camera
           maxZoom={providerMaxZoom}
           minZoom={Math.max(2, providerMinZoom)}
-          duration={recenterTrigger ? 500 : 0}
-          {...(recenterTrigger && userLocation
-            ? {
-                center: [userLocation.longitude, userLocation.latitude],
-                zoom: Math.min(16, providerMaxZoom),
-              }
-            : viewBounds
+          duration={0}
+          {...(viewBounds
             ? {
                 bounds: viewBounds,
                 padding: boundsPadding || { top: 24, bottom: 24, left: 24, right: 24 },
@@ -548,7 +581,8 @@ export default function MapView({
           </GeoJSONSource>
         )}
 
-        {userLocationGeoJSON && (
+        {recorder?.showLocation && <MapLibreModule.NativeUserLocation mode="heading" />}
+        {!recorder && userLocationGeoJSON && (
           <GeoJSONSource id="userLocationSource" data={userLocationGeoJSON}>
             <Layer
               id="userLocationHalo"

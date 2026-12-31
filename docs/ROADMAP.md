@@ -163,16 +163,16 @@ When this works reliably on both platforms, move on.
 
 Build the underlying data model first.
 
-- [ ] User profile
-- [ ] Profile page
-- [ ] Avatar/profile image
-- [ ] Bio/basic profile information
-- [ ] Follow user
-- [ ] Unfollow user
-- [ ] Followers list
-- [ ] Following list
-- [ ] User search
-- [ ] Activity visibility rules
+- [x] User profile (mobile)
+- [x] Profile page (mobile You)
+- [x] Avatar/profile image (mobile)
+- [x] Bio/basic profile information (mobile)
+- [x] Follow user (mobile, shared cards)
+- [x] Unfollow user (mobile)
+- [x] Followers list and removal (mobile)
+- [x] Following list (mobile)
+- [x] User search (mobile, exact username or profile link)
+- [ ] Activity visibility rules beyond owner-only access
 
 ### Feed
 
@@ -199,21 +199,22 @@ Build the underlying data model first.
 
 **Goal:** Give users a place that represents their activity history.
 
-- [ ] Profile header
-- [ ] Profile statistics
-- [ ] Activity history
-- [ ] Recent activities
-- [ ] Activity totals
-- [ ] Basic charts/stat summaries
-- [ ] Follow/follower counts
-- [ ] Edit profile
-- [ ] Privacy controls
+- [x] Profile header (mobile You)
+- [x] Profile statistics (mobile weekly overview)
+- [x] Activity history (mobile search and filters)
+- [x] Recent activities (mobile)
+- [x] Private activity photos and gallery (mobile)
+- [x] Activity totals (mobile)
+- [x] Basic charts/stat summaries (mobile)
+- [x] Follow/follower counts (mobile)
+- [x] Edit profile (mobile)
+- [x] Profile sharing controls (mobile, opt-in with revocable links)
 
 Optional later:
 
-- [ ] Personal records
-- [ ] Yearly statistics
-- [ ] Monthly statistics
+- [x] Personal records (mobile)
+- [x] Yearly statistics (mobile)
+- [x] Monthly statistics (mobile)
 - [ ] Training volume
 
 ---
@@ -244,13 +245,13 @@ Later:
 
 **Goal:** Make the application usable once there are more users.
 
-- [ ] Search users
+- [x] Search users (mobile, exact username)
 - [ ] Search activities if applicable
 - [ ] User discovery
 - [ ] Basic filtering
 - [ ] Activity type filters
 - [ ] Date filters
-- [ ] Profile navigation from search
+- [x] Profile navigation from search (mobile)
 
 Do not build an elaborate recommendation engine yet.
 
@@ -264,10 +265,10 @@ Choose a manageable subset first.
 
 - [ ] Activity route rendering improvements
 - [ ] Route statistics
-- [ ] Basic segments
-- [ ] Segment matching
+- [x] Basic segments (mobile, private)
+- [x] Segment matching (continuous timed GPS, same athlete and sport)
 - [ ] Segment leaderboard
-- [ ] Personal segment record
+- [x] Personal segment record (fastest pass per workout)
 - [ ] Route/segment exploration
 
 Optional:
@@ -285,23 +286,25 @@ Optional:
 
 Start with simple aggregation.
 
-- [ ] Weekly distance
-- [ ] Weekly activity count
-- [ ] Monthly distance
-- [ ] Monthly activity count
-- [ ] Elevation totals
-- [ ] Time spent training
-- [ ] Activity-type breakdown
-- [ ] Historical graphs
+- [x] Weekly distance (mobile)
+- [x] Weekly activity count (mobile)
+- [x] Monthly distance (mobile)
+- [x] Monthly activity count (mobile)
+- [x] Elevation totals (mobile)
+- [x] Time spent training (mobile)
+- [x] Activity-type breakdown (mobile)
+- [x] Historical graphs (mobile, 12 weeks)
 
 Then:
 
-- [ ] Personal records
-- [ ] Best pace
-- [ ] Longest activity
-- [ ] Highest elevation
+- [x] Personal records (mobile)
+- [x] Best pace (continuous timed sections)
+- [x] Longest activity (per sport)
+- [x] Highest elevation gain (per sport)
 - [x] Training streaks (weekly, web and mobile dashboards)
-- [ ] Yearly summary
+- [x] Private effort ratings and weekly comparison with coverage (mobile)
+- [x] Pace calculator and recent 5K and 10K estimates with observed error (mobile)
+- [x] Yearly summary and lifetime totals by sport (mobile)
 
 ### Important
 
@@ -315,12 +318,12 @@ First make sure the raw activity data and aggregation pipeline are correct.
 
 **Goal:** Add a basic motivation/game layer.
 
-- [ ] Create goal
-- [ ] Distance goal
-- [ ] Time goal
-- [ ] Activity-count goal
-- [ ] Progress tracking
-- [ ] Goal completion
+- [x] Create goal (weekly, per sport or all sports, mobile)
+- [x] Distance goal
+- [x] Time goal
+- [x] Activity-count goal
+- [x] Progress tracking
+- [x] Goal completion
 - [ ] Basic challenge model
 - [ ] Challenge progress
 
@@ -634,7 +637,7 @@ Possible later features:
 - [ ] Segment exploration
 - [ ] Advanced leaderboards
 - [ ] Training plans
-- [ ] Gear tracking
+- [x] Gear tracking (mobile, private workout assignments and mileage)
 - [ ] Personal records
 - [ ] Advanced statistics
 - [ ] Challenges

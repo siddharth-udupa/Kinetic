@@ -1,3 +1,7 @@
+import type { ActivityTypes } from "@repo/types"
+
+export const RECORDING_SPORTS = ["run", "ride", "walk", "hike"] as const satisfies readonly ActivityTypes[]
+
 export function feedSport(type: string) {
   const sport = type?.toLowerCase() ?? ""
   if (sport.includes("walk")) return { label: "Walk", icon: "walk" } as const

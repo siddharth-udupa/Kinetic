@@ -1,126 +1,141 @@
-import { useRef } from "react"
-import { Pressable, View, Text } from "react-native"
-import GpsHeaderBanner from "./GpsHeaderBanner"
-import type { MetricsBarRect } from "./FullScreenMetrics"
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons"
+import type BottomSheet from "@gorhom/bottom-sheet"
+import { type BottomSheetHandleProps, TouchableOpacity, useBottomSheetSpringConfigs } from "@gorhom/bottom-sheet"
+import type { ActivityTypes } from "@repo/types"
+import { useEffect, useRef } from "react"
+import { BackHandler, StyleSheet, View } from "react-native"
+import Animated, {
+  Extrapolation, interpolate, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue,
+} from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { scheduleOnRN } from "react-native-worklets"
+import { FeedText } from "@/components/FeedText"
+import { feedSport } from "@/components/feedSport"
+import ActionModal from "@/components/ui/ActionModal"
 import type { LocationStatus, RecorderState } from "@/hooks/useActivityRecorder"
+import { useTheme } from "@/hooks/useTheme"
+import FullScreenMetrics, { type LiveMetrics, Reading } from "./FullScreenMetrics"
+import GpsHeaderBanner from "./GpsHeaderBanner"
 
-export type LiveMetricsCardProps = {
-  timeValue: string
-  secondaryValue: string
-  secondaryLabel: string
-  distanceValue: string
-  distanceUnit: string
-  status: RecorderState
-  locationStatus?: LocationStatus
-  isBackgroundActive: boolean
-  onExpand?: (rect: MetricsBarRect | null) => void
-  onRequestPermissions?: () => void
-}
+export const COMPACT_HEIGHT = 152
+const STOPS = [COMPACT_HEIGHT, "100%"]
+const HEADER_HEIGHT = 48
 
-type MetricCellProps = {
-  value: string
-  label: string
-}
-
-function MetricCell({ value, label }: MetricCellProps) {
+function Handle({ animatedIndex }: BottomSheetHandleProps) {
+  const indicator = useAnimatedStyle(() => ({
+    opacity: interpolate(animatedIndex.value, [0.86, 1], [1, 0], Extrapolation.CLAMP),
+  }))
   return (
-    <View className="flex-1 items-center px-1">
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.68}
-        className="text-ink text-[29px] font-black tracking-tight"
-        style={{ fontVariant: ["tabular-nums"] }}
-      >
-        {value}
-      </Text>
-      <Text
-        numberOfLines={1}
-        className="mt-1 text-xs font-semibold text-ink-muted"
-      >
-        {label}
-      </Text>
+    <View style={{ height: 20 }} className="items-center justify-center">
+      <Animated.View style={indicator} className="h-1 w-10 rounded-full bg-line-strong" />
     </View>
   )
 }
 
-export default function LiveMetricsCard({
-  timeValue,
-  secondaryValue,
-  secondaryLabel,
-  distanceValue,
-  distanceUnit,
-  status,
-  locationStatus,
-  isBackgroundActive,
-  onExpand,
-  onRequestPermissions,
-}: LiveMetricsCardProps) {
-  const canExpand = !!onExpand && (status === "recording" || status === "paused")
-  const needsPermission =
-    !!onRequestPermissions &&
-    (locationStatus === "denied" || locationStatus === "disabled")
+export default function LiveMetricsCard({ height, expanded, onExpandedChange, status, activityType,
+  locationStatus, isBackgroundActive, metrics, onChangeSport, onRetry, focused }: {
+  height: number
+  expanded: boolean
+  onExpandedChange: (expanded: boolean) => void
+  status: RecorderState
+  activityType: ActivityTypes
+  locationStatus: LocationStatus
+  isBackgroundActive: boolean
+  metrics: LiveMetrics
+  onChangeSport: () => void
+  onRetry: () => void
+  focused: boolean
+}) {
+  const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
+  const reduced = useReducedMotion()
+  const sheet = useRef<BottomSheet>(null)
+  const index = useSharedValue(0)
+  const spring = useBottomSheetSpringConfigs({
+    damping: 32, stiffness: 300, mass: 0.9, overshootClamping: true,
+  })
+  const sport = feedSport(activityType)
+  const idle = status === "idle"
+  const topSpace = Math.max(insets.top + 4 - 20, 0)
+  const availableHeight = Math.max(0, height - topSpace - 20 - HEADER_HEIGHT)
 
-  const cardRef = useRef<View | null>(null)
+  useAnimatedReaction(() => index.value, (value, prev) => {
+    if ((value === 0 || value === 1) && value !== prev) scheduleOnRN(onExpandedChange, value === 1)
+  })
+  useEffect(() => {
+    if (!expanded || !focused) return
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      sheet.current?.collapse()
+      return true
+    })
+    return () => back.remove()
+  }, [expanded, focused])
 
-  const handlePress = () => {
-    if (canExpand) {
-      const node = cardRef.current
-      if (!node) {
-        onExpand?.(null)
-        return
-      }
-      // Measured at tap time so the expansion starts exactly over the bar.
-      node.measureInWindow((x, y, width, height) => {
-        onExpand?.({ x, y, width, height })
-      })
-      return
-    }
+  const surface = useAnimatedStyle(() => ({
+    borderTopLeftRadius: 28 * (1 - index.value),
+    borderTopRightRadius: 28 * (1 - index.value),
+  }))
+  const header = useAnimatedStyle(() => ({
+    marginTop: interpolate(index.value, [0.75, 1], [0, topSpace], Extrapolation.CLAMP),
+  }))
+  const compact = useAnimatedStyle(() => ({
+    opacity: interpolate(index.value, [0, 0.24], [1, 0], Extrapolation.CLAMP),
+  }))
+  const full = useAnimatedStyle(() => ({
+    opacity: interpolate(index.value, [0.14, 0.56], [0, 1], Extrapolation.CLAMP),
+    transform: [{ translateY: reduced ? 0 : -32 * (1 - index.value) }],
+  }))
 
-    if (needsPermission) onRequestPermissions?.()
+  function toggle() {
+    if (expanded) sheet.current?.collapse()
+    else sheet.current?.expand()
   }
 
-  const isPressable = canExpand || needsPermission
-
   return (
-    <Pressable
-      onPress={handlePress}
-      disabled={!isPressable}
-      accessibilityRole={isPressable ? "button" : undefined}
-      accessibilityLabel={
-        canExpand
-          ? "Live stats. Expand to full screen"
-          : needsPermission
-            ? "Location problem. Tap to grant access"
-            : undefined
-      }
-      className="mx-3 mb-2 active:opacity-90"
-    >
-      <View
-        ref={cardRef}
-        className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card"
-      >
-        <GpsHeaderBanner
-          status={status}
-          locationStatus={locationStatus}
-          isBackgroundActive={isBackgroundActive}
-          canExpand={canExpand}
-        />
-
-        <View className="h-px bg-line-muted" />
-
-        <View className="flex-row items-center px-2 py-4">
-          <MetricCell value={timeValue} label="Time" />
-
-          <View className="h-10 w-px bg-line" />
-
-          <MetricCell value={secondaryValue} label={secondaryLabel} />
-
-          <View className="h-10 w-px bg-line" />
-
-          <MetricCell value={distanceValue} label={`Distance (${distanceUnit})`} />
+    <ActionModal visible presentation="docked" sheetRef={sheet} index={0}
+      snapPoints={STOPS} animatedIndex={index} handleComponent={Handle} animationConfigs={spring}
+      style={[{ backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.14,
+        shadowRadius: 14, shadowOffset: { width: 0, height: -3 }, elevation: 8 }, surface]}>
+      <View style={{ paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }}>
+        <Animated.View style={[styles.header, header]}>
+          <TouchableOpacity onPress={onChangeSport} disabled={!idle}
+            accessibilityRole={idle ? "button" : "text"}
+            accessibilityLabel={idle ? `Change sport, currently ${sport.label}` : sport.label}
+            style={{ ...styles.sport, backgroundColor: idle ? colors.accentSoft : colors.surface }}>
+            <MaterialCommunityIcons name={sport.icon} size={23} color={colors.accent} />
+            <FeedText weight="700" className="text-base text-ink" maxFontSizeMultiplier={1.15}>{sport.label}</FeedText>
+            {idle && <Ionicons name="chevron-down" size={15} color={colors.accentText} />}
+          </TouchableOpacity>
+          <View className="flex-1 items-end">
+            <GpsHeaderBanner {...{ status, locationStatus, isBackgroundActive, onRetry }} />
+          </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? "Show map" : "Expand live stats"}
+            accessibilityState={{ expanded }} onPress={toggle} style={styles.toggle}>
+            <Ionicons name={expanded ? "map-outline" : "expand-outline"} size={21} color={colors.ink} />
+          </TouchableOpacity>
+        </Animated.View>
+        <View>
+          <Animated.View aria-hidden={expanded} pointerEvents={expanded ? "none" : "auto"} style={compact}>
+            <TouchableOpacity onPress={toggle} accessibilityRole="button" accessibilityHint="Expand live stats"
+              style={styles.compact}>
+              <Reading metric={metrics.time} size={29} />
+              <Reading metric={metrics.motion} size={29} />
+              <Reading metric={metrics.distance} size={29} />
+            </TouchableOpacity>
+          </Animated.View>
+          <Animated.View aria-hidden={!expanded} pointerEvents="none" style={[styles.full, full]}>
+            <FullScreenMetrics metrics={metrics} height={availableHeight} />
+          </Animated.View>
         </View>
       </View>
-    </Pressable>
+    </ActionModal>
   )
 }
+
+const styles = StyleSheet.create({
+  header: { height: HEADER_HEIGHT, flexDirection: "row", alignItems: "center", gap: 6 },
+  sport: { height: 44, paddingHorizontal: 12, borderRadius: 22, flexDirection: "row", alignItems: "center", gap: 6 },
+  toggle: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  full: { position: "absolute", left: 0, right: 0, top: 0 },
+  compact: { height: COMPACT_HEIGHT - HEADER_HEIGHT - 20, flexDirection: "row", paddingTop: 6 },
+})

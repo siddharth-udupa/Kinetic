@@ -57,6 +57,55 @@
       "when": 1797749476627,
       "tag": "0007_damp_quentin_quire",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798511767715,
+      "tag": "0008_personal_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798512332014,
+      "tag": "0009_weekly_training",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798531194015,
+      "tag": "0010_athlete_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798532211297,
+      "tag": "0011_profile_sharing",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798533219701,
+      "tag": "0012_activity_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798550675847,
+      "tag": "0013_personal_segments",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798551846418,
+      "tag": "0014_athlete_gear",
+      "breakpoints": true
     }
   ]
 }

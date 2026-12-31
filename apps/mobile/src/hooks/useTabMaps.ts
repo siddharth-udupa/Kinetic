@@ -21,7 +21,7 @@ export function useTabMaps(active: boolean, initiallyReady = false) {
     const warning = AppState.addEventListener("memoryWarning", release)
     return () => {
       clearTimeout(timer)
-      warning.remove()
+      warning?.remove()
     }
   }, [active, ready])
 

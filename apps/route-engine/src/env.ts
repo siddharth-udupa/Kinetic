@@ -1,3 +1,4 @@
+import { routingUrl } from "@repo/validation/routing-url"
 import { config } from "dotenv"
 
 config({ path: ".env", quiet: true })
@@ -9,9 +10,12 @@ function port(value: string | undefined) {
   return parsed
 }
 
-export const env = {
-  host: process.env.HOST?.trim() || "127.0.0.1",
-  port: port(process.env.PORT),
-  /** No trailing slash, so callers can append `/route` directly. */
-  valhallaUrl: (process.env.VALHALLA_URL?.trim() || "http://localhost:8002").replace(/\/+$/, ""),
+// Only the standalone server binds a socket. Vercel supplies its own listener.
+export function listenOptions() {
+  return { host: process.env.HOST?.trim() || "127.0.0.1", port: port(process.env.PORT) }
+}
+
+export const valhallaUrl = routingUrl("VALHALLA_URL", process.env)
+if (!valhallaUrl) {
+  console.error("[route-engine] Set VALHALLA_URL to a reachable Valhalla HTTP(S) base URL.")
 }

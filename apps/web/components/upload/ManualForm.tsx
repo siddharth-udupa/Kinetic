@@ -5,7 +5,7 @@ import { Bike, Footprints, Mountain, PersonStanding, Waves } from "lucide-react"
 import { ACTIVITY_TYPES, type ActivityTypes } from "@repo/types"
 import SegmentedControl from "@/components/SegmentedControl"
 import { CONTROL, DescriptionField, Field, highlightField, TitleField } from "./FormFields"
-import { emptyEntry, localMinute, numericInput, validateEntry, type Entry, type Units } from "./manualEntry"
+import { emptyEntry, localMinute, numericInput, validateEntry, type Entry, type Units } from "@repo/validation/upload"
 import { SubmitAction, useSubmission } from "./Submission"
 
 const ICONS = { run: Footprints, walk: PersonStanding, ride: Bike, hike: Mountain, swim: Waves }

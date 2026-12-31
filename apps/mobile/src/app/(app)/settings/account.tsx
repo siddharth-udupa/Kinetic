@@ -4,6 +4,8 @@ import { Ionicons } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import { authClient, signOut, useSession } from "@/lib/auth-client"
 import { API_URL } from "@/lib/env"
+import { invalidateProfile } from "@/hooks/useProfile"
+import { useAthlete } from "@/components/profile/AthleteProvider"
 import { Banner, PrimaryButton } from "@/components/ui/onboarding/primitives"
 import { SettingsGroup, SettingsLabel, SettingsShell } from "@/components/ui/settings/SettingsUI"
 
@@ -18,6 +20,7 @@ function usernameError(value: string): string | null {
 export default function AccountSettingsScreen() {
   const { colors } = useTheme()
   const { data: session } = useSession()
+  const { user } = useAthlete()
   const [username, setUsername] = useState("")
   const [baseline, setBaseline] = useState("")
   const [saving, setSaving] = useState(false)
@@ -56,7 +59,7 @@ export default function AccountSettingsScreen() {
     const res = await authClient.$fetch(`${API_URL}/api/user`, {
       method: "PATCH",
       body: JSON.stringify({ username: normalized }),
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-page-account": user.id },
     })
     setSaving(false)
 
@@ -65,6 +68,7 @@ export default function AccountSettingsScreen() {
       return
     }
     setBaseline(normalized)
+    invalidateProfile()
     setSaved(true)
   }
 
@@ -91,7 +95,7 @@ export default function AccountSettingsScreen() {
         </View>
         <View className="min-w-0 flex-1">
           <Text className="text-xl font-extrabold tracking-tight" style={{ color: colors.ink }}>
-            {session?.user.name || "Athlete"}
+            {user.name || "Athlete"}
           </Text>
           <Text className="mt-1 text-[13px]" numberOfLines={1} style={{ color: colors.inkMuted }}>
             {session?.user.email}

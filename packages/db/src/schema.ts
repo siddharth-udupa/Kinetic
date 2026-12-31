@@ -1,5 +1,5 @@
-import { relations } from "drizzle-orm"
-import { index, pgTable, text, uuid, timestamp, integer, boolean, real, jsonb, pgEnum } from "drizzle-orm/pg-core"
+import { relations, sql } from "drizzle-orm"
+import { check, customType, date, index, pgTable, primaryKey, text, uuid, timestamp, integer, boolean, real, jsonb, pgEnum, uniqueIndex } from "drizzle-orm/pg-core"
 
 
 export const ActivityType = pgEnum("activity_type", ["run", "walk", "ride", "hike", "swim"])
@@ -50,6 +50,110 @@ export const activityStreams = pgTable("activity_streams", {
 })
 
 
+// One fastest continuous section per distance and activity. The positions are
+// metres along the recorded track, independent of display polyline vertices.
+export const activityEfforts = pgTable("activity_efforts", {
+  activityId: uuid("activity_id").notNull().references(() => activities.activityId, { onDelete: "cascade" }),
+  distance: integer("distance").notNull(),
+  startDistance: integer("start_distance").notNull(),
+  duration: integer("duration").notNull(),
+}, table => [primaryKey({ columns: [table.activityId, table.distance] })])
+
+export type ActivityEffortInput = Omit<typeof activityEfforts.$inferInsert, "activityId">
+
+// One continuous run of timed GPS fixes. Distance is from the start of the
+// workout, time is relative to this section. Coordinates use polyline precision.
+export type TimedSection = [metres: number, seconds: number, latE5: number, lngE5: number][]
+export type SegmentPath = [latE5: number, lngE5: number][]
+
+export const activityTracks = pgTable("activity_tracks", {
+  activityId: uuid("activity_id").primaryKey().references(() => activities.activityId, { onDelete: "cascade" }),
+  south: integer("south").notNull(),
+  north: integer("north").notNull(),
+  west: integer("west").notNull(),
+  east: integer("east").notNull(),
+  sections: jsonb("sections").notNull().$type<TimedSection[]>(),
+})
+
+// A segment inherits its sport, owner and lifetime from its source workout.
+export const personalSegments = pgTable("personal_segments", {
+  id: uuid("segment_id").defaultRandom().primaryKey(),
+  sourceId: uuid("source_id").notNull().references(() => activityTracks.activityId, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  startDistance: integer("start_distance").notNull(),
+  distance: integer("distance").notNull(),
+  path: jsonb("path").notNull().$type<SegmentPath>(),
+  created: timestamp("created", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  uniqueIndex("personal_segments_range_idx").on(table.sourceId, table.startDistance, table.distance),
+  check("segment_range", sql`${table.startDistance} >= 0 AND ${table.distance} BETWEEN 200 AND 10000`),
+])
+
+export const segmentAttempts = pgTable("segment_attempts", {
+  segmentId: uuid("segment_id").notNull().references(() => personalSegments.id, { onDelete: "cascade" }),
+  activityId: uuid("activity_id").notNull().references(() => activityTracks.activityId, { onDelete: "cascade" }),
+  startDistance: integer("start_distance").notNull(),
+  endDistance: integer("end_distance").notNull(),
+  duration: integer("duration").notNull(),
+}, table => [
+  primaryKey({ columns: [table.segmentId, table.activityId] }),
+  index("segment_attempts_activity_idx").on(table.activityId),
+  check("attempt_range", sql`${table.startDistance} >= 0 AND ${table.endDistance} > ${table.startDistance} AND ${table.duration} > 0`),
+])
+
+export type SegmentMatch = Omit<typeof segmentAttempts.$inferInsert, "activityId" | "segmentId">
+
+export const athleteGear = pgTable("athlete_gear", {
+  id: uuid("gear_id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  kind: text("kind").notNull().$type<"shoes" | "bike" | "other">(),
+  retired: boolean("retired").notNull().default(false),
+  revision: integer("revision").notNull().default(1),
+  created: timestamp("created", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  index("athlete_gear_library_idx").on(table.userId, table.retired, table.created, table.id),
+  check("gear_kind", sql`${table.kind} IN ('shoes', 'bike', 'other')`),
+])
+
+// One optional item per workout. The links are the mileage ledger, so a
+// reassignment or deletion never needs to update a second distance counter.
+export const activityGear = pgTable("activity_gear", {
+  activityId: uuid("activity_id").primaryKey().references(() => activities.activityId, { onDelete: "cascade" }),
+  gearId: uuid("gear_id").notNull().references(() => athleteGear.id, { onDelete: "cascade" }),
+}, table => [index("activity_gear_gear_idx").on(table.gearId)])
+
+export const activityRatings = pgTable("activity_ratings", {
+  activityId: uuid("activity_id").primaryKey().references(() => activities.activityId, { onDelete: "cascade" }),
+  rating: integer("rating").notNull(),
+}, table => [check("rating_range", sql`${table.rating} BETWEEN 1 AND 10`)])
+
+// Store only re-encoded JPEGs. Ownership and lifetime come from the workout.
+const bytea = customType<{ data: Buffer, driverData: Buffer }>({ dataType: () => "bytea" })
+export const activityPhotos = pgTable("activity_photos", {
+  id: uuid("photo_id").defaultRandom().primaryKey(),
+  activityId: uuid("activity_id").notNull().references(() => activities.activityId, { onDelete: "cascade" }),
+  uploaded: timestamp("uploaded", { withTimezone: true }).notNull().defaultNow(),
+  digest: text("digest").notNull(),
+  thumbnail: bytea("thumbnail").notNull(),
+  image: bytea("image").notNull(),
+}, table => [uniqueIndex("activity_photos_content_idx").on(table.activityId, table.digest)])
+
+// A new Monday supersedes the previous target for this sport. A zero target
+// ends the recurrence without erasing prior weeks.
+export const weeklyGoals = pgTable("weekly_goals", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  sport: text("sport").notNull().$type<typeof activities.$inferSelect.type | "all">(),
+  week: date("effective_week").notNull(),
+  metric: text("metric").notNull().$type<"distance" | "duration" | "count">(),
+  target: integer("target").notNull(),
+}, table => [
+  primaryKey({ columns: [table.userId, table.sport, table.week] }),
+  check("weekly_goal_target", sql`${table.target} >= 0`),
+])
+
+export type WeeklyGoal = Omit<typeof weeklyGoals.$inferSelect, "userId">
+
 export const userPreferences = pgTable("user_preferences", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   onBoarded: boolean("on_boarded").default(false),
@@ -84,6 +188,29 @@ export const user = pgTable("user", {
   createdAt: timestamp("created_at").notNull(),
   updatedAt: timestamp("updated_at").notNull(),
 })
+
+// Athlete display fields stay out of Better Auth's compact session cookie.
+// An account photo can be hidden even when there is no uploaded replacement.
+export const athleteProfiles = pgTable("athlete_profiles", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  bio: text("bio").notNull().default(""),
+  avatar: text("avatar"),
+  hideAccountPhoto: boolean("hide_account_photo").notNull().default(false),
+  revision: integer("revision").notNull().default(1),
+  shareId: uuid("share_id").unique(),
+})
+
+// Connections survive switching off sharing. Other athletes can only see
+// profiles that currently have a share ID.
+export const athleteFollows = pgTable("athlete_follows", {
+  followerId: text("follower_id").notNull().references(() => athleteProfiles.userId, { onDelete: "cascade" }),
+  targetId: text("target_id").notNull().references(() => athleteProfiles.userId, { onDelete: "cascade" }),
+}, table => [
+  primaryKey({ columns: [table.followerId, table.targetId] }),
+  index("athlete_follows_target_idx").on(table.targetId, table.followerId),
+  check("different_athletes", sql`${table.followerId} <> ${table.targetId}`),
+])
 
 export const session = pgTable("session", {
   id: text("id").primaryKey(),

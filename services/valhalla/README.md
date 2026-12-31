@@ -66,7 +66,8 @@ curl -s localhost:8002/route -d '{
 
 Expect a non-null summary with `length` in the 5–7 km range and a non-empty
 elevation array. If `elevation` is missing, the graph was built without DEM
-data — rebuild with `--force` and keep `build_elevation=True`.
+data — rebuild with `--force` (elevation tiles are downloaded/reused as part
+of the build).
 
 ## Layout
 
@@ -94,14 +95,19 @@ Replace `custom_files/south-india.osm.pbf`, then:
 
 Keep `elevation_data/` — the rebuild reuses it and skips the 2 GB download.
 
-## Pin the image
+## Pinned image
 
-`latest` is convenient, not reproducible. Once a build succeeds, pin a version
-tag in `compose.yaml` and in `VALHALLA_IMAGE`:
+The image is pinned (not `latest`) to `ghcr.io/valhalla/valhalla:3.9.3` in
+`compose.yaml` and `build.sh`; override with `VALHALLA_IMAGE` if ever needed.
+It is the plain upstream image, not `valhalla-scripted`: it has no entrypoint
+and ignores the scripted env vars, so compose runs
+`valhalla_service /custom_files/valhalla.json` against the bind-mounted
+`custom_files/`, and `build.sh` drives the `valhalla_build_*` binaries via
+`build-tiles.sh`. Verify the pin with:
 
 ```bash
 docker run --rm --entrypoint valhalla_service \
-  ghcr.io/valhalla/valhalla-scripted:latest --version
+  ghcr.io/valhalla/valhalla:3.9.3 --version
 ```
 
 ## Next

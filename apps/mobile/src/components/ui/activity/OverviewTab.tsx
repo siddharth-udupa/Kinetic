@@ -3,14 +3,22 @@ import type { ActivityDetailsType } from "@repo/types"
 import { formatDateAndTime } from "@repo/units"
 import { View } from "react-native"
 import { FeedText } from "@/components/FeedText"
+import { useAthlete } from "@/components/profile/AthleteProvider"
 import { useTheme } from "@/hooks/useTheme"
 import type { ActivityMetrics } from "@/lib/activityMetrics"
 import ActivityAthleteHeader from "./AthleteHeader"
+import { EffortRating } from "./EffortRating"
+import { ActivityPhotos } from "./ActivityPhotos"
+import { ActivityGear } from "./ActivityGear"
 
-export type ActivityOverviewTabProps = { data: ActivityDetailsType, metrics: ActivityMetrics }
+export type ActivityOverviewTabProps = {
+  data: ActivityDetailsType, metrics: ActivityMetrics, userId: string, openPhoto: (id: string) => void
+  initialGearRevision: string
+}
 
-export default function ActivityOverviewTab({ data, metrics }: ActivityOverviewTabProps) {
+export default function ActivityOverviewTab({ data, metrics, userId, openPhoto, initialGearRevision }: ActivityOverviewTabProps) {
   const { colors } = useTheme()
+  const { user: athlete } = useAthlete()
   const { user, startTime, endTime, description, location } = data
   const timeFormat = user.preferences?.timeFormat
   const start = formatDateAndTime(startTime, timeFormat)
@@ -23,7 +31,9 @@ export default function ActivityOverviewTab({ data, metrics }: ActivityOverviewT
 
   return (
     <View className="gap-5 pt-5">
-      <ActivityAthleteHeader userName={user.name} avatarUrl={user.image} date={startTime ?? data.createdAt} />
+      <ActivityAthleteHeader userName={athlete.name} avatarUrl={athlete.image} date={startTime ?? data.createdAt} />
+      {data.duration > 0 && <EffortRating userId={userId} activityId={data.activityId} />}
+      <ActivityGear data={data} initialRevision={initialGearRevision} />
       {description?.trim() && (
         <FeedText className="text-[15px] leading-[23px] text-activity-ink">{description.trim()}</FeedText>
       )}
@@ -33,6 +43,7 @@ export default function ActivityOverviewTab({ data, metrics }: ActivityOverviewT
           <FeedText weight="500" className="flex-1 text-sm text-activity-ink-secondary">{location.trim()}</FeedText>
         </View>
       )}
+      <ActivityPhotos activityId={data.activityId} open={openPhoto} />
 
       {(start.time || finish.time) && (
         <View className="flex-row items-start gap-3 rounded-2xl bg-activity-page p-4">

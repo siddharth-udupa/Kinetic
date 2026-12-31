@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { FlatList, TouchableOpacity, View, ActivityIndicator, type ViewToken, type FlatListProps } from "react-native"
 import { FeedFonts, FeedText } from "./FeedText"
 import { FeedSkeleton } from "./ui/loading/FeedSkeleton"
@@ -51,18 +51,21 @@ export default function ActivityFeed({
   // A delayed FlatList viewability event can arrive after leaving Home.
   // Remember it for the return without creating a map behind another tab.
   const pending = useRef<Set<string> | null>(null)
+  // FlatList keeps the callback for its lifetime, including visits to You.
+  const isActive = useRef(active)
   const [visible, setVisible] = useState(() => new Set<string>())
   const onVisible = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const next = new Set(viewableItems.map(token => token.key))
-    if (!active) {
+    if (!isActive.current) {
       pending.current = next
       return
     }
     pending.current = null
     setVisible(next)
-  }, [active])
+  }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    isActive.current = active
     if (!active || !pending.current) return
     setVisible(pending.current)
     pending.current = null

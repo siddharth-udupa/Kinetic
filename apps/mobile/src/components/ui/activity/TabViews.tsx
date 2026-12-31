@@ -3,9 +3,11 @@ import type { ActivityDetailsType } from "@repo/types"
 import React from "react"
 import { Platform, View } from "react-native"
 import { FeedText } from "@/components/FeedText"
+import { Segments } from "@/components/profile/Segments"
 import { AnalysisSkeleton } from "@/components/ui/loading/MapSkeletons"
 import { useTheme } from "@/hooks/useTheme"
 import type { TabType } from "./TabNavigation"
+import { BestEffortsTab } from "./BestEffortsTab"
 
 const ActivityAnalysisTab = React.lazy(async () => {
   // CanvasKit must be ready before Victory imports Skia on web.
@@ -18,8 +20,8 @@ const ActivityAnalysisTab = React.lazy(async () => {
 
 export type ActivityTabViewsProps = {
   activeTab: Exclude<TabType, "overview">
-  streams: ActivityDetailsType["streams"]
-  preferences: ActivityDetailsType["user"]["preferences"]
+  data: ActivityDetailsType
+  userId: string
 }
 
 function EmptyTab({ icon, title, message }: {
@@ -54,18 +56,20 @@ class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }> 
   }
 }
 
-export default function ActivityTabViews({ activeTab, streams, preferences }: ActivityTabViewsProps) {
+export default function ActivityTabViews({ activeTab, data, userId }: ActivityTabViewsProps) {
+  const preferences = data.user.preferences
   if (activeTab === "segments") {
-    return <EmptyTab icon="git-commit-outline" title="No segment results"
-      message="Segment comparisons aren’t available for this activity." />
+    return data.hasSegmentTrack
+      ? <Segments activityId={data.activityId} unit={preferences?.distanceUnit ?? "metric"} />
+      : <EmptyTab icon="git-commit-outline" title="No continuous GPS section"
+        message="Record or import a workout with at least 200 m of continuous, timed GPS. Older saves and manual activities don’t have the samples needed for segments." />
   }
 
   if (activeTab === "best_efforts") {
-    return <EmptyTab icon="trophy-outline" title="No best efforts to show"
-      message="Personal bests haven’t been calculated for this activity." />
+    return <BestEffortsTab data={data} userId={userId} />
   }
 
-  const stream = streams?.[0]
+  const stream = data.streams?.[0]
   if ((stream?.distanceData?.length ?? 0) < 2 || (stream?.altitudeData?.length ?? 0) < 2) {
     return <EmptyTab icon="analytics-outline" title="No elevation profile"
       message="This activity doesn’t have enough distance and elevation samples to draw a chart." />

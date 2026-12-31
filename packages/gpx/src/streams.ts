@@ -5,7 +5,7 @@ import type { ActivityStreams } from "@repo/types"
 /**
  * Builds the time-series arrays stored in `activity_streams`: elevation charts, pace graphs, splits.
  */
-export function buildStreams(points: RawTrackpoint[]): ActivityStreams {
+export function buildStreams(points: RawTrackpoint[], measure = haversineDistance): ActivityStreams {
   const time: number[] = []
   const distance: number[] = []
   const altitude: number[] = []
@@ -29,7 +29,7 @@ export function buildStreams(points: RawTrackpoint[]): ActivityStreams {
 
     if (i > 0 && !p.segmentStart) {
       const prev = points[i - 1]
-      cumulativeDistance += haversineDistance(prev.lat, prev.lng, p.lat, p.lng)
+      cumulativeDistance += measure(prev.lat, prev.lng, p.lat, p.lng)
     }
     distance.push(Math.round(cumulativeDistance))
 
@@ -40,7 +40,7 @@ export function buildStreams(points: RawTrackpoint[]): ActivityStreams {
       speed.push(0)
     } else {
       const prev = points[i - 1]
-      const segDist = haversineDistance(prev.lat, prev.lng, p.lat, p.lng)
+      const segDist = measure(prev.lat, prev.lng, p.lat, p.lng)
       const segTime =
         prev.time && p.time
           ? (p.time.getTime() - prev.time.getTime()) / 1000

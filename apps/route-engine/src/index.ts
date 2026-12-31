@@ -1,4 +1,4 @@
-import { env } from "./env.js"
+import { listenOptions } from "./env.js"
 import { buildServer } from "./server/index.js"
 import { getStatus } from "./valhalla/index.js"
 
@@ -14,11 +14,12 @@ try {
   console.warn("Start the local graph with: pnpm valhalla:up")
 }
 
-const server = buildServer().listen(env.port, env.host)
+const { host, port } = listenOptions()
+const server = buildServer().listen(port, host)
 server.once("listening", () => {
   const address = server.address()
-  const port = address && typeof address === "object" ? address.port : env.port
-  console.log(`Route engine listening on http://${env.host}:${port}`)
+  const boundPort = address && typeof address === "object" ? address.port : port
+  console.log(`Route engine listening on http://${host}:${boundPort}`)
 })
 
 server.on("error", (error) => {

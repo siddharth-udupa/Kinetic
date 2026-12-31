@@ -1,4 +1,4 @@
-import type { ActivityStreams, ActivityTypes } from "@repo/types"
+import type { ActivityEffortInput, ActivityStreams, ActivityTypes, TimedSection } from "@repo/types"
 
 export const MAX_TITLE_LENGTH = 100
 export const MAX_DESCRIPTION_LENGTH = 1000
@@ -19,6 +19,8 @@ export type NormalizedActivityData = {
   startTime: Date | null
   endTime: Date | null
   streams: ActivityStreams | null
+  efforts: ActivityEffortInput[]
+  sections: TimedSection[]
 }
 
 /** Client input that cannot become an activity. Any other throw is a server bug (500). */

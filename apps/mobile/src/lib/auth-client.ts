@@ -59,6 +59,13 @@ const sessionAtom = authClient.$store.atoms.session as unknown as {
   subscribe: (listener: (value: SessionAtomValue) => void) => () => void
 }
 
+export function recheckSession(userId: string) {
+  const session = sessionAtom.get()
+  if (session.data?.user.id === userId && !session.isRefetching) {
+    void session.refetch().catch(() => {})
+  }
+}
+
 /** Timestamp of the last session check that reached the server successfully. */
 let lastVerifiedAt = 0
 

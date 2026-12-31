@@ -7,7 +7,7 @@
 # serves the result, so this never runs as part of `docker compose up`.
 #
 # Usage:
-#   ./services/valhalla/build.sh            # no-op if the tar already exists
+#   ./services/valhalla/build.sh            # no-op when the graph validates
 #   ./services/valhalla/build.sh --force    # rebuild the graph
 #   VALHALLA_THREADS=3 ./services/valhalla/build.sh
 #
@@ -19,7 +19,7 @@ files="$here/custom_files"
 pbf_src="$root/apps/tile-provider/data/south-india.osm.pbf"
 pbf_dst="$files/south-india.osm.pbf"
 tar="$files/valhalla_tiles.tar"
-image="${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted:latest}"
+image="${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla:3.9.3}"
 # valhalla_build_tiles is the process that gets OOM-killed first. This box has
 # 7 GB total, so 2 is the safe default; raise it if the build survives.
 threads="${VALHALLA_THREADS:-2}"
@@ -44,7 +44,11 @@ if [ ! -f "$pbf_dst" ]; then
   cp "$pbf_src" "$pbf_dst"
 fi
 
-if [ -f "$tar" ] && [ "$force" -eq 0 ]; then
+check_graph() {
+  [ -s "$files/timezones.sqlite" ] && python3 "$here/check-graph.py" "$files/valhalla.json" "$tar"
+}
+
+if [ "$force" -eq 0 ] && check_graph; then
   echo "Graph already built: $tar"
   echo "Pass --force to rebuild it."
   exit 0
@@ -60,18 +64,25 @@ echo "Disk:    $(du -sh "$files" | cut -f1) in custom_files/ so far"
 echo "First build downloads ~1 GB of elevation tiles and can take 15-30 min."
 echo
 
+# The plain image has no entrypoint and ignores the scripted image's env
+# vars (build_elevation, serve_tiles, …) — its default Cmd is /bin/bash.
+# Drive its valhalla_build_* binaries explicitly via build-tiles.sh.
 docker run --rm \
   -v "$files:/custom_files" \
-  -e force_rebuild=$([ "$force" -eq 1 ] && echo True || echo False) \
-  -e build_elevation=True \
-  -e build_admins=True \
-  -e build_time_zones=True \
-  -e build_tar=True \
-  -e serve_tiles=False \
-  -e server_threads="$threads" \
-  "$image" 2>&1 | tee "$files/build.log"
+  -v "$here/build-tiles.sh:/build-tiles.sh:ro" \
+  -v "$here/check-graph.py:/check-graph.py:ro" \
+  --entrypoint bash \
+  "$image" /build-tiles.sh "$threads" "$([ "$force" -eq 1 ] && echo True || echo False)" \
+  2>&1 | tee "$files/build.log"
 
-# The scripted image runs as root and writes root-owned files. Hand them back
+# Never report success without an artefact: a silently-exiting container
+# command must not look like a finished build.
+if ! check_graph; then
+  echo "Build finished without a valid graph. See $files/build.log" >&2
+  exit 1
+fi
+
+# The image runs as root and writes root-owned files. Hand them back
 # so the checkout stays editable and deletable without sudo.
 docker run --rm \
   -v "$files:/custom_files" \

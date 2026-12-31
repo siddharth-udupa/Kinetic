@@ -19,7 +19,8 @@ parallel, plus the Valhalla routing server (`:8002`) in Docker. The script waits
 for Valhalla to report healthy before starting the apps, so the engine does not
 boot in a degraded state.
 
-The route engine needs Valhalla, and Valhalla needs its graph built once:
+The route engine needs Valhalla. Build its graph once with Docker and Python 3
+installed. The build and startup scripts check the archive against its index.
 
 ```bash
 ./services/valhalla/build.sh

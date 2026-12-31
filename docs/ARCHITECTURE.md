@@ -35,7 +35,7 @@ updated: 2026-09-29
 - [[#4. Package dependency graph]]
 - [[#5. The database]]
 - [[#6. The core idea — one activity shape, three sources]]
-- [[#7. Path A — GPX upload (web)]]
+- [[#7. Path A — GPX upload (web + mobile)]]
 - [[#8. Path B — Manual entry (web + mobile)]]
 - [[#9. Path C — GPS recording (mobile)]]
 - [[#10. `@repo/gpx` — the GPS math library]]
@@ -210,7 +210,7 @@ graph LR
 
 | Package | Owns | Never does |
 |---|---|---|
-| `@repo/db` | Schema, migrations, pg pool, 8 query functions | Validation, business rules, HTTP |
+| `@repo/db` | Schema, migrations, pg pool, owner-scoped queries | Validation, HTTP |
 | `@repo/gpx` | All geometry & time-series math | DB, HTTP, units display |
 | `@repo/units` | Pure conversion + formatting | IO, DB, React |
 | `@repo/validation` | Zod schemas, route edits and bounded JSON parsing | Normalization, DB |
@@ -241,6 +241,16 @@ erDiagram
   user ||--o{ session : "has"
   user ||--o{ account : "has"
   activities ||--o| activity_streams : "has (cascade)"
+  activities ||--o{ activity_efforts : "has (cascade)"
+  activities ||--o| activity_tracks : "keeps private timed GPS"
+  activity_tracks ||--o{ personal_segments : "defines"
+  activity_tracks ||--o{ segment_attempts : "matches"
+  personal_segments ||--|{ segment_attempts : "ranks"
+  user ||--o{ athlete_gear : "owns"
+  athlete_gear ||--o{ activity_gear : "used on"
+  activities ||--o| activity_gear : "assigns"
+  activities ||--o| activity_ratings : "has (cascade)"
+  user ||--o{ weekly_goals : "sets"
   activities }o--|| user_preferences : "read for display units"
 
   user {
@@ -297,7 +307,7 @@ erDiagram
 > - **`activity_streams` has no coordinates.** The route geometry lives *only* in `activities.encodedPolyline`. Four `jsonb` arrays hold the chart series. Chosen deliberately: *"efficient for bulk reads, no joins needed"*.
 > - **No latitude/longitude columns at all.** The polyline is the geometry.
 > - **`user_preferences.userId` is the primary key**, not a surrogate + unique — the standard Drizzle one-to-one pattern.
-> - **No indexes anywhere in the entire schema.** Every `findMany` is a sequential scan. Fine at MVP scale; see [[#21. Known gaps, bugs & sharp edges]].
+> - Activities have a user index. Planned routes have an owner and update time index.
 > - **All timestamps are `timestamp` (no time zone)** — i.e. naive. Formatters that use `toISOString()` therefore display UTC.
 
 ### Migration history
@@ -309,22 +319,27 @@ erDiagram
 | 0002 | `0002_legal_mongoose.sql` | Added nullable `on_boarding boolean default false`. |
 | 0003 | `0003_empty_sir_ram.sql` | Added `user.username` (nullable) + `UNIQUE`. |
 | 0004 | `0004_past_lady_ursula.sql` | Created the `activity_type` enum; `ALTER COLUMN type SET DATA TYPE activity_type USING type::activity_type`; renamed `on_boarding` → `on_boarded`. |
+| 0005 | `0005_weekly_streak.sql` | Indexed activities by owner. |
+| 0006 | `0006_planned_routes.sql` | Added private route snapshots. |
+| 0007 | `0007_damp_quentin_quire.sql` | Required a creation date for streams. |
+| 0008 | `0008_personal_records.sql` | Stores one fastest timed section per activity and distance. |
+| 0009 | `0009_weekly_training.sql` | Adds private workout ratings and weekly goal changes. |
 
 > [!warning] Migration 0004 is not backfill-safe
 > The `text → enum` cast throws if any pre-existing row has a `type` outside the five labels
 > (e.g. a legacy `"Other"`). Clean the data first or the whole migration aborts.
 
-### The query layer — 8 functions
+### The query layer
+
+`queries/profile.ts` reads the signed-in owner's identity and lifetime count, groups up to 84 local dates by sport and pages history by workout start and ID. `queries/workoutTime.ts` shares the streak's UTC start and database-local creation fallback. Each read excludes future starts. The profile pages omit GPS samples and route lines. Search treats punctuation literally.
 
 **`queries/activities.ts`**
-- `getActivitiesByUser(userId, limit = 5, offset = 0)` — `user ⋈ activities` join (only to fetch `user.name`), `ORDER BY created_at DESC, activity_id DESC`. Returns `[]`, never null.
-- `getActivityDetails(activityId, userId)` — `db.query.activities.findFirst` scoped by owner (`activity_id = $1 AND user_id = $2`), with `with: { streams: true, user: { with: { preferences: true } } }`. Returns `activity | undefined`. **Four separate round-trips, not one JOIN.**
-- `CreateActivity(data, streams?)` — ⭐ **the only transactional function.** Inserts the activity, then the streams row, in one `db.transaction`, linking via the `RETURNING`-generated `activityId`.
+- `getActivitiesByUser(userId, limit = 5, offset = 0)` reads the owner's feed ordered by creation date and activity ID. The API adds the display name from the session.
+- `getActivityDetails(activityId, userId)` reads an activity by ID and owner, including its streams and the owner's preferences.
+- `CreateActivity(data, streams?, efforts?, track?)` writes the activity, optional streams, efforts, timed GPS and segment matches in one transaction. A duplicate recorder ID returns the saved workout without repeating those writes.
 - `DeleteActivity(activityId, userId?)` — ⭐ **`userId` is the entire authorization model.** Pass it → `WHERE activity_id = $1 AND user_id = $2`. Omit it → anyone can delete anything. Returns `{ id } | null`. Stream row is removed by FK cascade.
 
-**`queries/uploads.ts`** (legacy, non-transactional)
-- `CreateActivityFromGpx(data)` — whitelist re-projection of the insert; drops `location`/`createdAt` so they take DB defaults.
-- `CreateActivityStreams({ activityId, streams })` — inserts the four arrays, returns `void`.
+**`queries/records.ts`** ranks each owner's longest activity, most climbing and fastest sections by sport. It filters an individual activity after ranking and returns the top three per event otherwise. Earlier workouts win ties. Deleting a workout cascades to its efforts and promotes the next result on the next read.
 
 **`queries/preferences.ts`**
 - `createUserPreferences(userId)` — `INSERT ... ON CONFLICT DO NOTHING RETURNING *`; if zero rows came back (conflict), fall through to a `SELECT`. **Idempotent**, so it is safe to call on every dashboard load. Returns `preferences | undefined`.
@@ -362,6 +377,8 @@ export type NormalizedActivityData = {
   startTime: Date | null
   endTime: Date | null
   streams: ActivityStreams | null   // { timeData, distanceData, altitudeData, speedData }
+  efforts: ActivityEffortInput[]
+  sections: TimedSection[]
 }
 ```
 
@@ -387,7 +404,7 @@ flowchart TD
   G -- no --> H{"NormalizationError?"}
   H -- yes --> H1["400 + human message"]
   H -- no --> I["anything else → rethrow → 500"]
-  G --> K["CreateActivity(payload, streams)"]
+  G --> K["CreateActivity(payload, streams, efforts, track)"]
   H --> K
   I --> K
   K --> L["201 { success: true, data: created }"]
@@ -406,15 +423,33 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 
 ### Where each field comes from, per source
 
-| Field | GPX (web) | Manual (web + mobile) | Mobile recorder |
+| Field | GPX (web + mobile) | Manual (web + mobile) | Mobile recorder |
 |---|---|---|---|
 | `distance` | `computeStats().totalDistanceMeters` (haversine sum) | `distanceToMeters(input, unit)` | **client-sent** `distanceMeters` |
 | `duration` | last.timestamp − first.timestamp | `durationToSeconds({hr,min,sec})` | **client-sent** `durationSeconds` |
 | `elevationGain/Loss` | `computeStats()` w/ **2 m noise threshold** | `elevationToMeters(input, unit)` | **server-recomputed** from points |
 | `maxSpeedMps` | `computeStats().maxSpeedMps` | `null` | client value, else recomputed |
 | `encodedPolyline` | `encodePolyline(douglasPeucker(pts, 0.0001))` | `null` | same, from `points[]` |
-| `streams` | `buildStreams(rawPoints)` | `null` | `buildStreams(rawPoints)` |
+| `streams` | `buildStreams(rawPoints)` | `null` | `buildStreams(rawPoints, recordedDistance)` |
+| `efforts` | Continuous raw GPS | Empty | Continuous raw GPS |
+| `sections` | Continuous timed fixes | Empty | Original clocks split at pauses |
 | `startTime`/`endTime` | from the file — **may be null** | `startTime ?? new Date()` | `new Date(startedAt/endedAt)` |
+
+`packages/gpx/src/efforts.ts` considers every sampled start and finish and interpolates the opposite boundary. Stationary time within a section counts. GPX track breaks, recorder pauses, unusable fixes, missing or non-increasing timestamps, gaps over 30 seconds and implausible speeds split a track. The distance offset refers to the original cumulative series. The algorithm never derives time from chart indices or pairs them with simplified map vertices. Manual and older entries are eligible for whole-activity records only.
+
+For private segments, an edge longer than 60 m also splits the recording.
+`activity_tracks` keeps sections of at least 200 m with integer distance from
+the workout start, seconds from the section start and coordinates at 1e-5°
+precision. Earlier activities cannot be backfilled from the display line.
+`packages/gpx/src/segments.ts` projects crossings within 12 m of each gate.
+The path must follow ordered checkpoints spaced at most 15 m apart, within
+22 m at each checkpoint and 6% of the total distance (at most 100 m).
+
+`queries/segmentMatching.ts` serializes segment creation and timed saves for
+the same owner. Creating a segment checks earlier same-sport tracks in
+batches. New tracks check existing segments. Each workout contributes its
+fastest pass. Ties share rank. Deleting the source removes the segment and
+its comparisons. Deleting another workout removes only its own results.
 
 > [!tip] The asymmetry is intentional
 > **GPX derives everything from the file. Mobile trusts the recorder's own totals and only *adds*
@@ -435,11 +470,13 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 
 ---
 
-## 7. Path A — GPX upload (web)
+## 7. Path A — GPX upload (web + mobile)
 
-**Entry point:** `apps/web/components/upload/GpxFileForm.tsx` (client, the "GPX file" tab of `/upload`) → `POST /api/activities`.
+**Web:** `apps/web/components/upload/GpxFileForm.tsx` (client, the "GPX file" tab of `/upload`) → `POST /api/activities`.
 
-> [!important] The file is read **in the browser** and sent as a JSON string
+**Mobile:** The dashboard plus button opens `/(app)/upload/manual`. Its GPX tab uses Expo DocumentPicker and FileSystem to read a cached copy. Both tabs keep independent drafts while the screen is open.
+
+> [!important] The file is read **on the client** and sent as a JSON string
 > `const xmlContent = await file.text()` — it is **not** `multipart/form-data`.
 > The picker and GPX schema limit the file and its UTF-8 XML to 10 MB. The route also caps the
 > full JSON body at 12 MB and counts the bytes as it reads them.
@@ -448,7 +485,7 @@ The three-way error taxonomy (`apps/web/app/api/activities/route.ts`) is the mos
 ```json
 { "source": "gpx", "data": { "title": "…", "description": null, "xmlContent": "<?xml …" } }
 ```
-Note `type` is **never sent** — `GpxActivitySchema` has `.default("run")`, so **every web GPX upload is typed `run`**.
+Note `type` is **never sent** — `GpxActivitySchema` has `.default("run")`, so **every web and mobile GPX upload is typed `run`**.
 
 ### The pipeline, step by step
 
@@ -508,7 +545,7 @@ new XMLParser({
 > Without it `fast-xml-parser` returns a **bare object** for a single-element list, and `for…of`
 > over it throws. This one line is what makes single-point GPX files parse.
 
-**Other behaviours:** only `<trk>` is read (`<rte>`/`<wpt>` ignored). All tracks/segments are **flattened into one array** — segment boundaries (which imply pauses) are lost and distance runs straight through them. `<gpx><metadata><name>` is **not** read; the title always comes from the request body. `parseFloat(undefined)` yields `NaN` — which is exactly what `usablePoints()` filters out.
+Only tracks are read. Each new track or segment sets `segmentStart` on the next point. `usablePoints()` skips invalid coordinates and starts another segment after the gap. The title comes from the request body.
 
 ---
 
@@ -531,7 +568,7 @@ new XMLParser({
 }
 ```
 
-The web form requires a start time no later than now. An optional stop time must be strictly later than the start. Both times are converted from local time to ISO instants before submission.
+Both forms use `@repo/validation/upload` and require a start time no later than now. An optional stop time must be strictly later than the start. Both times are converted from local time to ISO instants before submission.
 
 ### `normalizeManualActivity` — conversion only
 
@@ -564,6 +601,23 @@ incremental distance. `hooks/useActivityRecorder.ts` subscribes to committed cha
 projects that state into the recorder UI. Its timer computes elapsed seconds from the
 last stored session and refreshes once a second.
 
+### Recorder screen
+
+A docked `ActionModal` uses two Gorhom snap points. Dragging the status row or
+tapping the stats switches between the map and full-size readings. The controls
+sit below the sheet and stay available at both stops. Rides show speed. Run,
+walk and hike show average pace. The recorder and review share the sport list.
+
+MapLibre tracks device heading natively. The location control switches to
+north-up or restores heading after a pan. The camera keeps the athlete centered
+without fitting the route on each GPS update. The preview watcher checks signal
+quality before Start while the recorder is focused. Preview fixes never enter
+storage. Starting or resuming waits for a new fix before reporting a lock.
+The signal indicator warns after 30 seconds without an accepted recording fix.
+Mobile distance, streams, efforts and segment positions all ignore movements
+of 0.5 metres or less. Starting requires
+location permission and can start the timer while GPS is still searching.
+
 ### Session ownership and GPS collection
 
 - Each account has its own active session key. The native background task uses a separate
@@ -585,7 +639,8 @@ The pause timestamp freezes elapsed time and each resume accumulates the paused 
 The first accepted fix after resume carries the cumulative pause duration in
 `pausedDurationMs`. The live distance and server statistics skip the edge into that fix,
 and the stream timeline subtracts the paused duration. Raw coordinates, timestamps, and
-altitudes remain available. The map still uses the existing single encoded polyline format.
+altitudes remain available. The recorder and its review draw separate line segments at
+pauses. Published activities still use the existing single encoded polyline format.
 
 ### Publishing and the feed
 
@@ -781,7 +836,7 @@ export const ActivityTypeSchema = z.string().trim()
 
 ### Client-side error rendering
 
-Both web upload forms use `formatUploadError` to display the server's validation messages with their
+Web and mobile upload forms use `formatUploadError` to display the server's validation messages with their
 field paths. It also displays top-level errors, including the upload size limit.
 
 ---
@@ -977,6 +1032,29 @@ same response for each type.
 | Method · Path | Auth | Validation | Notes |
 |---|---|---|---|
 | `GET /api/activities` | ✅ 401 | Integer page and limit | Returns the signed-in user's activities as a bare array. Defaults to page 0 and limit 5. Limit is 1–100. Legacy clients can still send `userId`. |
+| `GET /api/activities/streak` | ✅ 401 | Time zone | Full-history weekly streak and current workouts. |
+| `GET /api/profile` | ✅ 401 | No parameters | Owner's athlete identity, revision, sharing status, visible connections and lifetime activity count. |
+| `PUT /api/profile` | ✅ 401 | Name, username, previous username, bio, revision and optional avatar | Update the owner's profile. A stale edit or duplicate username returns 409. |
+| `PUT /api/profile/sharing` | ✅ 401 | Preview name, username and revision to enable, current share UUID to disable | Generate or revoke an app link. A stale preview or link returns 409. |
+| `GET /api/profile/athlete` | ✅ 401 | Exact username or share UUID | Shared card and the viewer’s relationship to the athlete. Hidden or unknown profiles return 404. |
+| `GET`, `PUT /api/profile/follows` | ✅ 401 | List and optional cursor for reads, share UUID and action for writes | Page through the owner's connections, follow, unfollow or remove a follower. |
+| `GET /api/profile/photos` | ✅ 401 | Optional activity UUID and cursor | Twelve private thumbnails per page, ordered by workout date, upload time and photo ID. |
+| `POST /api/profile/photos` | ✅ 401 | Activity UUID and encoded photo | Re-encode and attach to the signed-in athlete's workout. Duplicate uploads return `added: false`. |
+| `GET /api/profile/photo`, `DELETE /api/profile/photos` | ✅ 401 | Activity and photo UUIDs | View or remove one image. A missing or mismatched pair returns 404. |
+| `GET /api/profile/progress` | ✅ 401 | Time zone | Twelve-week calendar bounds, dated sport totals and timing coverage. |
+| `GET /api/profile/activities` | ✅ 401 | Time zone, optional sport, Monday, day or month, keyword, `segmentReady=1` and cursor | Twelve summaries per page. The first page includes the total. The cursor retains microseconds and the activity UUID. |
+| `GET /api/profile/statistics` | ✅ 401 | Time zone and optional four-digit year | Monthly and lifetime totals, adjacent years, route and segment counts and recent gear. |
+| `GET`, `POST`, `PUT`, `DELETE /api/profile/gear` | ✅ 401 | Active or retired page, new item or revision-checked edit or deletion | Owner-only gear. Creation may include a workout assignment in the same transaction. |
+| `GET /api/profile/gear/item` | ✅ 401 | Gear UUID | Distance and activity count from linked workouts. |
+| `GET`, `PUT /api/profile/gear/activity` | ✅ 401 | Workout UUID, previous and next gear UUIDs for writes | Read, replace or clear an assignment. Stale changes and new links to retired items return 409. |
+| `GET /api/profile/segments` | ✅ 401 | Optional workout and cursor | Private segments, records, relative outlines and optional workout ranks. |
+| `POST`, `DELETE /api/profile/segments` | ✅ 401 | Source workout, name and start/end metres to create, segment UUID to remove | Define a 200 m to 10 km segment or remove it without deleting workouts. |
+| `GET /api/profile/segments/track` | ✅ 401 | Workout and zero-based part | One relative route preview with distance markers. |
+| `GET /api/profile/segments/attempts` | ✅ 401 | Segment UUID, time zone and optional cursor | Twelve ranked workout times per page. |
+| `GET /api/profile/records` | ✅ 401 | Time zone, optional activity UUID | Private personal records and ranks. |
+| `GET /api/profile/runs` | ✅ 401 | Time zone | Fastest daily 5K and 10K efforts from dated runs, up to 12 days per event in the last 90 days. |
+| `PUT /api/profile/goals` | ✅ 401 | Sport, metric, integer target, time zone, local Monday | Set or stop a weekly recurrence for this week or next. |
+| `GET`, `PUT /api/profile/effort` | ✅ 401 | Activity UUID and, on write, a rating of 1–10 or null | Read, update or clear a private rating for a timed workout. |
 | `POST /api/activities` | ✅ 401 | ✅ Zod ×3 sources | 12 MB streamed body cap. Owner comes from the session. `201 {success, data}` |
 | `GET /api/activities/[activityId]` | ✅ 401 | — | Looks up the activity by ID and session owner. Returns `{ data: activity }` or 404. |
 | `DELETE /api/activities/[activityId]` | ✅ 401 | — | Deletes the activity by ID and session owner. Returns 404 on no match. |
@@ -1054,7 +1132,7 @@ Expo SDK **57**, expo-router **57**, React Native `0.86.3`, NativeWind `5.0.0-rc
 | `/(app)/routes/new`, `/(app)/routes/[id]` | `…/routes/[id].tsx` | Create or edit a road route |
 | `/(app)/recorder/recorder` | `…/recorder/recorder.tsx` | Fullscreen GPS recording |
 | `/(app)/recorder/save` | `…/recorder/save.tsx` | Post-recording review + save |
-| `/(app)/upload/manual` | `…/upload/manual.tsx` | Manual entry (659 lines) |
+| `/(app)/upload/manual` | `…/upload/manual.tsx` | Manual entry and GPX upload |
 | `/(app)/activities/[id]` | `…/activities/[id].tsx` | Detail with a gesture-driven bottom sheet |
 
 **Layouts:** `_layout.tsx` (root — `GestureHandlerRootView` + `Slot` + stale-task cleanup),
@@ -1093,6 +1171,103 @@ translation without moving the layout. Maps alone extends to the top of the
 screen with the dashboard actions floating over the map. The bottom tabs stay
 available while planning.
 
+The signed-in stack shares one owner header through `AthleteProvider`. Home,
+You, Account and workout details use the same display name. Athlete names,
+bios and photos live in `athlete_profiles` outside auth cookies. Settings
+and Edit profile share the account username. The editor checks its revision
+and the last known handle under an account row lock. It preserves the draft
+after errors. An omitted photo keeps the previous image, null hides it and
+a new upload replaces it. The API accepts still JPEG, PNG and WebP up to
+8 MiB and 25 megapixels, re-encoding a 224-pixel square without metadata.
+
+Sharing starts off. `app/athlete.tsx` accepts a validated link ID through
+the usual sign-in and onboarding gates. The app keeps that ID in memory
+for at most 15 minutes. The viewer query in `queries/social.ts` returns a
+separate card with the athlete name, handle, bio and uploaded avatar.
+Workouts, counts, streaks, records, email and sign-in images stay private.
+Only athletes with sharing enabled can start a follow. Revoking a link
+hides that athlete from searches, lists and their corresponding counts.
+Relationships persist so the athlete can still unfollow someone or remove
+a follower. Re-enabling sharing always creates a fresh UUID. See
+`apps/web/test/social.integration.mjs` for the two-account privacy checks.
+
+Gallery links each thumbnail to the workout's Overview and full-screen
+photo viewer. Add photo uses the same picker and input limits as the avatar
+editor. The server stores an oriented JPEG up to 1440 pixels on the long
+edge and a separate 288 × 384 thumbnail in `activity_photos`. Neither keeps
+the original metadata. The unique workout and image digest pair handles
+upload retries. Visibility follows the owning activity, and deleting the
+activity cascades to both image sizes. Profile sharing never grants access.
+The opt-in `apps/web/test/photos.integration.mjs` checks these boundaries.
+
+The You tab mounts `components/profile/ProfileTab.tsx` on first visit. Each
+profile tab keeps its own scroll position. The sticky headers share a single
+Reanimated position so the underline can move between independently mounted
+lists. `components/ui/PressFeedback.tsx` scales button content inside a stable
+touch area. Reduced motion skips the slide and press animations.
+Each list uses `useProfileRefresh` to show its native spinner only during a
+pull on that list. Saving in a sheet can invalidate the summary while the
+request is deferred until the sheet closes. In Gear and Segments, Android
+Back steps through the sheet history and × dismisses the entire sheet.
+
+Progress uses the server's first Monday and sparse day groups to build
+twelve complete weeks in
+`lib/progress.ts`. The SVG plot, totals and seven-day log change sport and week
+locally. Tapping a week or day opens the virtualized Activities list with those
+filters. The app stack keeps one detail screen per workout ID. Effort ratings
+and weekly goals invalidate the progress summary separately so that history
+pagination and photo and gear queries survive a rating change.
+
+More opens Statistics, the existing My routes library, Segments and Gear. The first visit
+loads one private summary. Selecting a past year loads that year only,
+and sport changes use the same data. The month list includes gaps through
+the current local month. Selecting a populated month opens Activities with
+the sport and month applied. Back restores the year and sport. Saving or
+deleting a planned route advances the route library version so returning
+to More refreshes the count without fetching route previews.
+
+The Segments library and the workout's Segments tab share the editor and
+personal times sheet. Dragging or typing selects a range on one continuous
+part. The server verifies both endpoints against the private timed fixes.
+Selecting a result opens the workout on Segments. The opt-in
+`apps/web/test/segments.integration.mjs` covers matching, ownership,
+concurrent saves, paging, rollback and deletion in testdb.
+
+Each activity can link to one private gear item. The workout detail includes
+the assignment. Gear uses the activity history filter `gearId` with the item
+UUID or `none` for unassigned workouts. Mileage sums linked workouts through
+the current instant. More prefers the most recently used active item. Retiring
+an item preserves the links. Deleting an item removes its links and leaves the
+workouts intact. `apps/web/test/gear.integration.mjs` verifies owner isolation,
+competing assignments, retries, retirement, totals and deletion.
+
+Best efforts opens the winning workout directly on its ranked sections, with
+the start and finish shown in the athlete's preferred distance units.
+`apps/web/test/records.integration.mjs` checks independent interpolation,
+transactions, isolation and deletion in testdb with generated or supplied GPX.
+
+Progress includes the current goal and next scheduled change per sport,
+including All sports. Distances are in metres, time in seconds and counts in
+activities. A zero target stops recurrence from its effective Monday. Goals
+use the open week's totals regardless of the selected historical chart point.
+The activity overview offers a private 1–10 rating. Weekly relative effort sums
+duration in seconds times rating before converting to whole points per minute.
+The card compares the last two complete weeks and shows coverage. Without
+ratings in those weeks it compares time logged. The history includes this week.
+
+Run estimates require five qualifying days in 90 days, including one in
+the last 28 days. The estimated time is the median of the latest three.
+The displayed range uses the mean absolute error when predicting each
+later result from its preceding three. The pace calculator works separately.
+
+`useProfile.ts` scopes in-memory results by account and query, cancels stale
+reads and observes the feed revision after activity writes. A foreground
+event, local midnight, change of zone or pull to refresh also refreshes the
+visible data. Home and You share the same streak request. Tests in
+`packages/db/test/profile.integration.mjs` and
+`apps/web/test/profile.integration.mjs` are opt-in local testdb checks. They
+use temporary accounts and remove their own fixtures.
+
 `useTabMaps` delays cold map creation by 100 ms. Rapid switches keep the
 same MapLibre views attached, including visible Home previews. The Android
 dashboard uses textures so hiding a panel also hides the map. After 20 seconds
@@ -1116,7 +1291,7 @@ The shared `RecoveryScreen` shows guidance without exposing exception messages.
 
 `src/components/ui/ActionModal.tsx` hosts native modals. Cards handle confirmations
 and short forms, sheets handle lists and pickers, and the fullscreen presentation
-lets the recorder animate its own metrics view. The docked presentation uses
+allows custom overlays. The docked presentation uses
 `@gorhom/bottom-sheet` inside the screen so the map remains interactive. Both
 the handle and scrollable content drive the sheet.
 
@@ -1344,7 +1519,7 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 | `BETTER_AUTH_URL` | Better Auth implicitly | Canonical origin → cookie domain/secure | ✅ |
 | `NEXT_PUBLIC_PMTILES_URL` | `apps/web/components/map/MapClient.tsx` | Archive path or absolute URL for both South India palettes, set at build time | ✅ |
 | `NEXT_PUBLIC_TILE_SERVER_URL` | `packages/maps/src/tileServer.ts` | Base URL of the tile service | ✅ |
-| `ROUTE_ENGINE_URL` | `app/api/routes/engine.ts` | Private routing service, defaults to `http://localhost:8003` | ✅ |
+| `ROUTE_ENGINE_URL` | `app/api/routes/engine.ts` | Private routing service, defaults locally to `http://localhost:8003`. Required on Vercel preview and production | ✅ |
 | `CLIENT_ID` | `lib/auth.ts` | Google OAuth client id — ⚠️ **misspelled** | ✅ |
 | `CLIENT_SECRET` | `lib/auth.ts` | Google OAuth client secret — ⚠️ **misspelled** | ✅ |
 | `EXPO_PUBLIC_API_URL` | `lib/auth.ts` `trustedOrigins` | Expo app's API base. **Must match the mobile client's `baseURL` or mobile auth fails cross-origin.** | ❌ |
@@ -1361,8 +1536,10 @@ top). The spec's own example, quoted in the code: z=11, y=791 → `2^11 - 1 - 79
 ### `apps/route-engine/.env`
 
 `HOST` defaults to loopback, `PORT` to `8003` and `VALHALLA_URL` to
-`http://localhost:8002`. Keep these services private. The engine has no
-public fallback.
+`http://localhost:8002` locally. On Vercel, the Express function uses
+`dist/app.mjs`, which bundles workspace TypeScript at the app level.
+Preview and production require a reachable `VALHALLA_URL`. Keep these
+services private. The engine has no public fallback.
 
 ### `apps/tile-provider/.env`
 
@@ -1401,7 +1578,7 @@ public fallback.
 ### Local dev order
 
 1. `pnpm dbm` (or `dbp`) — apply migrations to Postgres
-2. Build the local graph once with `./services/valhalla/build.sh`. Run `pnpm dev` to start Valhalla and all four apps.
+2. Build the local graph once with `./services/valhalla/build.sh`. The build stages the timezone database and graph archive before replacing each file. Both build and startup use Python 3 to check the configuration and indexed archive. Run `pnpm dev` to start Valhalla and all four apps.
 3. `pnpm app:android` — the mobile app needs `EXPO_PUBLIC_API_URL` pointing at your **LAN** IP, not `localhost`
 
 ### Linting
@@ -1489,7 +1666,7 @@ inlines them.
 3. **Every normalizer must return `NormalizedActivityData`**, and must use the `to*` coercion helpers so `NaN` / `Invalid Date` can never reach Postgres.
 4. **Any error other than `ZodError` / `NormalizationError` is a server bug** — rethrow it to get a 500. Do not launder server faults into user-facing validation errors.
 5. **Stats and streams come from RAW points; only the polyline is simplified.** Do not "optimize" by simplifying before computing.
-6. **Activity + streams are written in ONE transaction** (`CreateActivity`). The legacy `CreateActivityFromGpx` + `CreateActivityStreams` pair does not, and can leave an orphan.
+6. **Activity, streams, timed efforts, tracks and segment matches are written in one transaction** (`CreateActivity`).
 7. **Polyline precision is 1e-5 and the format is Google Encoded Polyline v1.** Anything that changes it invalidates every stored `encoded_polyline`.
 8. **XP/coord conversion at the boundary only.** `ActivityPoint.latitude` → `RawTrackpoint.lat` happens in exactly one place per normalizer.
 9. **The active session in AsyncStorage is the source of truth**; the hook is a projection of it. Never compute distance in the hook.
@@ -1528,9 +1705,7 @@ inlines them.
 | `lat`/`lng` arrays built then discarded | `packages/gpx/src/streams.ts` — dead work on every call. |
 | `MetaDataSchema` exported, zero call sites | `packages/validation` |
 | `preferences.theme` collected, stored, never applied | see [[#14. `apps/web` — routes, data fetching, components]] |
-| The recorder's `3D` toggle only changes a button colour | `is3dMode` is never passed to `MapView` |
-| Segment comparisons and best efforts have no data source yet | Mobile `TabViews.tsx` shows empty states. |
-| Three different `SPORTS` lists (recorder: 3, save: 4, manual: 5) | mobile |
+| Older saves lack continuous GPS | Private segments require a new timed import or recording. |
 | Two different "default" preference objects | `useOnboarding.DEFAULT_PREFS` (`system`/`24h`) vs `ActivityFeed.DEFAULT_PREFERENCES` (`light`/`12h`) |
 | `ActivityPoint.speed`/`accuracy` are validated then discarded | mobile normalizer drops them |
 | `movingTimeSeconds` / `avgSpeedMps` accepted and never persisted | `MobileActivitySchema` |
@@ -1590,7 +1765,7 @@ inlines them.
 | 3 | `apps/web/lib/normalization/{gpx,manual,mobile}.ts` | The three normalizers |
 | 4 | `apps/web/lib/normalization/shared.ts` | `NormalizedActivityData` + coercion helpers |
 | 5 | `packages/validation/src/zodSchema.ts` | The input contract |
-| 6 | `packages/gpx/src/{parser,verify,haversine,simplify,polyline,stats,streams}.ts` | The math |
+| 6 | `packages/gpx/src/{parser,verify,haversine,simplify,polyline,stats,streams,efforts,segments}.ts` | GPS processing and matching |
 | 7 | `packages/db/src/queries/activities.ts` | `CreateActivity` — the transaction |
 
 ### "How are routes generated?"

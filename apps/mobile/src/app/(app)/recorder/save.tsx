@@ -1,5 +1,5 @@
 import PageHeader from "@/components/ui/shell/PageHeader"
-import { type ComponentProps, useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef } from "react"
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
 } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
-import { Ionicons } from "@expo/vector-icons"
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons"
 import {
   distanceUnitLabel,
   formatDurationShort,
@@ -18,6 +18,7 @@ import {
   metersToDistance,
   mpsToSpeed,
 } from "@repo/units"
+import { feedSport, RECORDING_SPORTS } from "@/components/feedSport"
 import MapView from "@/components/map/Map"
 import ActionModal from "@/components/ui/ActionModal"
 import { ReviewSkeleton } from "@/components/ui/loading/RecordingSkeletons"
@@ -35,13 +36,6 @@ import {
   type ActiveSession,
 } from "@/lib/activeSessionStorage"
 import type { ActivityTypes } from "@repo/types"
-
-const SPORTS: { type: ActivityTypes; label: string; icon: ComponentProps<typeof Ionicons>["name"] }[] = [
-  { type: "run", label: "Run", icon: "walk" },
-  { type: "ride", label: "Ride", icon: "bicycle" },
-  { type: "walk", label: "Walk", icon: "footsteps" },
-  { type: "hike", label: "Hike", icon: "trail-sign" },
-]
 
 function getDefaultTitle(sport: string, startedAt?: number): string {
   const date = startedAt ? new Date(startedAt) : new Date()
@@ -150,7 +144,7 @@ export default function SaveActivityScreen() {
     setIsDiscardModalVisible(false)
     try {
       await clearActiveSession(session)
-      router.replace("/(app)/dashboard")
+      router.dismissTo("/(app)/dashboard")
     } catch (err) {
       console.warn("Could not discard recording:", err)
       setError("Could not discard your recording. Please try again.")
@@ -295,12 +289,13 @@ export default function SaveActivityScreen() {
               Sport Type
             </Text>
             <View className="flex-row flex-wrap gap-2">
-              {SPORTS.map((sport) => {
-                const isActive = sport.type === sportType
+              {RECORDING_SPORTS.map(type => {
+                const sport = feedSport(type)
+                const isActive = type === sportType
                 return (
                   <TouchableOpacity
-                    key={sport.type}
-                    onPress={() => handleSelectSport(sport.type)}
+                    key={type}
+                    onPress={() => handleSelectSport(type)}
                     activeOpacity={0.75}
                     className={`flex-row items-center gap-1.5 px-3.5 py-2.5 rounded-xl border ${
                       isActive
@@ -308,7 +303,7 @@ export default function SaveActivityScreen() {
                         : "bg-surface-muted-hover border-line-strong"
                     }`}
                   >
-                    <Ionicons
+                    <MaterialCommunityIcons
                       name={sport.icon}
                       size={16}
                       color={isActive ? colors.onAccent : colors.inkDisabled}
@@ -402,7 +397,7 @@ export default function SaveActivityScreen() {
         icon="checkmark-circle"
         iconVariant="success"
         primaryText="Go to Dashboard"
-        onPrimaryPress={() => router.replace("/(app)/dashboard")}
+        onPrimaryPress={() => router.dismissTo("/(app)/dashboard")}
         closeOnBackdropPress={false}
       />
 

@@ -87,7 +87,7 @@ export default function ActivityChart({ data, distanceUnit, elevationUnit }: Act
         <Reading label="Elevation" values={labels} field="elevation" selected={selected} initial={peak} size={fontSize} />
         <Reading label="Grade" values={labels} field="grade" selected={selected} initial={peak} size={fontSize} />
       </View>
-      <View style={{ flexGrow: 1, minHeight: 144, maxHeight: 320 }}>
+      <View style={{ flexGrow: 0.85, minHeight: 132, maxHeight: 280 }}>
         {/* Victory sizes both axes from the font. Wait for the final bounds
             before placing the marker so it lands on the trace at first paint. */}
         {font ? <CartesianChart
